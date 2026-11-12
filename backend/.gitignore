@@ -1,0 +1,17 @@
+# dependencies & build
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# env & secrets
+.env
+.env.*
+!.env.example
+firebase-admin*.json
+
+# logs & OS/editor
+*.log
+npm-debug.log*
+.DS_Store
+.idea/

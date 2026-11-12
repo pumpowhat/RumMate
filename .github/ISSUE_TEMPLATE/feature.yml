@@ -1,0 +1,34 @@
+name: Feature / task
+description: A feature from the proposal (F1–F25) or a technical task
+labels: [feature]
+body:
+  - type: input
+    id: feature
+    attributes:
+      label: Feature number
+      description: From docs/proposal.md, e.g. F13. Leave empty for technical tasks.
+      placeholder: F13
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      multiple: true
+      options: [android, backend, docs, ci]
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: What should be built and why.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Checklist that defines "done".
+      value: |
+        - [ ]
+    validations:
+      required: true

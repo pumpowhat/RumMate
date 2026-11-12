@@ -1,0 +1,16 @@
+# Root-level ignores. android/ and backend/ each have their own .gitignore.
+
+# secrets
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+google-services.json
+firebase-admin*.json
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+*.swp
