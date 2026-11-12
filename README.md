@@ -1,2 +1,1448 @@
 # RoomMate
-RoomMate is an Android app for students and young professionals sharing a rented room. It combines shared expenses, debt settlement, group chat, chores, and supplies in one place. Send a receipt photo in chat and OCR turns it into an expense.
+
+> One app for everything a shared room needs: expenses, debts, chat, chores and supplies.
+
+RoomMate is a native Android app for students and young professionals who rent a room together (typically 3–6 people). It replaces the usual mix of a Zalo/Messenger group, an Excel sheet and a notebook with a single place where **sending a receipt photo in the group chat turns it into a shared expense**, debts are settled with the fewest possible transfers, and every request (join, absence, payment, chore, leave) goes through a clear submit → approve flow with full history.
+
+| | |
+| --- | --- |
+| **Course** | CSC13009 – Mobile Application Development |
+| **Group** | 6 – *3changlinhngulam* |
+| **Platform** | Native Android + custom NestJS backend (no BaaS) |
+| **Status** | Project skeleton ready; features not implemented yet |
+
+---
+
+## Table of contents
+
+1. [Problem and solution](#1-problem-and-solution)
+2. [Actors and roles](#2-actors-and-roles)
+3. [Features](#3-features)
+4. [Use cases](#4-use-cases)
+5. [System design](#5-system-design)
+6. [Data model](#6-data-model)
+7. [Core business logic](#7-core-business-logic)
+8. [Key flows (sequence diagrams)](#8-key-flows-sequence-diagrams)
+9. [API overview](#9-api-overview)
+10. [Demo scenario](#10-demo-scenario)
+11. [Repository layout](#11-repository-layout)
+12. [Getting started](#12-getting-started)
+13. [Conventions](#13-conventions)
+14. [Team](#14-team)
+15. [References](#15-references)
+
+---
+
+## 1. Problem and solution
+
+### The problem
+
+People sharing a rented room split rent, electricity, water, internet, chores and supplies, but they talk little and feel awkward about money. Today this happens across a chat group and a spreadsheet:
+
+- receipts get lost in the chat scroll,
+- nobody is sure who paid and who still owes,
+- chores and supplies are tracked by memory,
+- small mistakes turn into conflict.
+
+### The solution
+
+```mermaid
+flowchart LR
+    subgraph Before["Before: scattered tools"]
+        direction TB
+        Z["Zalo / Messenger group<br/>receipts, announcements"]
+        X["Excel sheet<br/>who owes whom"]
+        N["Notebook / memory<br/>chores, supplies"]
+    end
+
+    subgraph After["After: RoomMate"]
+        direction TB
+        C["Room chat"] -->|"receipt photo + OCR"| E["Shared expense"]
+        E --> D["Debts, settled with<br/>the fewest transfers"]
+        C --> P["Polls, events, notices"]
+        CH["Chore rotation"] --- INV["Inventory to shopping list"]
+    end
+
+    Before ==>|"one app, one source of truth"| After
+```
+
+### What makes it different
+
+Splitwise and Flatastic do not fit the Vietnamese rental context well. RoomMate focuses on:
+
+| Differentiator | Why it matters |
+| --- | --- |
+| **Chat tied to expenses** | A receipt sent in chat becomes a draft expense. There is no second app and no re-typing. |
+| **Utilities by meter reading** | Electricity and water are billed from meter indexes with tiered pricing, the way landlords actually charge. |
+| **Split by days of stay** | Someone who went home for two weeks pays less, based on the room's stay/absence calendar. |
+| **Payment confirmation** | The payer uploads a transfer screenshot and the receiver confirms it. No "I already sent it!" disputes. |
+| **Ownership handover** | A room always has exactly one owner, even when the owner moves out or gets locked. |
+
+---
+
+## 2. Actors and roles
+
+| Actor | Who | Main responsibilities |
+| --- | --- | --- |
+| **Member** | Anyone who joined a room | Chat, send receipts, record expenses, pay debts, do chores, log supply usage, create and vote in polls |
+| **Room owner** | Exactly one member per room | Everything a member can do, plus: approve members, edit permissions, approve absence/leave requests, manage inventory, transfer ownership |
+| **System admin** | RoomMate operators | Lock/unlock accounts, handle reported content, view system-wide statistics |
+
+A user can belong to **several rooms** and have a different role in each one. The owner role is per room. The admin role is system-wide.
+
+```mermaid
+flowchart LR
+    U["User account"] -->|"joins 0..n"| RM["Room membership"]
+    RM -->|"role"| R1["MEMBER"]
+    RM -->|"role"| R2["OWNER<br/>exactly 1 per room"]
+    U -->|"system role"| A["ADMIN<br/>system-wide"]
+```
+
+---
+
+## 3. Features
+
+The 25 features are organised into 6 groups. Supporting features that are not counted (profile and settings, dark mode, search and filter, push notifications) are available everywhere.
+
+### Group 1 – Accounts, rooms and members
+
+| # | Feature | Summary |
+| --- | --- | --- |
+| F1 | Authentication | Email/password and Google sign-in, email verification, forgot/reset password, refresh-token sessions |
+| F2 | Room management | Create/edit/dissolve rooms (name, address, photo, max members), switch between joined rooms |
+| F3 | Invite and approve members | Expiring invite code + QR, scan to request joining, owner approves/rejects |
+| F4 | Member permissions | Per-member permission matrix, remove member, hand over ownership manually, permission change history |
+| F5 | Stay and absence calendar | Move-in date, absence requests with reason (owner approves), monthly stay calendar. Feeds F12 and F21 |
+| F6 | Leave room, settlement and ownership transfer | Debt summary, hand back items, removal from chores, mandatory successor for the owner, automatic fallback, settlement record |
+
+### Group 2 – Communication and collaboration
+
+| # | Feature | Summary |
+| --- | --- | --- |
+| F7 | Room chat | Realtime text and images, replies, reactions, pins, read receipts. Quick actions: **Upload receipt**, **Create expense**, **Create poll**, shown as cards in the chat |
+| F8 | Announcement board | Post/edit/delete with images, pin, see who has read it |
+| F9 | Polls | Single/multiple choice, deadline, close, results chart |
+| F10 | Shared events | Room meetings, repairs, guests. Participants, month view, reminders |
+| F11 | Issue reports | Report breakages with photos, assign a handler, status new → in progress → done, record the repair cost |
+
+### Group 3 – Shared finance
+
+| # | Feature | Summary |
+| --- | --- | --- |
+| F12 | Expenses and splitting | Payer, amount, category, receipt photo. Split **equally / by percentage / by fixed amount / by days of stay**. Splits must add up to the total |
+| F13 | Automatic receipt recognition | Chat photo → on-device OCR → extract total, date and store → suggest category → draft expense (payer = sender) → sender confirms. Duplicate warning, manual fallback |
+| F14 | Recurring charges | Rent, internet, etc. Cycle, due day, split mode, automatic periods, reminders, pause/end |
+| F15 | Utilities by meter | Start/end indexes with meter photo, configurable tiered price, automatic calculation and split, reading history |
+| F16 | Debt reconciliation | Net balance per member, suggested **minimum transfers**, drill-down into the items behind each balance |
+| F17 | Payment confirmation | Payer uploads proof, receiver confirms/rejects with a reason, balances update |
+| F18 | Shared fund | Contribute, spend with a reason, balance, history, monthly contribution target |
+| F19 | Financial reports | Charts by month, category and member, period comparison, PDF/CSV export |
+
+### Group 4 – Chores and duty roster
+
+| # | Feature | Summary |
+| --- | --- | --- |
+| F20 | Chore assignment | Title, description, due date, priority, assignee, filters |
+| F21 | Automatic rotation | Recurring chores rotate weekly in a set order and **skip absent members** (from F5) |
+| F22 | Completion check | Submit a photo, reviewer accepts or asks for a redo, on-time rate per member |
+
+### Group 5 – Shopping and shared items
+
+| # | Feature | Summary |
+| --- | --- | --- |
+| F23 | Shared shopping list | Add items, claim, mark as bought with price, create the matching expense (F12) |
+| F24 | Consumables and shared assets | Two tabs. **Consumables**: stock levels and a minimum; low stock is added to the shopping list automatically. **Assets**: photo, owner or shared, location, condition. Only users with permission can add, edit or delete |
+
+### Group 6 – System administration
+
+| # | Feature | Summary |
+| --- | --- | --- |
+| F25 | Admin console | Find and lock/unlock accounts, handle reported content, dashboard (users, rooms, transactions) |
+
+### How the features connect
+
+Several features feed data into others. Data flows along these edges:
+
+```mermaid
+flowchart LR
+    F5["F5 Stay calendar"] -->|"days of stay"| F12["F12 Expenses"]
+    F5 -->|"absent members"| F21["F21 Rotation"]
+    F7["F7 Chat"] -->|"receipt photo"| F13["F13 Receipt OCR"]
+    F13 -->|"confirmed draft"| F12
+    F7 -->|"quick action"| F9["F9 Polls"]
+    F14["F14 Recurring"] -->|"each period"| F12
+    F15["F15 Utilities"] -->|"computed bill"| F12
+    F11["F11 Issues"] -->|"repair cost"| F12
+    F23["F23 Shopping"] -->|"bought item"| F12
+    F24["F24 Inventory"] -->|"low stock"| F23
+    F12 --> F16["F16 Reconciliation"]
+    F17["F17 Payments"] --> F16
+    F16 --> F19["F19 Reports"]
+    F18["F18 Fund"] --> F19
+    F21 --> F20["F20 Chores"] --> F22["F22 Completion"]
+    F16 -->|"outstanding debt"| F6["F6 Leave room"]
+    F24 -->|"items held"| F6
+    F20 -->|"pending chores"| F6
+```
+
+---
+
+## 4. Use cases
+
+### 4.1 Use case overview
+
+The room owner inherits every member use case. Arrows to a box mean the actor can perform every use case in it.
+
+```mermaid
+flowchart LR
+    Member(("Member"))
+    Owner(("Room owner"))
+    Admin(("System admin"))
+    Guest(("Guest"))
+    Google[/"Google OAuth"/]
+    Sched[/"Scheduler"/]
+
+    subgraph SYS["RoomMate"]
+        direction TB
+        subgraph G1["Accounts and rooms"]
+            UC1(["Register / Sign in"])
+            UC2(["Create room"])
+            UC3(["Join room via QR / code"])
+            UC4(["Declare stay / request absence"])
+            UC5(["Request to leave room"])
+        end
+        subgraph G2["Communication"]
+            UC6(["Chat in room"])
+            UC7(["Read / post announcements"])
+            UC8(["Create poll / vote"])
+            UC9(["Manage events"])
+            UC10(["Report issue"])
+        end
+        subgraph G3["Finance"]
+            UC11(["Record and split expense"])
+            UC12(["Scan receipt in chat"])
+            UC13(["View balances / settle-up plan"])
+            UC14(["Pay debt with proof"])
+            UC15(["Confirm received payment"])
+            UC16(["Contribute to fund"])
+            UC17(["View / export reports"])
+        end
+        subgraph G4["Chores and supplies"]
+            UC18(["Submit chore completion"])
+            UC19(["Shopping list"])
+            UC20(["Log supply usage"])
+        end
+        subgraph G5["Owner only"]
+            UC21(["Approve join / absence / leave"])
+            UC22(["Edit permissions / remove member"])
+            UC23(["Transfer ownership"])
+            UC24(["Configure recurring charges and utilities"])
+            UC25(["Configure chore rotation / review chores"])
+            UC26(["Manage inventory and assets"])
+        end
+        subgraph G6["Administration"]
+            UC27(["Lock / unlock accounts"])
+            UC28(["Moderate reported content"])
+            UC29(["System dashboard"])
+        end
+        UC30(["Generate periods, rotate roster, send reminders"])
+    end
+
+    Guest --> UC1
+    UC1 -.->|"uses"| Google
+    Member --> G1
+    Member --> G2
+    Member --> G3
+    Member --> G4
+    Owner -.->|"is a"| Member
+    Owner --> G5
+    Admin --> G6
+    Sched --> UC30
+```
+
+> Some G5 actions can be **delegated** to a member through the permission matrix (F4), such as managing inventory or assigning chores. See [7.6](#76-authorization-model).
+
+### 4.2 Use case specifications (key flows)
+
+#### UC12 – Scan receipt in chat (F7, F12, F13)
+
+| | |
+| --- | --- |
+| **Actor** | Member (sender) |
+| **Precondition** | Signed in, active member of the room, has the `expense.create` permission |
+| **Trigger** | Taps **Upload receipt** in the chat toolbar |
+| **Main flow** | 1. Takes or picks a photo. 2. The app runs ML Kit OCR on the device. 3. The app uploads the image and the recognised text. 4. The server extracts total, date and store, suggests a category and checks for duplicates. 5. The server posts the image to the chat and creates a **draft expense** (payer = sender, room's default split). 6. The sender reviews or edits the fields and confirms. 7. The expense and its splits are saved in one transaction and balances update. 8. The room is notified and the chat card turns into an expense card. |
+| **Alternative flows** | **4a.** No text or no total found → the manual expense form opens with the photo attached. **4b.** Possible duplicate → a warning shows the matching expense. The sender can still confirm or cancel. **6a.** The sender cancels → the draft becomes `CANCELLED` and the image stays in the chat. |
+| **Postcondition** | Exactly one expense is linked to the receipt and the chat message. Each member's share is recorded. |
+
+#### UC14 / UC15 – Pay a debt and confirm it (F16, F17)
+
+| | |
+| --- | --- |
+| **Actors** | Payer (debtor), Receiver (creditor) |
+| **Precondition** | F16 shows that the payer owes the receiver |
+| **Main flow** | 1. The payer picks a suggested transfer (or enters an amount) and attaches a transfer screenshot. 2. A payment is created as `PENDING` and the receiver gets a push notification. 3. The receiver confirms. 4. The payment becomes `CONFIRMED` and both balances update in one transaction. |
+| **Alternative flows** | **3a.** The receiver rejects with a reason → `REJECTED`, balances are unchanged and the payer is notified. **1a.** The payer cancels while the payment is still pending → `CANCELLED`. |
+| **Business rules** | Only the receiver can confirm. The amount must be greater than 0. Overpaying is allowed and simply flips the balance. |
+
+#### UC5 / UC23 – Leave the room and hand over ownership (F6)
+
+| | |
+| --- | --- |
+| **Actor** | Leaving member (possibly the owner), current or new owner as approver |
+| **Main flow** | 1. The member submits a leave request. 2. The system builds a **settlement summary**: outstanding debts, items they hold, upcoming chores. 3. If the member is the owner, they **must pick a successor** before submitting. 4. The approver (the owner, or the successor when the owner leaves) approves. 5. In one transaction: membership becomes `LEFT`, ownership is transferred if needed, the member is removed from rotations and held items are reassigned. 6. A settlement record and an ownership-transfer entry are stored and the room is notified. |
+| **Alternative flows** | **3a.** The owner's account is locked by an admin, or the owner leaves without a successor → the system auto-assigns the **longest-staying active member**. **3b.** The owner is the last member → the room is archived. |
+| **Invariant** | A room with at least one active member always has exactly one owner. |
+
+---
+
+## 5. System design
+
+### 5.1 Architecture overview
+
+```mermaid
+flowchart TB
+    subgraph Device["Android device"]
+        direction TB
+        UI["UI layer<br/>screens, ViewModels"]
+        Repo["Repositories<br/>single source of truth for the UI"]
+        Net["REST client"]
+        WS["Socket.IO client"]
+        Cache[("Local cache")]
+        MLK["Google ML Kit<br/>Text Recognition + Barcode"]
+        FCMc["FCM receiver"]
+        UI --> Repo
+        Repo --> Net
+        Repo --> WS
+        Repo --> Cache
+        UI --> MLK
+    end
+
+    subgraph Server["Backend: Docker"]
+        direction TB
+        API["NestJS REST API<br/>JWT, Guards, ValidationPipe"]
+        GW["WebSocket gateway<br/>Socket.IO, one channel per room"]
+        JOBS["Scheduler<br/>@nestjs/schedule"]
+        DOM["Domain modules<br/>rooms, finance, chores, inventory..."]
+        API --> DOM
+        GW --> DOM
+        JOBS --> DOM
+    end
+
+    DB[("PostgreSQL")]
+    OBJ[("MinIO / server storage<br/>receipts, proofs, photos")]
+    FCM["Firebase Cloud Messaging<br/>delivery only"]
+    GOOG["Google OAuth<br/>ID token verification"]
+    SMTP["SMTP<br/>verification and reset emails"]
+    SW["Swagger UI<br/>/api/docs"]
+
+    Net -->|"HTTPS + JWT"| API
+    WS <-->|"WSS + JWT"| GW
+    DOM --> DB
+    DOM --> OBJ
+    DOM -->|"push"| FCM
+    FCM -.-> FCMc
+    API --> GOOG
+    API --> SMTP
+    API --- SW
+```
+
+**Design principles**
+
+- **No BaaS for app data.** All app data lives in our PostgreSQL. Firebase is used **only** to deliver push notifications, and no app data is stored there.
+- **The server is the source of truth for money.** The client never computes final balances. It only displays what the server returns.
+- **OCR runs on the device, parsing runs on the server.** ML Kit reads the text on the phone, which is fast, free and works offline. The rules that extract fields run on the backend so they can be fixed or improved without releasing a new app version.
+- **REST for commands, WebSocket for events.** All writes go through REST, where they are validated, authorized and transactional. The gateway only broadcasts what changed.
+
+### 5.2 Tech stack
+
+| Layer | Technology |
+| --- | --- |
+| Mobile | Kotlin + Jetpack Compose (Material 3), MVVM + Repository, AGP 9 / Gradle 9, minSdk 27 |
+| On-device ML | Google ML Kit Text Recognition v2 (receipts), ML Kit Barcode Scanning (QR invites) |
+| Charts | MPAndroidChart |
+| Backend | Node.js (LTS) + **NestJS 12** + TypeScript (ESM), Vitest, oxlint |
+| Auth | `@nestjs/jwt` + Passport (access/refresh JWT), `google-auth-library` for Google ID tokens |
+| Validation | DTOs with `class-validator` / `class-transformer`, global `ValidationPipe` |
+| ORM | TBD: Prisma or TypeORM |
+| Database | PostgreSQL |
+| Realtime | `@nestjs/websockets` + Socket.IO |
+| Jobs | `@nestjs/schedule` (cron) |
+| Push | Firebase Cloud Messaging via `firebase-admin` |
+| File storage | MinIO (S3-compatible) or server disk |
+| API docs | Swagger / OpenAPI via `@nestjs/swagger` |
+| Packaging | Docker, `docker-compose` |
+
+### 5.3 Backend module structure
+
+Each feature group is a NestJS module with the same layout: `controller` (HTTP) → `service` (business rules, transactions) → `repository` / ORM. Cross-cutting pieces live in `common/`.
+
+```mermaid
+flowchart TB
+    subgraph Core["Core / shared"]
+        AUTH["auth"]
+        USERS["users"]
+        FILES["files"]
+        NOTIF["notifications<br/>DB + FCM + WS"]
+        COMMON["common<br/>guards, decorators,<br/>filters, interceptors"]
+    end
+
+    subgraph Rooms["Rooms"]
+        ROOMS["rooms"]
+        MEMBERS["members<br/>permissions, ownership"]
+        INVITES["invites"]
+        STAYS["stays"]
+    end
+
+    subgraph Collab["Collaboration"]
+        CHAT["chat + gateway"]
+        ANN["announcements"]
+        POLLS["polls"]
+        EVENTS["events"]
+        ISSUES["issues"]
+    end
+
+    subgraph Finance["Finance"]
+        EXP["expenses + splits"]
+        RCPT["receipts"]
+        REC["recurring-charges"]
+        UTIL["utilities"]
+        BAL["balances"]
+        PAY["payments"]
+        FUND["fund"]
+        REP["reports"]
+    end
+
+    subgraph House["Household"]
+        CHORES["chores + rotation"]
+        SHOP["shopping"]
+        INV["inventory + assets"]
+    end
+
+    ADMIN["admin"]
+
+    RCPT --> EXP
+    REC --> EXP
+    UTIL --> EXP
+    SHOP --> EXP
+    ISSUES --> EXP
+    EXP --> BAL
+    PAY --> BAL
+    EXP --> STAYS
+    CHORES --> STAYS
+    INV --> SHOP
+    CHAT --> RCPT
+    MEMBERS --> BAL
+    Finance --> NOTIF
+    Collab --> NOTIF
+    House --> NOTIF
+```
+
+### 5.4 Android app structure
+
+```mermaid
+flowchart LR
+    subgraph Presentation
+        S["Screens"] --> VM["ViewModel<br/>UI state"]
+    end
+    subgraph Domain
+        UC["Use cases<br/>optional, for complex flows"]
+    end
+    subgraph Data
+        R["Repository"] --> REM["Remote<br/>REST + Socket.IO"]
+        R --> LOC["Local cache"]
+    end
+    VM --> UC --> R
+    VM --> R
+```
+
+Main navigation, scoped to the **currently selected room**:
+
+| Tab | Contents |
+| --- | --- |
+| **Chat** | Room chat with receipt / expense / poll quick actions |
+| **Money** | Expenses, balances and settle-up, payments, fund, recurring charges, utilities, reports |
+| **Chores** | My chores, rotation calendar, review queue |
+| **Home** | Inventory, assets, shopping list, announcements, events, issues |
+| **Room** | Members, permissions, invites, stay calendar, requests, leave room |
+
+A room switcher in the top bar changes the active room. Profile and settings (dark mode, notifications) sit outside the room scope.
+
+### 5.5 Realtime and notifications
+
+```mermaid
+flowchart LR
+    W["REST write<br/>e.g. confirm expense"] --> TX["DB transaction commits"]
+    TX --> EVT["Domain event<br/>expense.created"]
+    EVT --> NS["NotificationService"]
+    NS --> DBN[("notifications table<br/>in-app inbox")]
+    NS --> GW["Socket.IO: emit to<br/>room:roomId"]
+    NS --> FCM["FCM: push to members<br/>who are offline or in the background"]
+```
+
+- Clients join the Socket.IO channel `room:{roomId}` after connecting. The JWT is checked during the handshake and membership is checked before joining a channel.
+- Events are emitted **after commit**, so clients never see data that was rolled back.
+- When a socket reconnects, the client re-fetches the latest page through REST, so missed events do not matter.
+
+**Socket events (server → client)**
+
+| Event | Payload | Used by |
+| --- | --- | --- |
+| `message:new`, `message:updated` | message | F7 |
+| `message:read` | `{memberId, lastReadMessageId}` | F7 read receipts |
+| `typing` | `{memberId}` | F7 |
+| `expense:created`, `expense:updated` | expense card | F7, F12, F13 |
+| `balance:changed` | `{memberId, net}`[] | F16 |
+| `payment:status` | payment | F17 |
+| `poll:updated` | poll results | F9 |
+| `request:status` | join / absence / leave request | F3, F5, F6 |
+| `notification:new` | notification | All |
+
+### 5.6 Scheduled jobs
+
+All schedules use the `Asia/Ho_Chi_Minh` time zone. Jobs are **idempotent**: each one checks a unique key, such as `(charge_id, period_start)`, so re-running a job never creates duplicates.
+
+| Job | Schedule | Action | Feature |
+| --- | --- | --- | --- |
+| Generate recurring periods | Daily 00:05 | Create the next charge period and its expense for charges that are due | F14 |
+| Due-date reminders | Daily 08:00 | Notify members about charges and debts due within N days | F14, F16 |
+| Rotate chore roster | Weekly, Monday 00:10 | Assign the next eligible member, skipping absent members | F21 |
+| Chore deadlines | Hourly | Remind assignees, and tell the owner when a chore is overdue | F20, F22 |
+| Event reminders | Every 5 min | Notify participants before an event starts | F10 |
+| Close polls | Every minute | Close polls whose deadline has passed and push results | F9 |
+| Expire invites and requests | Hourly | Mark expired invites and stale pending requests as `EXPIRED` | F3 |
+
+### 5.7 Security
+
+| Concern | Approach |
+| --- | --- |
+| Passwords | Hashed with bcrypt/argon2. Strength rules are enforced at registration |
+| Sessions | Short-lived access JWT (~15 min) and long-lived refresh token (~30 days), **rotated** on every use and stored hashed. Reuse revokes the whole token family |
+| Google sign-in | The app sends the Google ID token. The server verifies signature, audience and expiry with `google-auth-library`, then links the account by `google_sub` |
+| Authorization | Guards in order: JWT → room membership → permission (see [7.6](#76-authorization-model)) |
+| Input | DTO validation with whitelist mode. Unknown fields are rejected |
+| Files | Type and size checked, served through short-lived signed URLs, never public buckets |
+| Locked accounts | A lock revokes refresh tokens and disconnects sockets immediately |
+| Secrets | `.env` only (never committed). `.env.example` documents the variables |
+
+---
+
+## 6. Data model
+
+All money is stored as **integer VND (`bigint`)**, never as floating point. IDs are UUIDs. Timestamps are stored in UTC. The model is split into three diagrams for readability.
+
+### 6.1 Identity, rooms and membership
+
+```mermaid
+erDiagram
+    USER ||--o{ ROOM_MEMBER : "belongs to"
+    USER ||--o{ REFRESH_TOKEN : has
+    USER ||--o{ DEVICE_TOKEN : has
+    ROOM ||--o{ ROOM_MEMBER : has
+    ROOM ||--o{ INVITE : issues
+    ROOM ||--o{ JOIN_REQUEST : receives
+    ROOM ||--o{ OWNERSHIP_TRANSFER : logs
+    ROOM_MEMBER ||--o{ ABSENCE : declares
+    ROOM_MEMBER ||--o{ LEAVE_REQUEST : submits
+    ROOM_MEMBER ||--o{ PERMISSION_LOG : "changes logged"
+
+    USER {
+        uuid id PK
+        string email UK
+        string password_hash "null for Google-only"
+        string google_sub UK
+        string display_name
+        string avatar_url
+        enum system_role "USER | ADMIN"
+        enum status "ACTIVE | LOCKED"
+        timestamp email_verified_at
+    }
+    ROOM {
+        uuid id PK
+        string name
+        string address
+        string photo_url
+        int max_members
+        uuid owner_member_id FK
+        enum default_split_mode
+        enum status "ACTIVE | ARCHIVED"
+    }
+    ROOM_MEMBER {
+        uuid id PK
+        uuid room_id FK
+        uuid user_id FK
+        enum role "OWNER | MEMBER"
+        string permissions "text array"
+        enum status "ACTIVE | LEFT | REMOVED"
+        date joined_at
+        date left_at
+    }
+    INVITE {
+        uuid id PK
+        uuid room_id FK
+        string code UK
+        timestamp expires_at
+        int max_uses
+    }
+    JOIN_REQUEST {
+        uuid id PK
+        uuid room_id FK
+        uuid user_id FK
+        enum status
+        uuid reviewed_by FK
+    }
+    ABSENCE {
+        uuid id PK
+        uuid member_id FK
+        date start_date
+        date end_date
+        string reason
+        enum status
+    }
+    LEAVE_REQUEST {
+        uuid id PK
+        uuid member_id FK
+        uuid successor_member_id FK
+        jsonb settlement_snapshot
+        enum status
+    }
+    OWNERSHIP_TRANSFER {
+        uuid id PK
+        uuid room_id FK
+        uuid from_member_id FK
+        uuid to_member_id FK
+        enum reason "MANUAL | LEAVE | ACCOUNT_LOCKED"
+        timestamp created_at
+    }
+    REFRESH_TOKEN {
+        uuid id PK
+        uuid user_id FK
+        string token_hash
+        uuid family_id
+        timestamp expires_at
+        timestamp revoked_at
+    }
+    DEVICE_TOKEN {
+        uuid id PK
+        uuid user_id FK
+        string fcm_token UK
+    }
+    PERMISSION_LOG {
+        uuid id PK
+        uuid member_id FK
+        uuid changed_by FK
+        jsonb before
+        jsonb after
+    }
+```
+
+### 6.2 Finance
+
+```mermaid
+erDiagram
+    ROOM ||--o{ EXPENSE : records
+    EXPENSE ||--|{ EXPENSE_SPLIT : "split into"
+    ROOM_MEMBER ||--o{ EXPENSE_SPLIT : owes
+    ROOM_MEMBER ||--o{ EXPENSE : pays
+    RECEIPT_SCAN |o--o| EXPENSE : becomes
+    RECURRING_CHARGE ||--o{ CHARGE_PERIOD : generates
+    CHARGE_PERIOD |o--|| EXPENSE : creates
+    UTILITY_TARIFF ||--o{ METER_READING : prices
+    METER_READING |o--|| EXPENSE : creates
+    ROOM_MEMBER ||--o{ PAYMENT : "sends / receives"
+    ROOM_MEMBER ||--|| MEMBER_BALANCE : has
+    ROOM ||--o{ FUND_TXN : "fund ledger"
+    ROOM ||--o{ SETTLEMENT : "reconciled in"
+
+    EXPENSE {
+        uuid id PK
+        uuid room_id FK
+        uuid payer_member_id FK
+        bigint amount "VND"
+        string category
+        date spent_on
+        enum split_mode "EQUAL | PERCENT | FIXED | DAYS"
+        enum source "MANUAL | RECEIPT | RECURRING | UTILITY | SHOPPING | ISSUE"
+        uuid source_id
+        uuid receipt_file_id FK
+        string note
+    }
+    EXPENSE_SPLIT {
+        uuid expense_id PK
+        uuid member_id PK
+        bigint share "VND"
+        decimal weight "percent or days"
+    }
+    RECEIPT_SCAN {
+        uuid id PK
+        uuid room_id FK
+        uuid message_id FK
+        uuid file_id FK
+        text raw_text
+        bigint total
+        date receipt_date
+        string store
+        string category_guess
+        float confidence
+        string image_hash
+        uuid duplicate_of FK
+        enum status "DRAFT | CONFIRMED | CANCELLED"
+    }
+    RECURRING_CHARGE {
+        uuid id PK
+        uuid room_id FK
+        string name
+        bigint amount
+        enum cycle "MONTHLY | WEEKLY"
+        int due_day
+        enum split_mode
+        enum status "ACTIVE | PAUSED | ENDED"
+    }
+    CHARGE_PERIOD {
+        uuid id PK
+        uuid charge_id FK
+        date period_start "unique with charge_id"
+        date due_date
+        uuid expense_id FK
+    }
+    UTILITY_TARIFF {
+        uuid id PK
+        uuid room_id FK
+        enum kind "ELECTRIC | WATER"
+        jsonb tiers "from, to, unit_price"
+    }
+    METER_READING {
+        uuid id PK
+        uuid tariff_id FK
+        date period
+        int start_index
+        int end_index
+        uuid photo_file_id FK
+        bigint amount
+        uuid expense_id FK
+    }
+    PAYMENT {
+        uuid id PK
+        uuid room_id FK
+        uuid from_member_id FK
+        uuid to_member_id FK
+        bigint amount
+        uuid proof_file_id FK
+        enum status
+        string reject_reason
+    }
+    MEMBER_BALANCE {
+        uuid member_id PK
+        bigint net "positive means others owe them"
+    }
+    FUND_TXN {
+        uuid id PK
+        uuid room_id FK
+        uuid member_id FK
+        enum kind "CONTRIBUTE | SPEND"
+        bigint amount
+        string reason
+    }
+    SETTLEMENT {
+        uuid id PK
+        uuid room_id FK
+        date period
+        jsonb transfers
+    }
+```
+
+### 6.3 Collaboration, chores and inventory
+
+```mermaid
+erDiagram
+    ROOM ||--o{ MESSAGE : contains
+    MESSAGE ||--o{ MESSAGE_REACTION : has
+    ROOM_MEMBER ||--|| CHAT_READ_STATE : tracks
+    ROOM ||--o{ ANNOUNCEMENT : posts
+    ROOM ||--o{ POLL : runs
+    POLL ||--|{ POLL_OPTION : offers
+    POLL_OPTION ||--o{ VOTE : receives
+    ROOM ||--o{ EVENT : schedules
+    ROOM ||--o{ ISSUE : tracks
+    ROOM ||--o{ CHORE_ROTATION : defines
+    CHORE_ROTATION ||--o{ CHORE : generates
+    CHORE ||--o{ CHORE_SUBMISSION : "proved by"
+    ROOM ||--o{ SHOPPING_ITEM : lists
+    ROOM ||--o{ INVENTORY_ITEM : stocks
+    INVENTORY_ITEM ||--o{ STOCK_MOVEMENT : logs
+    INVENTORY_ITEM |o--o{ SHOPPING_ITEM : "low stock adds"
+    ROOM ||--o{ ASSET : owns
+    USER ||--o{ CONTENT_REPORT : files
+
+    MESSAGE {
+        uuid id PK
+        uuid room_id FK
+        uuid sender_member_id FK
+        enum type "TEXT | IMAGE | RECEIPT | EXPENSE_CARD | POLL_CARD | SYSTEM"
+        text content
+        uuid reply_to FK
+        uuid ref_id "expense, poll or receipt"
+        bool pinned
+        timestamp created_at
+    }
+    CHAT_READ_STATE {
+        uuid member_id PK
+        uuid last_read_message_id FK
+    }
+    MESSAGE_REACTION {
+        uuid message_id PK
+        uuid member_id PK
+        string emoji
+    }
+    ANNOUNCEMENT {
+        uuid id PK
+        uuid room_id FK
+        string title
+        text body
+        bool pinned
+    }
+    POLL {
+        uuid id PK
+        uuid room_id FK
+        string question
+        bool multiple
+        timestamp deadline
+        enum status "OPEN | CLOSED"
+    }
+    POLL_OPTION {
+        uuid id PK
+        uuid poll_id FK
+        string label
+    }
+    VOTE {
+        uuid option_id PK
+        uuid member_id PK
+    }
+    EVENT {
+        uuid id PK
+        uuid room_id FK
+        string title
+        timestamp starts_at
+        int remind_before_min
+    }
+    ISSUE {
+        uuid id PK
+        uuid room_id FK
+        uuid reporter_member_id FK
+        uuid assignee_member_id FK
+        enum status "NEW | IN_PROGRESS | DONE"
+        uuid repair_expense_id FK
+    }
+    CHORE_ROTATION {
+        uuid id PK
+        uuid room_id FK
+        string title
+        string member_order "uuid array"
+        int pointer
+        enum cadence "WEEKLY"
+    }
+    CHORE {
+        uuid id PK
+        uuid room_id FK
+        uuid rotation_id FK
+        uuid assignee_member_id FK
+        string title
+        enum priority
+        timestamp due_at
+        enum status "TODO | SUBMITTED | DONE | REDO | OVERDUE"
+    }
+    CHORE_SUBMISSION {
+        uuid id PK
+        uuid chore_id FK
+        uuid photo_file_id FK
+        uuid reviewer_member_id FK
+        enum status
+        string note
+    }
+    SHOPPING_ITEM {
+        uuid id PK
+        uuid room_id FK
+        string name
+        uuid claimed_by FK
+        enum status "NEEDED | CLAIMED | BOUGHT"
+        bigint price
+        uuid expense_id FK
+        uuid inventory_item_id FK
+    }
+    INVENTORY_ITEM {
+        uuid id PK
+        uuid room_id FK
+        string name
+        string unit
+        decimal quantity
+        decimal min_quantity
+    }
+    STOCK_MOVEMENT {
+        uuid id PK
+        uuid item_id FK
+        uuid member_id FK
+        decimal delta "negative means usage"
+    }
+    ASSET {
+        uuid id PK
+        uuid room_id FK
+        string name
+        uuid owner_member_id FK "null means shared"
+        string location
+        enum condition "GOOD | WORN | BROKEN"
+    }
+    CONTENT_REPORT {
+        uuid id PK
+        uuid reporter_user_id FK
+        enum target_type "MESSAGE | ANNOUNCEMENT | USER | ROOM"
+        uuid target_id
+        string reason
+        enum status "OPEN | RESOLVED | DISMISSED"
+    }
+```
+
+Also not shown: `FILE` (id, storage key, mime, size, sha256, uploader), `NOTIFICATION` (user, type, payload, read_at) and `AUDIT_LOG`.
+
+---
+
+## 7. Core business logic
+
+### 7.1 Request lifecycle (shared by all submit → approve flows)
+
+Join requests (F3), absences (F5), leave requests (F6), payments (F17) and chore submissions (F22) all follow the same state machine. Every transition is logged with actor and time and triggers a notification.
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING: submit
+    PENDING --> APPROVED: approver accepts
+    PENDING --> REJECTED: approver rejects with reason
+    PENDING --> CANCELLED: requester withdraws
+    PENDING --> EXPIRED: deadline passes
+    APPROVED --> [*]
+    REJECTED --> [*]
+    CANCELLED --> [*]
+    EXPIRED --> [*]
+```
+
+| Request | Approver | Side effect on approval |
+| --- | --- | --- |
+| Join room | Owner, or a member with `member.approve` | Create an active membership |
+| Absence | Owner | The period counts as absent for day-based splits and rotation |
+| Payment | **Receiver only** | Update both balances |
+| Chore completion | Reviewer (owner or assigner). "Redo" sends the chore back to `TODO` | Chore marked `DONE`, on-time stats updated |
+| Leave room | Owner, or the successor if the owner is leaving | Settlement and ownership transfer (7.7) |
+
+### 7.2 Expense splitting
+
+Every split is calculated in integer VND. Rounding leftovers (a few đồng) are distributed with the **largest-remainder method**, so the shares always add up exactly to the amount.
+
+| Mode | Input | Share of member *i* |
+| --- | --- | --- |
+| Equal | selected members *n* | `amount / n` |
+| Percentage | `pᵢ`, Σpᵢ = 100 | `amount × pᵢ / 100` |
+| Fixed amount | `fᵢ`, Σfᵢ = amount | `fᵢ` |
+| Days of stay | days present `dᵢ` from F5 | `amount × dᵢ / Σd` |
+
+`dᵢ` is the number of days in the expense period between the member's join date and leave date, minus **approved** absence days.
+
+**Example: split by days of stay.** Electricity is 900,000 đ for a 30-day month.
+
+| Member | Absent | Days present | Share |
+| --- | --- | --- | --- |
+| An | – | 30 | 900,000 × 30/80 = **337,500** |
+| Bình | 10 days (went home) | 20 | 900,000 × 20/80 = **225,000** |
+| Chi | – | 30 | **337,500** |
+| **Total** | | **80** | **900,000** ✓ |
+
+The server rejects any expense whose splits do not add up to the amount (`422`).
+
+### 7.3 Utilities with tiered pricing (F15)
+
+```
+usage = end_index − start_index
+cost  = Σ over tiers ( min(usage, tier.to) − tier.from ) × tier.unit_price   (only for tiers that usage reaches)
+```
+
+The tariff is configured per room, because landlords charge differently: a flat price per kWh, or tiers. The result becomes an expense that can then be split with any mode (usually by days of stay). The meter photo is attached as proof.
+
+### 7.4 Debt reconciliation: minimum transfers (F16)
+
+1. **Net balance** per member = Σ paid for others + Σ payments sent − Σ own shares − Σ payments received.
+   A positive balance means the member is owed money, a negative one means they owe. The balances always sum to 0.
+2. **Simplify** with a greedy algorithm: repeatedly match the largest debtor with the largest creditor and transfer `min(|debt|, credit)`. This needs **at most n − 1 transfers** for n members.
+
+```mermaid
+flowchart LR
+    subgraph Raw["Raw debts: 5 transfers"]
+        direction LR
+        rB["Bình"] -->|"200k"| rA["An"]
+        rC["Chi"] -->|"150k"| rA
+        rC -->|"100k"| rB
+        rD["Dũng"] -->|"50k"| rB
+        rD -->|"100k"| rC
+    end
+    subgraph Simple["After simplification: 3 transfers"]
+        direction LR
+        sB["Bình"] -->|"50k"| sA["An"]
+        sC["Chi"] -->|"150k"| sA
+        sD["Dũng"] -->|"150k"| sA
+    end
+    Raw ==>|"net: An +350, Bình −50,<br/>Chi −150, Dũng −150"| Simple
+```
+
+Finding the true global minimum is NP-hard in general. The greedy approach is the standard practical choice and is optimal for typical room sizes in most cases.
+
+**Concurrency.** `MEMBER_BALANCE` is updated in the **same transaction** as the expense or payment. Balance rows are locked with `SELECT … FOR UPDATE` in a fixed order (by `member_id`) to avoid deadlocks when two people record expenses at the same time. A drill-down endpoint recomputes the balance from the ledger (expenses + payments), and a periodic consistency check compares the two.
+
+### 7.5 Receipt recognition pipeline (F13)
+
+```mermaid
+flowchart TB
+    A["Photo from chat"] --> B["ML Kit on device<br/>text blocks + lines"]
+    B --> C{"Any text?"}
+    C -->|"no"| M["Manual expense form<br/>photo attached"]
+    C -->|"yes"| D["Server-side rule parser"]
+    D --> D1["Total: lines near keywords<br/>'Tổng cộng', 'Thành tiền', 'Total', 'Cộng'<br/>+ VND pattern 125.000 / 125,000đ / 125k"]
+    D --> D2["Date: dd/mm/yyyy, dd-mm-yy..."]
+    D --> D3["Store: top lines, known chains"]
+    D1 --> E["Category guess<br/>store and keyword dictionary"]
+    D2 --> E
+    D3 --> E
+    E --> F{"Duplicate?"}
+    F -->|"same image hash, or same<br/>total + date + store in 7 days"| W["Warn: possible duplicate<br/>link to the existing expense"]
+    F -->|"no"| G["Draft expense<br/>payer = sender<br/>room's default split"]
+    W --> G
+    G --> H{"Sender confirms?"}
+    H -->|"edit + confirm"| I["CONFIRMED: expense + splits<br/>balances updated, room notified"]
+    H -->|"cancel"| J["CANCELLED"]
+    D1 -->|"no total found"| M
+```
+
+- **Confidence** combines OCR confidence with whether a keyword was matched. Fields with low confidence are highlighted for the sender to check.
+- When several amounts are candidates, the parser picks the one closest to a total keyword, or else the largest amount near the bottom of the receipt.
+- The raw text is stored, so rule improvements can be tested against real receipts.
+
+```mermaid
+stateDiagram-v2
+    [*] --> DRAFT: OCR parsed
+    DRAFT --> CONFIRMED: sender confirms, expense created
+    DRAFT --> CANCELLED: sender cancels
+    CONFIRMED --> [*]
+    CANCELLED --> [*]
+```
+
+### 7.6 Authorization model
+
+Every room-scoped request (`/rooms/:roomId/...`) passes through three guards:
+
+```mermaid
+flowchart LR
+    R["Request"] --> G1{"JwtAuthGuard<br/>valid access token?<br/>account active?"}
+    G1 -->|"no"| E401["401"]
+    G1 -->|"yes"| G2{"RoomMemberGuard<br/>active member of :roomId?"}
+    G2 -->|"no"| E403a["403"]
+    G2 -->|"yes"| G3{"PermissionGuard<br/>@RequirePermission(...)"}
+    G3 -->|"no"| E403b["403"]
+    G3 -->|"yes"| H["Controller handler"]
+```
+
+Admin routes use `@Roles('ADMIN')` instead of the room guards. **Resource-level rules** are checked in services. For example, only the receiver can confirm a payment, and only the sender can confirm their own receipt draft.
+
+**Permission matrix (defaults, editable per member by the owner)**
+
+| Permission | Owner | Member (default) | Can be delegated |
+| --- | :---: | :---: | :---: |
+| `expense.create`: add, edit or delete own expenses | ✅ | ✅ | – |
+| `payment.approve`: confirm room-fund contributions | ✅ | ❌ | ✅ |
+| `chore.assign`: create and assign chores, review submissions | ✅ | ❌ | ✅ |
+| `inventory.manage`: add, edit or delete items and assets, set minimum stock | ✅ | ❌ | ✅ |
+| `member.approve`: approve join requests | ✅ | ❌ | ✅ |
+| Edit permissions, remove members, approve absence/leave, transfer ownership, edit/dissolve room | ✅ | ❌ | ❌ (owner only) |
+
+Every member can always chat, log stock usage, update asset condition, vote, report issues, pay debts and confirm payments sent to them.
+
+### 7.7 Ownership transfer
+
+```mermaid
+flowchart TB
+    T["Trigger: owner leaves,<br/>owner account locked,<br/>or manual handover"] --> S{"Successor chosen<br/>and still active?"}
+    S -->|"yes"| X["Transfer to the successor"]
+    S -->|"no"| L{"Other active members?"}
+    L -->|"yes"| Y["Transfer to the longest-staying member<br/>earliest joined_at, ties broken by earliest account"]
+    L -->|"no"| Z["Archive the room"]
+    X --> N["In one transaction: update roles,<br/>room.owner_member_id, OWNERSHIP_TRANSFER log"]
+    Y --> N
+    N --> P["Notify the whole room<br/>+ system message in chat"]
+```
+
+A **partial unique index** on `room_member(room_id) WHERE role = 'OWNER' AND status = 'ACTIVE'` enforces "exactly one owner" at the database level.
+
+### 7.8 Chore rotation (F21)
+
+Every week, for each rotation:
+
+```
+candidates = rotation.member_order (active members only)
+start from rotation.pointer; for up to |candidates| steps:
+    m = candidates[pointer]; pointer = (pointer + 1) mod |candidates|
+    if m has no approved absence overlapping the chore week → assign m, stop
+if nobody is eligible → create the chore unassigned and notify the owner
+```
+
+The skipped member is **not** penalised. They keep their place in the queue and get the next turn once they are back. Members who leave are removed from every `member_order` (F6).
+
+### 7.9 Inventory → shopping (F24 → F23)
+
+When a stock movement brings `quantity` below `min_quantity`, a `SHOPPING_ITEM` linked to the inventory item is created, unless an open one already exists. When it is marked as **bought**: stock is added back, and the buyer can optionally create the expense in one tap.
+
+---
+
+## 8. Key flows (sequence diagrams)
+
+### 8.1 Google sign-in and token refresh
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant App as Android app
+    participant G as Google
+    participant API as NestJS API
+    participant DB as PostgreSQL
+
+    U->>App: Tap "Sign in with Google"
+    App->>G: Google Sign-In
+    G-->>App: ID token
+    App->>API: POST /auth/google { idToken }
+    API->>G: Verify signature / audience / expiry
+    G-->>API: Claims (sub, email, name)
+    API->>DB: Upsert user by google_sub / email
+    API->>DB: Store hashed refresh token (new family)
+    API-->>App: { accessToken (15m), refreshToken (30d) }
+    Note over App,API: Later, when the access token expires
+    App->>API: POST /auth/refresh { refreshToken }
+    API->>DB: Check hash, revoke old one, issue new (rotation)
+    API-->>App: New token pair
+```
+
+### 8.2 Receipt in chat → shared expense
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor S as Sender
+    participant App as Android app
+    participant ML as ML Kit (on device)
+    participant API as NestJS API
+    participant DB as PostgreSQL
+    participant WS as Socket.IO
+    participant FCM as FCM
+
+    S->>App: Tap "Upload receipt", take photo
+    App->>ML: Recognise text
+    ML-->>App: Text blocks
+    App->>API: POST /files (image)
+    API-->>App: fileId
+    App->>API: POST /rooms/:id/receipts { fileId, ocrText }
+    API->>API: Parse total, date, store, guess category
+    API->>DB: Duplicate check (hash, total+date+store)
+    API->>DB: TX: insert MESSAGE(RECEIPT) + RECEIPT_SCAN(DRAFT)
+    API-->>WS: message:new → room:id (pending card)
+    API-->>App: Draft { fields, confidence, duplicateOf? }
+    S->>App: Review, edit, choose split, confirm
+    App->>API: POST /receipts/:rid/confirm { amount, date, category, split }
+    API->>DB: TX: EXPENSE + EXPENSE_SPLIT, lock + update MEMBER_BALANCE, scan CONFIRMED
+    API-->>WS: expense:created, balance:changed
+    API-->>FCM: Push "An added 245,000 đ – Bách Hóa Xanh"
+    API-->>App: 201 Expense
+```
+
+### 8.3 Payment with proof and confirmation
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor P as Payer
+    actor R as Receiver
+    participant API as NestJS API
+    participant DB as PostgreSQL
+
+    P->>API: GET /rooms/:id/balances/settle-up
+    API-->>P: [ Payer → Receiver: 150,000 ]
+    P->>API: POST /rooms/:id/payments { to, amount, proofFileId }
+    API->>DB: Insert PAYMENT (PENDING)
+    API-->>R: Push + payment:status
+    alt Receiver confirms
+        R->>API: POST /payments/:pid/confirm
+        API->>DB: TX: PAYMENT CONFIRMED, update both balances
+        API-->>P: Push "Payment confirmed"
+    else Receiver rejects
+        R->>API: POST /payments/:pid/reject { reason }
+        API->>DB: PAYMENT REJECTED (balances unchanged)
+        API-->>P: Push "Rejected: <reason>"
+    end
+```
+
+### 8.4 Owner leaves the room
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor O as Owner
+    actor N as Successor
+    participant API as NestJS API
+    participant DB as PostgreSQL
+
+    O->>API: GET /rooms/:id/leave/preview
+    API-->>O: Settlement summary (debts, held items, chores)
+    O->>API: POST /rooms/:id/leave-requests { successorId }
+    alt No successor given
+        API-->>O: 422 "Owner must choose a successor"
+    else Successor given
+        API->>DB: Insert LEAVE_REQUEST (PENDING)
+        API-->>N: Push "Approve the owner's leave and become owner"
+        N->>API: POST /leave-requests/:lid/approve
+        API->>DB: TX: owner → LEFT, successor → OWNER, remove from rotations,<br/>reassign items, OWNERSHIP_TRANSFER + settlement record
+        API-->>O: Push "You have left the room"
+        API-->>N: Room notified + system message in chat
+    end
+```
+
+---
+
+## 9. API overview
+
+The base path is `/api/v1`. Full interactive docs are generated by Swagger at **`/api/docs`**. Room-scoped resources are nested under `/rooms/:roomId`.
+
+| Area | Representative endpoints |
+| --- | --- |
+| Auth | `POST /auth/register` · `POST /auth/login` · `POST /auth/google` · `POST /auth/refresh` · `POST /auth/logout` · `POST /auth/verify-email` · `POST /auth/forgot-password` · `POST /auth/reset-password` |
+| Me | `GET /me` · `PATCH /me` · `GET /me/rooms` · `POST /me/devices` (FCM token) |
+| Rooms | `POST /rooms` · `GET/PATCH/DELETE /rooms/:roomId` |
+| Members | `GET /rooms/:roomId/members` · `PATCH /members/:mid/permissions` · `DELETE /members/:mid` · `POST /rooms/:roomId/ownership-transfer` |
+| Invites | `POST /rooms/:roomId/invites` · `POST /invites/:code/join` · `GET/POST /rooms/:roomId/join-requests[/:id/approve\|reject]` |
+| Stays | `GET /rooms/:roomId/stays?month=` · `POST /rooms/:roomId/absences` · `POST /absences/:id/approve\|reject` |
+| Leave | `GET /rooms/:roomId/leave/preview` · `POST /rooms/:roomId/leave-requests` · `POST /leave-requests/:id/approve` |
+| Chat | `GET /rooms/:roomId/messages?before=` · `POST /rooms/:roomId/messages` · `POST /messages/:id/reactions` · `POST /messages/:id/pin` · `POST /rooms/:roomId/messages/read` |
+| Collaboration | `/rooms/:roomId/announcements` · `/polls` (`/votes`, `/close`) · `/events` · `/issues` |
+| Expenses | `GET/POST /rooms/:roomId/expenses` · `GET/PATCH/DELETE /expenses/:id` · `POST /rooms/:roomId/expenses/preview-split` |
+| Receipts | `POST /rooms/:roomId/receipts` · `POST /receipts/:id/confirm` · `POST /receipts/:id/cancel` |
+| Recurring / utilities | `/rooms/:roomId/recurring-charges` (`/pause`, `/end`) · `/rooms/:roomId/tariffs` · `/rooms/:roomId/meter-readings` |
+| Balances | `GET /rooms/:roomId/balances` · `GET /rooms/:roomId/balances/settle-up` · `GET /balances/:memberId/details` |
+| Payments | `POST /rooms/:roomId/payments` · `POST /payments/:id/confirm\|reject\|cancel` |
+| Fund | `GET /rooms/:roomId/fund` · `POST /rooms/:roomId/fund/transactions` |
+| Reports | `GET /rooms/:roomId/reports/summary?from=&to=&groupBy=` · `GET /rooms/:roomId/reports/export?format=pdf\|csv` |
+| Chores | `/rooms/:roomId/chores` · `/rooms/:roomId/rotations` · `POST /chores/:id/submissions` · `POST /submissions/:id/approve\|redo` |
+| Shopping / inventory | `/rooms/:roomId/shopping-items` (`/claim`, `/bought`) · `/rooms/:roomId/inventory` (`/movements`) · `/rooms/:roomId/assets` |
+| Files | `POST /files` (multipart) · `GET /files/:id/url` (signed URL) |
+| Reports (content) | `POST /content-reports` |
+| Admin | `GET /admin/users?q=` · `POST /admin/users/:id/lock\|unlock` · `GET /admin/content-reports` · `POST /admin/content-reports/:id/resolve` · `GET /admin/stats` |
+
+**Conventions:** JSON with camelCase. Money is an integer VND. Dates are ISO 8601. Lists use cursor pagination (`?cursor=&limit=`). Errors have the shape `{ statusCode, error, message, details? }`.
+
+---
+
+## 10. Demo scenario
+
+The planned end-to-end demo touches every feature group:
+
+```mermaid
+flowchart TB
+    S1["1. Create room"] --> S2["2. Invite by QR, owner approves"]
+    S2 --> S3["3. Declare stays, one member requests absence"]
+    S3 --> S4["4. Set up rent (recurring) and enter meter readings"]
+    S4 --> S5["5. Record an expense split by days of stay"]
+    S5 --> S6["6. Send a grocery receipt photo in chat<br/>OCR reads the total, sender confirms the draft"]
+    S6 --> S7["7. View settle-up, send proof, receiver confirms payment"]
+    S7 --> S8["8. Create a chore rotation, submit a completion photo"]
+    S8 --> S9["9. Owner updates inventory,<br/>low-stock item lands on the shopping list"]
+    S9 --> S10["10. View the month-end financial report"]
+    S10 --> S11["11. Owner leaves: picks a successor,<br/>settlement and ownership transfer"]
+```
+
+| Step | Features shown |
+| --- | --- |
+| 1–3 | F1, F2, F3, F5 |
+| 4–5 | F14, F15, F12 |
+| 6 | F7, F13, F12 |
+| 7 | F16, F17 |
+| 8 | F20, F21, F22 |
+| 9 | F24, F23 |
+| 10 | F19 |
+| 11 | F6, F4 |
+
+---
+
+## 11. Repository layout
+
+`android/` and `backend/` are independent projects inside one repository. Folders marked *(empty)* exist but have no code yet.
+
+```
+RoomMate/
+├── android/                         # Gradle project: open THIS folder in Android Studio
+│   ├── app/
+│   │   ├── build.gradle.kts
+│   │   └── src/
+│   │       ├── main/
+│   │       │   ├── AndroidManifest.xml
+│   │       │   ├── java/com/group6/roommate/
+│   │       │   │   ├── RoomMateApp.kt   # Application class
+│   │       │   │   ├── MainActivity.kt  # single activity, Compose host
+│   │       │   │   ├── core/            # network, auth (tokens), di, util          (empty)
+│   │       │   │   ├── data/            # remote (API, socket), local, repository, model (empty)
+│   │       │   │   ├── ui/
+│   │       │   │   │   ├── theme/       # RoomMateTheme (light/dark)
+│   │       │   │   │   ├── components/  # shared composables                      (empty)
+│   │       │   │   │   └── navigation/  # nav graph                               (empty)
+│   │       │   │   └── feature/         # one package per feature: Screen + ViewModel (empty)
+│   │       │   │       ├── auth/  room/  member/  stay/
+│   │       │   │       ├── chat/  announcement/  poll/  event/  issue/
+│   │       │   │       ├── expense/  receipt/  balance/  payment/  fund/  report/
+│   │       │   │       ├── chore/  shopping/  inventory/
+│   │       │   │       └── admin/
+│   │       │   └── res/                 # strings, themes, icons
+│   │       ├── test/                    # JVM unit tests
+│   │       └── androidTest/             # instrumented tests
+│   ├── gradle/libs.versions.toml        # dependency versions (version catalog)
+│   ├── build.gradle.kts
+│   ├── settings.gradle.kts
+│   └── gradlew
+│
+├── backend/                         # NestJS 12 API (ESM, Vitest)
+│   ├── src/
+│   │   ├── main.ts
+│   │   ├── app.module.ts
+│   │   ├── common/                  # guards, decorators, filters, interceptors, pipes (empty)
+│   │   ├── config/                  # typed env config                               (empty)
+│   │   ├── database/                # ORM schema, migrations, seed                   (empty)
+│   │   └── modules/                 # one Nest module per feature area               (empty)
+│   │       ├── auth/  users/  files/  notifications/
+│   │       ├── rooms/  members/  invites/  stays/
+│   │       ├── chat/  announcements/  polls/  events/  issues/
+│   │       ├── expenses/  receipts/  recurring-charges/  utilities/
+│   │       ├── balances/  payments/  fund/  reports/
+│   │       ├── chores/  shopping/  inventory/
+│   │       └── admin/
+│   ├── test/                        # e2e tests
+│   ├── .env.example
+│   └── package.json
+│
+├── docs/
+│   ├── proposal.md                  # project proposal (feature list)
+│   └── diagrams/
+├── docker-compose.yml               # local PostgreSQL
+├── CLAUDE.md
+└── README.md
+```
+
+Each backend module will follow `*.module.ts`, `*.controller.ts`, `*.service.ts`, `dto/` and `*.spec.ts`.
+
+---
+
+## 12. Getting started
+
+### Prerequisites
+
+- Node.js LTS + npm
+- Docker + Docker Compose
+- Android Studio (it also installs the Android SDK, `adb` and a JDK)
+- Later: a Firebase project (FCM only) and a Google OAuth client ID
+
+### 1. Database
+
+```bash
+docker compose up -d db          # PostgreSQL at localhost:5432 (user/pass/db: roommate)
+```
+
+### 2. Backend
+
+```bash
+cd backend
+cp .env.example .env             # fill in the values, never commit .env
+npm install
+npm run start:dev                # http://localhost:3000
+```
+
+| Command | Purpose |
+| --- | --- |
+| `npm run start:dev` | Start in watch mode |
+| `npm test` | Unit tests (Vitest) |
+| `npm run test:e2e` | End-to-end tests |
+| `npm run lint` | Lint (oxlint) |
+| `npm run build` | Compile to `dist/` |
+
+### 3. Android app
+
+**Option A: Android Studio.** Choose *File → Open → `RoomMate/android`*, plug in a phone with USB debugging enabled (or start an emulator), then press **Run**.
+
+**Option B: terminal / VS Code.** No IDE needed:
+
+```bash
+cd android
+./gradlew installDebug                                        # build + install on the connected device
+adb shell am start -n com.group6.roommate/.MainActivity       # launch
+adb logcat --pid=$(adb shell pidof -s com.group6.roommate)    # app logs
+```
+
+| Task | Command |
+| --- | --- |
+| Check that the phone is detected | `adb devices` |
+| Wireless debugging (Android 11+) | `adb pair <ip:port>`, then `adb connect <ip:port>` |
+| Start an emulator | `emulator -list-avds`, then `emulator -avd <name>` |
+| Unit tests | `./gradlew test` |
+| Gradle cannot find a suitable Java | `export JAVA_HOME=/opt/android-studio/jbr` (the JDK bundled with Android Studio) |
+
+To reach the local backend, use `http://10.0.2.2:3000` from the emulator. From a real phone on the same Wi-Fi, use `http://<computer-LAN-IP>:3000`.
+
+### Environment variables (`backend/.env.example`)
+
+```dotenv
+PORT=3000
+DATABASE_URL=postgresql://roommate:roommate@localhost:5432/roommate
+JWT_ACCESS_SECRET=change-me
+JWT_REFRESH_SECRET=change-me
+JWT_ACCESS_TTL=15m
+JWT_REFRESH_TTL=30d
+GOOGLE_CLIENT_ID=
+SMTP_URL=
+STORAGE_ENDPOINT=http://localhost:9000
+STORAGE_ACCESS_KEY=
+STORAGE_SECRET_KEY=
+STORAGE_BUCKET=roommate
+FIREBASE_CREDENTIALS_PATH=./firebase-admin.json
+TZ=Asia/Ho_Chi_Minh
+```
+
+---
+
+## 13. Conventions
+
+- **Language:** code, identifiers, commits and docs are in English. UI strings may be in Vietnamese.
+- **Workflow:** `main` is protected. Work on `<type>/<short-name>` branches (`feat/`, `fix/`, `docs/`, …), open a pull request with the template filled in, and merge after CI passes and one teammate approves. See [CONTRIBUTING.md](CONTRIBUTING.md).
+- **Commits:** short imperative subject, such as `Add expense split service`.
+- **Secrets:** never commit `.env`, keystores, `google-services.json` or Firebase admin credentials.
+- **Money:** always integer VND, and every balance change happens inside a DB transaction.
+
+---
+
+## 14. Team
+
+| # | Student ID | Name |
+| --- | --- | --- |
+| 1 | 24120103 | Hoàng Trọng Nghĩa |
+| 2 | 24120110 | Nguyễn Hoàng Nhật |
+| 3 | 24120069 | Trần Hoài Bảo Khang |
+
+---
+
+## 15. References
+
+- [Flatastic](https://www.flatastic-app.com): chores and expenses for shared flats
+- [Splitwise](https://www.splitwise.com): group expense splitting
+- [Android Developers](https://developer.android.com)
+- [NestJS documentation](https://docs.nestjs.com) ([WebSockets](https://docs.nestjs.com/websockets/gateways), [Task scheduling](https://docs.nestjs.com/techniques/task-scheduling), [OpenAPI](https://docs.nestjs.com/openapi/introduction))
+- [PostgreSQL documentation](https://www.postgresql.org/docs/)
+- [Firebase Cloud Messaging](https://firebase.google.com/docs/cloud-messaging)
+- [ML Kit Text Recognition v2](https://developers.google.com/ml-kit/vision/text-recognition/v2)
+- [ML Kit Barcode Scanning](https://developers.google.com/ml-kit/vision/barcode-scanning)
+- [MPAndroidChart](https://github.com/PhilJay/MPAndroidChart)

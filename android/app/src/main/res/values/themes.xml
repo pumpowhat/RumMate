@@ -1,0 +1,4 @@
+<resources>
+    <!-- Window theme only; in-app styling lives in ui/theme (Compose Material 3). -->
+    <style name="Theme.RoomMate" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>
