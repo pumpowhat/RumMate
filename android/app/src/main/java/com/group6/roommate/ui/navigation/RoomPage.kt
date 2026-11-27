@@ -67,7 +67,7 @@ internal fun RoomPage(
                 },
                 actions = {
                     val dark = theme.dark.value
-                    IconButton(onClick = { theme.toggle.value() }) {
+                    IconButton(onClick = theme::toggle) {
                         Icon(
                             painterResource(if (dark) R.drawable.ic_nav_sun else R.drawable.ic_nav_moon),
                             contentDescription = stringResource(

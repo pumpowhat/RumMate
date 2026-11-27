@@ -25,6 +25,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import com.group6.roommate.R
+import com.group6.roommate.core.preferences.ThemeMode
 import com.group6.roommate.ui.components.RmButton
 import com.group6.roommate.ui.components.RmButtonVariant
 import com.group6.roommate.ui.components.RmListGroup
@@ -32,14 +33,25 @@ import com.group6.roommate.ui.components.RmListRow
 import com.group6.roommate.ui.theme.rmScreenEnter
 import com.group6.roommate.ui.theme.rmScreenExit
 
-internal class ThemeControls(val dark: State<Boolean>, val toggle: State<() -> Unit>)
+internal class ThemeControls(
+    val mode: State<ThemeMode>,
+    val dark: State<Boolean>,
+    private val onModeChange: State<(ThemeMode) -> Unit>,
+) {
+    fun setMode(mode: ThemeMode) = onModeChange.value(mode)
+
+    fun toggle() = setMode(if (dark.value) ThemeMode.Light else ThemeMode.Dark)
+}
 
 @Composable
-internal fun RmNavHost(darkTheme: Boolean, onToggleTheme: () -> Unit) {
+internal fun RmNavHost(themeMode: ThemeMode, darkTheme: Boolean, onModeChange: (ThemeMode) -> Unit) {
     val nav = rememberNavController()
+    val latestMode = rememberUpdatedState(themeMode)
     val latestDark = rememberUpdatedState(darkTheme)
-    val latestToggle = rememberUpdatedState(onToggleTheme)
-    val theme = remember(latestDark, latestToggle) { ThemeControls(latestDark, latestToggle) }
+    val latestOnModeChange = rememberUpdatedState(onModeChange)
+    val theme = remember(latestMode, latestDark, latestOnModeChange) {
+        ThemeControls(latestMode, latestDark, latestOnModeChange)
+    }
 
     NavHost(
         navController = nav,

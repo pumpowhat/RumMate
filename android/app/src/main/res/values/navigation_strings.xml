@@ -32,6 +32,10 @@
     <string name="nav_leave_room">Rời phòng &amp; tất toán</string>
     <string name="nav_badge_count">%1$d mục cần chú ý</string>
     <string name="nav_back">Quay lại</string>
+    <string name="nav_theme">Giao diện</string>
+    <string name="nav_theme_system">Theo hệ thống</string>
+    <string name="nav_theme_light">Sáng</string>
+    <string name="nav_theme_dark">Tối</string>
     <string name="nav_dark_mode">Bật giao diện tối</string>
     <string name="nav_light_mode">Bật giao diện sáng</string>
 </resources>

@@ -32,10 +32,8 @@ class MainActivity : ComponentActivity() {
                 }
             }
             RoomMateTheme(darkTheme = darkTheme) {
-                RmNavHost(darkTheme) {
-                    scope.launch {
-                        themePreferences.setMode(if (darkTheme) ThemeMode.Light else ThemeMode.Dark)
-                    }
+                RmNavHost(mode, darkTheme) { selected ->
+                    scope.launch { themePreferences.setMode(selected) }
                 }
             }
         }

@@ -126,7 +126,9 @@ internal fun RoomShell(theme: ThemeControls) {
                 roomPage<RmRoutes.Issues>(R.string.nav_issues, theme, back)
             }
             navigation<RmRoutes.RoomTab>(startDestination = RmRoutes.Room) {
-                roomPage<RmRoutes.Room>(R.string.nav_room, theme) { RoomScreen(open) }
+                roomPage<RmRoutes.Room>(R.string.nav_room, theme) {
+                    RoomScreen(open, theme.mode.value, theme::setMode)
+                }
                 roomPage<RmRoutes.Invite>(R.string.nav_invite, theme, back)
                 roomPage<RmRoutes.MemberPermissions>(R.string.nav_member_permissions, theme, back)
                 roomPage<RmRoutes.StayCalendar>(R.string.nav_stay_calendar, theme, back)
