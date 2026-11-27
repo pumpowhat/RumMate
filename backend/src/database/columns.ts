@@ -17,8 +17,13 @@ export const id = () => uuid().primaryKey().defaultRandom();
  */
 export const money = () => bigint({ mode: 'number' });
 
-/** A point in time, stored as `timestamptz` and read as a `Date`. */
-export const timestamptz = () => timestamp({ withTimezone: true });
+/**
+ * A point in time, stored as `timestamptz(3)` and read as a `Date`. The
+ * millisecond precision matches JS `Date` exactly, so a list cursor built
+ * from `createdAt` compares equal to the stored value (docs/api-conventions.md).
+ */
+export const timestamptz = () =>
+  timestamp({ withTimezone: true, precision: 3 });
 
 /** `created_at` and `updated_at` columns. Spread them into a table. */
 export const timestamps = {

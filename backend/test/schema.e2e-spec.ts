@@ -396,6 +396,25 @@ describe('household and inventory', () => {
   });
 });
 
+describe('timestamps', () => {
+  it('keeps millisecond precision so JS Date cursors round-trip', async () => {
+    await inTx(async (c) => {
+      const { userIds } = await seedRoom(c, 0);
+      const { created_at } = await one<{ created_at: Date }>(
+        c,
+        `select created_at from users where id = $1`,
+        [userIds[0]],
+      );
+      const exact = await one<{ same: boolean }>(
+        c,
+        `select created_at = $2::timestamptz as same from users where id = $1`,
+        [userIds[0], created_at.toISOString()],
+      );
+      expect(exact.same).toBe(true);
+    });
+  });
+});
+
 describe('audit log', () => {
   it('cannot be updated or deleted', async () => {
     await expect(
