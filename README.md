@@ -504,13 +504,15 @@ All schedules use the `Asia/Ho_Chi_Minh` time zone. Jobs are **idempotent**: eac
 
 | Job | Schedule | Action | Feature |
 | --- | --- | --- | --- |
-| Generate recurring periods | Daily 00:05 | Create the next charge period and its expense for charges that are due | F14 |
+| Generate recurring periods | Daily 00:05 | Create the next charge period `remind_days_before` days ahead, and post its expense on the due date | F14 |
 | Due-date reminders | Daily 08:00 | Notify members about charges and debts due within N days | F14, F16 |
 | Rotate chore roster | Weekly, Monday 00:10 | Assign the next eligible member, skipping absent members | F21 |
 | Chore deadlines | Hourly | Remind assignees, and tell the owner when a chore is overdue | F20, F22 |
 | Event reminders | Every 5 min | Notify participants before an event starts | F10 |
 | Close polls | Every minute | Close polls whose deadline has passed and push results | F9 |
-| Expire invites and requests | Hourly | Mark expired invites and stale pending requests as `EXPIRED` | F3 |
+| Expire invites and requests | Hourly | Mark expired invites and stale pending requests as `EXPIRED` | F3, F5 |
+| Monthly reconciliation | 1st of the month, 00:30 | Save a `PERIOD` settlement snapshot of every room's balances and suggested transfers | F16 |
+| Balance consistency check | Daily 03:00 | Recompute balances from the ledger and report rows that differ from `MEMBER_BALANCE` | F16 |
 
 ### 5.7 Security
 
@@ -531,6 +533,8 @@ All schedules use the `Asia/Ho_Chi_Minh` time zone. Jobs are **idempotent**: eac
 
 All money is stored as **integer VND (`bigint`)**, never as floating point. IDs are UUIDs. Timestamps are stored in UTC. The model is split into three diagrams for readability.
 
+For the tables documented below, columns are `NOT NULL` with no default unless specified. A standalone UUID primary key defaults to `gen_random_uuid()`. A room-scoped foreign key to a member, or to another room-owned record, includes `room_id` to prevent cross-room references. Referenced pairs such as `(room_id, id)` have a matching unique key. Foreign keys use `ON DELETE RESTRICT` unless indicated. A member who leaves or is removed keeps their membership record for history.
+
 ### 6.1 Identity, rooms and membership
 
 ```mermaid
@@ -544,6 +548,9 @@ erDiagram
     ROOM ||--o{ OWNERSHIP_TRANSFER : logs
     ROOM_MEMBER ||--o{ ABSENCE : declares
     ROOM_MEMBER ||--o{ LEAVE_REQUEST : submits
+    ROOM_MEMBER |o--o{ LEAVE_REQUEST : "succeeds in"
+    ROOM_MEMBER |o--o{ ABSENCE : reviews
+    LEAVE_REQUEST |o--o| OWNERSHIP_TRANSFER : triggers
     ROOM_MEMBER ||--o{ PERMISSION_LOG : "changes logged"
 
     USER {
@@ -593,18 +600,30 @@ erDiagram
     }
     ABSENCE {
         uuid id PK
+        uuid room_id FK
         uuid member_id FK
         date start_date
         date end_date
-        string reason
-        enum status
+        enum reason "HOMETOWN | BUSINESS_TRIP | TRAVEL | OTHER"
+        text note
+        enum status "PENDING | APPROVED | REJECTED | CANCELLED | EXPIRED"
+        timestamptz requested_at
+        uuid reviewed_by_member_id FK
+        timestamptz resolved_at
+        text reject_reason
     }
     LEAVE_REQUEST {
         uuid id PK
+        uuid room_id FK
         uuid member_id FK
         uuid successor_member_id FK
-        jsonb settlement_snapshot
-        enum status
+        text note
+        enum status "PENDING | APPROVED | REJECTED | CANCELLED"
+        bigint fund_refund "VND"
+        timestamptz requested_at
+        uuid reviewed_by_member_id FK
+        timestamptz resolved_at
+        text reject_reason
     }
     OWNERSHIP_TRANSFER {
         uuid id PK
@@ -612,7 +631,9 @@ erDiagram
         uuid from_member_id FK
         uuid to_member_id FK
         enum reason "MANUAL | LEAVE | ACCOUNT_LOCKED"
-        timestamp created_at
+        uuid leave_request_id FK, UK
+        uuid initiated_by_member_id FK "null when automatic"
+        timestamptz created_at
     }
     REFRESH_TOKEN {
         uuid id PK
@@ -636,6 +657,14 @@ erDiagram
     }
 ```
 
+#### Constraints and indexes: stays, leaving and ownership
+
+| Table | Nulls, defaults and foreign keys | Constraints, indexes and transactions |
+| --- | --- | --- |
+| `ABSENCE` | `note`, `reviewed_by_member_id`, `resolved_at` and `reject_reason` are nullable. Defaults are `status = PENDING` and `requested_at = now()`. The member and reviewer are same-room `ROOM_MEMBER` FKs. | `end_date >= start_date`; both dates are inclusive local dates in `Asia/Ho_Chi_Minh` and fall within the membership (from the local join date, before `left_at`). `reason = OTHER` requires a nonblank `note`. A resolution timestamp is set exactly for terminal states, a reviewer for `APPROVED` and `REJECTED`, and a nonblank `reject_reason` for `REJECTED`. An exclusion constraint `EXCLUDE USING gist (member_id WITH =, daterange(start_date, end_date, '[]') WITH &&) WHERE (status IN ('PENDING', 'APPROVED'))` stops overlapping requests (needs `btree_gist`). A GiST index on `(room_id, daterange(start_date, end_date, '[]'))` for approved rows serves the month calendar, F12 day counts and F21 rotation. Index `(room_id, status, requested_at DESC)` for the owner's review list. The owner's own absence is approved on submission with the owner as reviewer. The expiry job sets `EXPIRED` on pending requests whose `end_date` has passed. Approval does not change expenses already split by days: `EXPENSE_SPLIT.weight` keeps the day count used at the time. |
+| `LEAVE_REQUEST` | `successor_member_id`, `note`, `reviewed_by_member_id`, `resolved_at` and `reject_reason` are nullable. Defaults are `status = PENDING`, `fund_refund = 0` and `requested_at = now()`. Member, successor and reviewer are same-room `ROOM_MEMBER` FKs. | Partial unique `(member_id)` for `PENDING`. A successor is required when the requester is the owner, must differ from the requester and must be an active member. `fund_refund >= 0`. Resolution fields follow the `ABSENCE` rules. The approver is the owner, or the successor when the owner is leaving (§7.1). Submission requires the requester's balance to be covered by their pending or confirmed payments. Approval locks the room row, then the leaving member's `MEMBER_BALANCE` and the `ROOM_FUND` row, and rechecks that the balance is exactly zero and the member holds no `BORROWED` or `RETURN_PENDING` asset loan. In the same transaction it sets the membership to `LEFT` with `left_at`, removes the member from rotation queues, writes the `LEAVE` settlement record, records any `fund_refund` as a `REFUND` fund transaction, and transfers ownership when the requester is the owner. Index `(room_id, status, requested_at DESC)` for pending requests. |
+| `OWNERSHIP_TRANSFER` | `leave_request_id` and `initiated_by_member_id` are nullable. `created_at` defaults to `now()`. Both members, the initiator and the leave request are same-room FKs. | `from_member_id <> to_member_id`. `leave_request_id` is required for `LEAVE` and null otherwise, and unique. `MANUAL` requires an initiator (the current owner); `ACCOUNT_LOCKED` has none and records the admin in `AUDIT_LOG`. Insert the row in the same transaction that swaps the two roles and updates `ROOM.owner_member_id`, so the deferred owner check in this section's room rules passes at commit. Index `(room_id, created_at DESC)` for the ownership history. |
+
 ### 6.2 Finance
 
 ```mermaid
@@ -644,34 +673,51 @@ erDiagram
     EXPENSE ||--|{ EXPENSE_SPLIT : "split into"
     ROOM_MEMBER ||--o{ EXPENSE_SPLIT : owes
     ROOM_MEMBER ||--o{ EXPENSE : pays
+    ROOM_MEMBER ||--o{ EXPENSE : records
+    RECURRING_CHARGE ||--o{ RECURRING_CHARGE_SHARE : "split among"
+    ROOM_MEMBER ||--o{ RECURRING_CHARGE_SHARE : "takes part in"
     RECEIPT_SCAN |o--o| EXPENSE : becomes
     RECURRING_CHARGE ||--o{ CHARGE_PERIOD : generates
-    CHARGE_PERIOD |o--|| EXPENSE : creates
+    CHARGE_PERIOD |o--o| EXPENSE : posts
     UTILITY_TARIFF ||--o{ METER_READING : prices
     METER_READING |o--|| EXPENSE : creates
     ROOM_MEMBER ||--o{ PAYMENT : "sends / receives"
+    EXPENSE |o--o{ PAYMENT : "paid back by"
+    PAYMENT |o--o| PAYMENT : "resends"
     ROOM_MEMBER ||--|| MEMBER_BALANCE : has
-    ROOM ||--o{ FUND_TXN : "fund ledger"
+    ROOM ||--o| ROOM_FUND : keeps
+    ROOM_FUND ||--o{ FUND_TXN : "fund ledger"
+    ROOM_MEMBER ||--o{ FUND_TXN : "contributes / spends"
+    LEAVE_REQUEST |o--o| FUND_TXN : refunds
     ROOM ||--o{ SETTLEMENT : "reconciled in"
+    LEAVE_REQUEST |o--o| SETTLEMENT : "closed by"
 
     EXPENSE {
         uuid id PK
         uuid room_id FK
         uuid payer_member_id FK
+        uuid created_by_member_id FK
+        text title
         bigint amount "VND"
-        string category
+        enum category "FOOD | UTILITIES | RENT | HOUSEHOLD | REPAIR | OTHER"
         date spent_on
         enum split_mode "EQUAL | PERCENT | FIXED | DAYS"
+        date stay_from "DAYS only"
+        date stay_to "DAYS only"
         enum source "MANUAL | RECEIPT | RECURRING | UTILITY | SHOPPING | ISSUE"
         uuid source_id
         uuid receipt_file_id FK
-        string note
+        text note
+        timestamptz created_at
+        timestamptz updated_at
+        timestamptz deleted_at
     }
     EXPENSE_SPLIT {
-        uuid expense_id PK
-        uuid member_id PK
+        uuid expense_id PK, FK
+        uuid member_id PK, FK
+        uuid room_id FK
         bigint share "VND"
-        decimal weight "percent or days"
+        numeric weight "percent or days, precision 7, scale 2"
     }
     RECEIPT_SCAN {
         uuid id PK
@@ -691,19 +737,37 @@ erDiagram
     RECURRING_CHARGE {
         uuid id PK
         uuid room_id FK
-        string name
-        bigint amount
+        uuid payer_member_id FK "pays the provider up front"
+        uuid created_by_member_id FK
+        text name
+        bigint amount "VND"
+        enum category "FOOD | UTILITIES | RENT | HOUSEHOLD | REPAIR | OTHER"
         enum cycle "MONTHLY | WEEKLY"
-        int due_day
-        enum split_mode
+        int due_day "day of month, or ISO weekday"
+        int remind_days_before
+        enum split_mode "EQUAL | PERCENT | FIXED | DAYS"
+        bool all_members
+        date starts_on
+        date ends_on
         enum status "ACTIVE | PAUSED | ENDED"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    RECURRING_CHARGE_SHARE {
+        uuid charge_id PK, FK
+        uuid member_id PK, FK
+        uuid room_id FK
+        numeric weight "percent or VND, precision 15, scale 2"
     }
     CHARGE_PERIOD {
         uuid id PK
+        uuid room_id FK
         uuid charge_id FK
         date period_start "unique with charge_id"
-        date due_date
-        uuid expense_id FK
+        date due_on
+        timestamptz reminded_at
+        uuid expense_id FK, UK
+        timestamptz created_at
     }
     UTILITY_TARIFF {
         uuid id PK
@@ -726,30 +790,75 @@ erDiagram
         uuid room_id FK
         uuid from_member_id FK
         uuid to_member_id FK
-        bigint amount
+        bigint amount "VND"
+        uuid expense_id FK "optional: the bill it pays back"
         uuid proof_file_id FK
-        enum status
-        string reject_reason
+        text note
+        enum status "PENDING | CONFIRMED | REJECTED | CANCELLED"
+        enum reject_reason "NOT_RECEIVED | WRONG_AMOUNT | UNCLEAR_PROOF | OTHER"
+        text reject_note
+        uuid resend_of_payment_id FK, UK
+        timestamptz created_at
+        timestamptz resolved_at
     }
     MEMBER_BALANCE {
-        uuid member_id PK
+        uuid member_id PK, FK
+        uuid room_id FK
         bigint net "positive means others owe them"
+        timestamptz updated_at
+    }
+    ROOM_FUND {
+        uuid room_id PK, FK
+        bigint balance "VND"
+        bigint monthly_contribution "VND per member"
+        timestamptz updated_at
     }
     FUND_TXN {
         uuid id PK
         uuid room_id FK
-        uuid member_id FK
-        enum kind "CONTRIBUTE | SPEND"
-        bigint amount
-        string reason
+        uuid member_id FK "contributor, spender or refund recipient"
+        uuid recorded_by_member_id FK
+        enum kind "CONTRIBUTE | SPEND | REFUND"
+        bigint amount "VND"
+        date period_month "CONTRIBUTE only"
+        text reason
+        uuid file_id FK "transfer proof or receipt"
+        uuid leave_request_id FK, UK
+        enum status "PENDING | CONFIRMED | REJECTED | CANCELLED"
+        uuid reviewed_by_member_id FK
+        timestamptz created_at
+        timestamptz resolved_at
     }
     SETTLEMENT {
         uuid id PK
         uuid room_id FK
-        date period
-        jsonb transfers
+        enum kind "PERIOD | LEAVE"
+        date period_start
+        date period_end
+        uuid leave_request_id FK, UK
+        jsonb balances "memberId, net"
+        jsonb transfers "fromMemberId, toMemberId, amount"
+        uuid created_by_member_id FK "null for the scheduled job"
+        timestamptz created_at
     }
 ```
+
+#### Constraints and indexes: expenses, debts, payments and fund
+
+| Table | Nulls, defaults and foreign keys | Constraints, indexes and transactions |
+| --- | --- | --- |
+| `EXPENSE` | `stay_from`, `stay_to`, `source_id`, `receipt_file_id`, `note` and `deleted_at` are nullable. Defaults are `category = OTHER`, `source = MANUAL` and `created_at = updated_at = now()`. Payer and recorder are same-room `ROOM_MEMBER` FKs; `receipt_file_id` references a same-room `FILE` with `SET NULL (receipt_file_id)`. | Nonblank `title` and `amount > 0`. `stay_from` and `stay_to` are required exactly for `DAYS`, with `stay_to >= stay_from`. `source_id` is null exactly for `MANUAL`; partial unique `(source, source_id)` where `source <> 'MANUAL'` makes posting from a receipt, period, reading, shopping item or issue idempotent. Every live expense has at least one split, and the splits add up to `amount`: a deferred constraint trigger on `EXPENSE` and `EXPENSE_SPLIT` checks it at commit (the API returns `422` before that). Index live rows `(room_id, spent_on DESC, created_at DESC, id DESC)` for the ledger, `(room_id, category, spent_on)` for F19, and `(room_id, payer_member_id, spent_on DESC)` for the balance drill-down. Create, edit and delete run in one transaction that locks the `MEMBER_BALANCE` rows of the payer and every old and new split member in `member_id` order, reverses the old effect and applies the new one. Delete sets `deleted_at`; a hidden expense keeps its splits for history. |
+| `EXPENSE_SPLIT` | `weight` is nullable. Reference the expense with `CASCADE` and the member, both including `room_id`. | PK `(expense_id, member_id)` and `share >= 0`. `weight` is null for `EQUAL` and `FIXED`, a percentage in `(0, 100]` for `PERCENT` (the weights add up to 100), and the whole number of days present for `DAYS` (the expense's total days are positive). The day count is a snapshot of §7.2 at save time. Split members must be active members when the expense is recorded. Index `(room_id, member_id, expense_id)` for "my share" lists and the drill-down. |
+| `RECURRING_CHARGE` | `ends_on` is nullable. Defaults are `category = RENT`, `cycle = MONTHLY`, `remind_days_before = 3`, `split_mode = EQUAL`, `all_members = true`, `status = ACTIVE` and `created_at = updated_at = now()`. Payer and creator are same-room members. | Nonblank `name`, `amount > 0` and `remind_days_before` between 0 and 14. `due_day` is 1–31 for `MONTHLY` (a short month uses its last day) and 1–7 for `WEEKLY`. `ends_on >= starts_on` when set. `all_members` is allowed only for `EQUAL` and `DAYS`, and means every active member at posting time. Otherwise the share rows list the participants. `ENDED` is final. Partial index `(status, room_id)` for `ACTIVE` charges serves the daily job. |
+| `RECURRING_CHARGE_SHARE` | `weight` is nullable. Reference the charge with `CASCADE` and the member, both including `room_id`. | PK `(charge_id, member_id)`. `weight` is null for `EQUAL` and `DAYS`, a percentage adding up to 100 for `PERCENT`, and VND adding up to the charge amount for `FIXED`. Edit the charge and its shares in one transaction. When a member leaves (F6), delete their row; a `PERCENT` or `FIXED` charge then becomes `PAUSED` and the owner is notified to fix the shares. |
+| `CHARGE_PERIOD` | `reminded_at` and `expense_id` are nullable. `created_at` defaults to `now()`. The charge and expense FKs include `room_id`; the expense uses `SET NULL (expense_id)`. | Unique `(charge_id, period_start)` keeps the job idempotent, and `expense_id` is unique. `period_start` is the first day of the local month, or the Monday of the week. The daily job inserts the period `remind_days_before` days before `due_on` and sends the reminder. On `due_on` it locks the period and posts the expense with `source = RECURRING`, `source_id` set to the period, `payer = charge payer` and the charge's split. Index `(due_on)` where `expense_id IS NULL` for posting. The collection chip ("Đã đủ", "Còn 1 người") counts the split members other than the payer who have no `CONFIRMED` payment linked to the posted expense. |
+| `PAYMENT` | `expense_id`, `note`, `reject_reason`, `reject_note`, `resend_of_payment_id` and `resolved_at` are nullable. Defaults are `status = PENDING` and `created_at = now()`. Sender, receiver, the linked expense and the earlier payment are same-room FKs. `proof_file_id` references a same-room `FILE`. | `from_member_id <> to_member_id` and `amount > 0`. `resolved_at` is set exactly for terminal states. `reject_reason` is set exactly for `REJECTED`, and `OTHER` needs a nonblank `reject_note`. A resend points to a `REJECTED` payment and each one can be resent once. Only the receiver confirms or rejects, and only the sender cancels a pending payment. Confirmation locks the payment, then both `MEMBER_BALANCE` rows in `member_id` order, sets `CONFIRMED`, and applies `from += amount` and `to -= amount` in one transaction. Rejection and cancellation leave balances unchanged. Index `(room_id, to_member_id, status, created_at DESC)` for "waiting for you", `(room_id, from_member_id, created_at DESC)` and `(room_id, created_at DESC, id DESC)` for history, and `(expense_id, status)` for collection chips. |
+| `MEMBER_BALANCE` | `net` defaults to 0 and `updated_at` to `now()`. The PK is the `ROOM_MEMBER` FK (with `room_id`). | Insert the row in the same transaction that creates the membership. The `net` values of a room add up to 0. A nightly consistency check recomputes each balance from live expenses, splits and confirmed payments (§7.4) and reports any difference. Index `(room_id)` for the balance screen. The settle-up suggestion is computed from these rows on request. |
+| `ROOM_FUND` | Created on first use with an upsert. `balance` and `monthly_contribution` default to 0 and `updated_at` to `now()`. | `balance >= 0` and `monthly_contribution >= 0`. Every change to `balance` happens in the transaction that confirms a fund transaction, with the fund row locked. `CONTRIBUTE` adds, while `SPEND` and `REFUND` subtract, so the check rejects spending more than the fund holds. |
+| `FUND_TXN` | `period_month`, `reason`, `file_id`, `leave_request_id`, `reviewed_by_member_id` and `resolved_at` are nullable. Defaults are `status = PENDING` and `created_at = now()`. Members, the file and the leave request are same-room FKs. | `amount > 0`. `period_month` is required exactly for `CONTRIBUTE` and is the first day of a month. `SPEND` needs a nonblank `reason` and a receipt `file_id`. `REFUND` needs `leave_request_id` (unique) and is created `CONFIRMED` by the leave approval. A member's own `CONTRIBUTE` starts `PENDING` and is confirmed or rejected by a holder of `payment.approve`. A holder of `fund.manage` records entries as `CONFIRMED` directly. A reviewer and `resolved_at` are set exactly for terminal states. Index `(room_id, created_at DESC, id DESC)` for the history, `(room_id, period_month, member_id)` for the monthly "Đã góp / Chưa góp" list, and `(room_id)` where `status = 'PENDING'` for approvals. |
+| `SETTLEMENT` | `period_start`, `period_end`, `leave_request_id` and `created_by_member_id` are nullable. `created_at` defaults to `now()`. | `PERIOD` needs both period dates with `period_end >= period_start` and unique `(room_id, period_start)`. `LEAVE` needs a unique `leave_request_id`. `balances` is an array of `{ memberId, net }` that adds up to 0, and `transfers` is an array of `{ fromMemberId, toMemberId, amount }` from §7.4. Rows are immutable snapshots: the F16 monthly record (job or on demand) and the F6 leave record. Index `(room_id, created_at DESC)`. |
+
+Balances only change in the transactions above. Each one locks `MEMBER_BALANCE` rows in `member_id` order (§7.4). The fund is a separate pool of cash. Fund transactions never change member balances, and debts are never paid from the fund.
 
 ### 6.3 Collaboration, chores and inventory
 
@@ -773,6 +882,10 @@ erDiagram
     INVENTORY_ITEM |o--o{ SHOPPING_ITEM : "low stock adds"
     ROOM ||--o{ ASSET : owns
     USER ||--o{ CONTENT_REPORT : files
+    USER |o--o{ CONTENT_REPORT : resolves
+    ROOM |o--o{ CONTENT_REPORT : "reported in"
+    USER |o--o{ AUDIT_LOG : acts
+    ROOM |o--o{ AUDIT_LOG : scopes
 
     MESSAGE {
         uuid id PK
@@ -894,14 +1007,38 @@ erDiagram
     CONTENT_REPORT {
         uuid id PK
         uuid reporter_user_id FK
+        uuid room_id FK "null for a user report from outside a room"
         enum target_type "MESSAGE | ANNOUNCEMENT | USER | ROOM"
         uuid target_id
-        string reason
+        enum reason "SPAM | HARASSMENT | INAPPROPRIATE | SCAM | OTHER"
+        text detail
         enum status "OPEN | RESOLVED | DISMISSED"
+        enum action "NONE | CONTENT_HIDDEN | USER_LOCKED"
+        uuid resolved_by_user_id FK
+        text resolution_note
+        timestamptz created_at
+        timestamptz resolved_at
+    }
+    AUDIT_LOG {
+        uuid id PK
+        uuid room_id FK "null for system-wide actions"
+        uuid actor_user_id FK "null for scheduled jobs"
+        text action "e.g. absence.approved"
+        text entity_type
+        uuid entity_id
+        jsonb data
+        timestamptz created_at
     }
 ```
 
-Also not shown: `FILE` (id, storage key, mime, size, sha256, uploader), `NOTIFICATION` (user, type, payload, read_at) and `AUDIT_LOG`.
+#### Constraints and indexes: moderation and audit
+
+| Table | Nulls, defaults and foreign keys | Constraints, indexes and transactions |
+| --- | --- | --- |
+| `CONTENT_REPORT` | `room_id`, `detail`, `action`, `resolved_by_user_id`, `resolution_note` and `resolved_at` are nullable. Defaults are `status = OPEN` and `created_at = now()`. Reporter and resolver reference `USER`, and `room_id` references `ROOM`. `target_id` has no FK because its table depends on `target_type`. | `room_id` is required for `MESSAGE`, `ANNOUNCEMENT` and `ROOM` (the reported room itself), and the service checks that the target exists in that room and that the reporter is an active member there. `reason = OTHER` needs a nonblank `detail`. Resolver, `resolved_at` and `action` are set exactly for `RESOLVED` and `DISMISSED` (`DISMISSED` uses `NONE`), and the resolver is an `ADMIN`. Partial unique `(reporter_user_id, target_type, target_id)` for `OPEN` reports avoids duplicates. Index `(status, created_at DESC, id DESC)` for the admin queue and `(target_type, target_id)` for report counts. Resolve the report and apply its action in one transaction. `CONTENT_HIDDEN` sets `deleted_at` on the message or announcement. `USER_LOCKED` sets `USER.status = LOCKED`, revokes refresh tokens and transfers ownership with `ACCOUNT_LOCKED` (§7.7). |
+| `AUDIT_LOG` | `room_id`, `actor_user_id` and `data` are nullable. `created_at` defaults to `now()`. | Append-only: the app never updates or deletes rows. `action` is a nonblank `<entity>.<verb>` key. Write the row in the same transaction as the change it records (request transitions in §7.1, permission changes, ownership, admin lock and unlock, report resolution). Index `(room_id, created_at DESC)` for room history, `(entity_type, entity_id, created_at DESC)` for one record's timeline and `(actor_user_id, created_at DESC)` for admin review. The F25 dashboard counts users, rooms and confirmed transactions with aggregate queries; it stores no counters. |
+
+Also not shown: `FILE` (id, storage key, mime, size, sha256, uploader) and `NOTIFICATION` (user, type, payload, read_at).
 
 ---
 
@@ -943,7 +1080,7 @@ Every split is calculated in integer VND. Rounding leftovers (a few đồng) are
 | Fixed amount | `fᵢ`, Σfᵢ = amount | `fᵢ` |
 | Days of stay | days present `dᵢ` from F5 | `amount × dᵢ / Σd` |
 
-`dᵢ` is the number of days in the expense period between the member's join date and leave date, minus **approved** absence days.
+`dᵢ` is the number of days in the expense period (`stay_from` to `stay_to`, inclusive) between the member's join date and leave date, minus **approved** absence days. The count is saved in `EXPENSE_SPLIT.weight`, so an absence approved later does not change an expense that was already split.
 
 **Example: split by days of stay.** Electricity is 900,000 đ for a 30-day month.
 
@@ -967,7 +1104,7 @@ The tariff is configured per room, because landlords charge differently: a flat 
 
 ### 7.4 Debt reconciliation: minimum transfers (F16)
 
-1. **Net balance** per member = Σ paid for others + Σ payments sent − Σ own shares − Σ payments received.
+1. **Net balance** per member = Σ amounts paid − Σ own shares + Σ payments sent − Σ payments received, over live expenses and confirmed payments.
    A positive balance means the member is owed money, a negative one means they owe. The balances always sum to 0.
 2. **Simplify** with a greedy algorithm: repeatedly match the largest debtor with the largest creditor and transfer `min(|debt|, credit)`. This needs **at most n − 1 transfers** for n members.
 
