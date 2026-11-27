@@ -716,6 +716,7 @@ erDiagram
         text raw_text
         bigint total
         date receipt_date
+        time receipt_time "local time printed on the receipt"
         text store
         text category_guess
         jsonb field_confidence
@@ -792,7 +793,7 @@ erDiagram
 
 | Table | Nulls, defaults and foreign keys | Constraints and indexes |
 | --- | --- | --- |
-| `RECEIPT_SCAN` | `receipt_date`, `store`, `category_guess`, `duplicate_expense_id`, `expense_id` and `resolved_at` are nullable. Defaults are `status = DRAFT`, `field_confidence = '{}'`, and `created_at = now()`. Reference the same-room `MESSAGE`, `FILE` and both `EXPENSE` links. The optional duplicate candidate uses `SET NULL (duplicate_expense_id)`. | Unique `message_id` and `expense_id`. Require `total > 0`, field confidence scores in `[0, 1]`, and `expense_id` only and always for `CONFIRMED`. Require `resolved_at >= created_at` for both terminal states and null for `DRAFT`. Index `(room_id, total, receipt_date, created_at DESC)` for parsed candidates and `(room_id, file_id)` for joining to `FILE.sha256`. |
+| `RECEIPT_SCAN` | `receipt_date`, `receipt_time`, `store`, `category_guess`, `duplicate_expense_id`, `expense_id` and `resolved_at` are nullable. Defaults are `status = DRAFT`, `field_confidence = '{}'` and `created_at = now()`. Reference the same-room `MESSAGE`, `FILE` and both `EXPENSE` links. The optional duplicate candidate uses `SET NULL (duplicate_expense_id)`. | Unique `message_id` and `expense_id`. Require `total > 0` and a date if a time is present. Confidence scores for store, date/time, total and category are in `[0, 1]`. Require the expense ID only and always for `CONFIRMED`. Require `resolved_at >= created_at` for both terminal states and null for `DRAFT`. Index `(room_id, total, receipt_date, created_at DESC)` for parsed candidates and `(room_id, file_id)` for joining to `FILE.sha256`. |
 
 For F13, create the `DRAFT` scan and its same-room `RECEIPT` message together. The message supplies the sender and the scan supplies the image. The room's default split initializes the draft and the confirmation request supplies the final split. With no text or usable total, keep the uploaded photo for manual entry. Find duplicate candidates in the same room by `FILE.sha256` or by total and receipt date with a matching normalized store within the seven-day window in §7.5. Confirmed scans use their confirmed amount and date for matching. A warning may point to an existing expense and never prohibits confirmation.
 
@@ -836,6 +837,8 @@ erDiagram
     ISSUE ||--o{ ISSUE_PHOTO : includes
     FILE ||..o{ ISSUE_PHOTO : provides
     ISSUE ||..o{ ISSUE_UPDATE : logs
+    ISSUE_UPDATE ||--o{ ISSUE_UPDATE_PHOTO : includes
+    FILE ||..o{ ISSUE_UPDATE_PHOTO : provides
     FILE |o..o{ ASSET : depicts
     ASSET ||..o{ ASSET_LOAN : "is loaned in"
     ROOM_MEMBER ||..o{ ASSET_LOAN : borrows
@@ -967,6 +970,12 @@ erDiagram
         enum status_after "NEW | IN_PROGRESS | DONE"
         timestamptz created_at
     }
+    ISSUE_UPDATE_PHOTO {
+        uuid update_id PK, FK
+        int position PK
+        uuid room_id FK
+        uuid file_id FK
+    }
     CHORE_ROTATION {
         uuid id PK
         uuid room_id FK
@@ -1010,6 +1019,7 @@ erDiagram
         text unit
         numeric quantity "precision 15, scale 3"
         numeric min_quantity "precision 15, scale 3"
+        numeric capacity "reference stock level, precision 15, scale 3"
         timestamptz created_at
         timestamptz archived_at
     }
@@ -1030,7 +1040,7 @@ erDiagram
         uuid owner_member_id FK "null means shared"
         uuid photo_file_id FK
         text location
-        enum condition "GOOD | WORN | BROKEN"
+        enum condition "GOOD | WORN | NEEDS_REPAIR | BROKEN"
         timestamptz created_at
         timestamptz archived_at
     }
@@ -1040,10 +1050,12 @@ erDiagram
         uuid asset_id FK
         uuid borrower_member_id FK
         uuid decided_by_member_id FK
-        enum status "PENDING | BORROWED | DECLINED | RETURNED"
+        enum status "PENDING | BORROWED | DECLINED | RETURN_PENDING | RETURNED"
         timestamptz requested_at
         date due_on
         timestamptz decided_at
+        timestamptz return_requested_at
+        uuid return_confirmed_by_member_id FK
         timestamptz returned_at
     }
     CONTENT_REPORT {
@@ -1067,16 +1079,17 @@ erDiagram
 | `FILE` | `room_id` is nullable. `created_at` defaults to `now()`. `uploader_user_id` references `USER`. | Unique storage key, nonblank MIME type, `size_bytes > 0`, and lowercase 64-character hexadecimal `sha256`. Index `(room_id, sha256)` for duplicate lookup and `(uploader_user_id, created_at DESC)` for uploads. A hash match is allowed. See file access below. |
 | `POLL` | The creator is a same-room member. `closed_at` is nullable. Defaults are `multiple = false`, `status = OPEN` and `created_at = now()`. | Require a nonblank question, at least two options when published, and `deadline > created_at`. `closed_at` is required only when closed. Keep a unique key on `(room_id, id, multiple)` for the vote FK. Index `(room_id, created_at DESC, id DESC)` for the feed and `(deadline)` for the open-poll closing job. |
 | `POLL_OPTION` | The poll FK includes `room_id` and uses `CASCADE`. | Unique `(poll_id, position)`, use positive positions and nonblank labels. Keep a unique key on `(room_id, poll_id, id)` for the vote FK. |
-| `VOTE` | `created_at` defaults to `now()`. Reference the same-room member and `POLL_OPTION(room_id, poll_id, id)` with `CASCADE` from the option. Match the mode via `POLL(room_id, id, multiple)` with `CASCADE`. | PK `(option_id, member_id)` and partial unique `(poll_id, member_id)` where `multiple = false`. Index `(poll_id, member_id)` for a member's ballot. Lock the poll to record votes or close it. Reject writes once closed or past deadline and require an active member. Freeze option identities and the mode once voting starts. Derive tallies from the votes. |
+| `VOTE` | `created_at` defaults to `now()`. Reference the same-room member and `POLL_OPTION(room_id, poll_id, id)` with `CASCADE` from the option. Match the mode via `POLL(room_id, id, multiple)` with `CASCADE`. | PK `(option_id, member_id)` and partial unique `(poll_id, member_id)` where `multiple = false`. Index `(poll_id, member_id)` for a member's ballot. Lock the poll to submit, replace or withdraw a ballot or to close it. Require active membership to vote and reject changes after the deadline or closing. Freeze option identities and the mode once voting starts. Count each option's votes and count distinct voting members for participation. |
 | `EVENT` | `description`, `location`, `ends_at` and `remind_before_min` are nullable. `created_at` and `updated_at` default to `now()`. The creator is a same-room member. | Require a nonblank title, `ends_at > starts_at` if set, and positive lead time if a reminder is configured. Index `(room_id, starts_at, id)` for calendar queries and `(starts_at)` for events with reminders. Store instants and calculate calendar boundaries in `Asia/Ho_Chi_Minh`. |
-| `EVENT_PARTICIPANT` | `reminded_at` is nullable. Reference the same-room event with `CASCADE` and the member. | PK `(event_id, member_id)` and index `(room_id, member_id, event_id)` for participant calendars. Claim the reminder and enqueue it in one transaction. If a reminder is rescheduled, update the event and reset reminder markers together. |
+| `EVENT_PARTICIPANT` | `reminded_at` is nullable. Reference the same-room event with `CASCADE` and the member. | PK `(event_id, member_id)` and index `(room_id, member_id, event_id)` for participant calendars. Join inserts the active member's row and leaving removes it. Derive the count and joined state from membership in this table. Claim and enqueue a reminder together, with notification deduplication per event, participant and start time. Reset reminder markers when rescheduling the event. |
 | `ISSUE` | `assignee_member_id`, `scheduled_repair_at`, `estimated_cost` and `repair_expense_id` are nullable. Defaults are `priority = NORMAL`, `status = NEW` and `created_at = updated_at = now()`. Reporter, assignee and repair expense are same-room FKs. The expense link uses `SET NULL (repair_expense_id)`. | Require nonblank title, description and location, and nonnegative expected cost. Unique `repair_expense_id` when set. Read actual cost from the linked expense. Index `(room_id, status, created_at DESC, id DESC)` for the list, and `(room_id, assignee_member_id, status)` for assigned work. |
 | `ISSUE_PHOTO` | Reference the same-room issue with `CASCADE` and the same-room file. | PK `(issue_id, position)`, unique `(issue_id, file_id)` and positive positions. Count linked photos for the list. Index `(room_id, file_id)` for reverse lookups. |
-| `ISSUE_UPDATE` | `body` and `status_after` are nullable. `created_at` defaults to `now()`. Issue and author are same-room FKs. | Require a nonblank note or a new status. Index `(issue_id, created_at DESC, id DESC)` for the timeline. On a status change, update `ISSUE.status` and append the update in one transaction. |
-| `INVENTORY_ITEM` | `archived_at` is nullable. `quantity` and `min_quantity` default to zero and `created_at` to `now()`. | Require nonblank name and unit, and nonnegative quantities. Index active items by `(room_id, name, id)` where `archived_at IS NULL`. Derive low stock from `quantity < min_quantity`. |
+| `ISSUE_UPDATE` | `body` and `status_after` are nullable. `created_at` defaults to `now()`. Issue and author are same-room FKs. | Create an update with a nonblank note, a status or at least one photo. Index `(issue_id, created_at DESC, id DESC)` for the timeline. Write the initial `NEW` update with the issue and append later status changes in the same transaction as updating `ISSUE.status`. |
+| `ISSUE_UPDATE_PHOTO` | Reference the same-room update with `CASCADE` and the same-room file. | PK `(update_id, position)`, unique `(update_id, file_id)` and positive positions. Create the update and its attachments together. Index `(room_id, file_id)` for reverse lookups. |
+| `INVENTORY_ITEM` | `capacity` and `archived_at` are nullable. `quantity` and `min_quantity` default to zero and `created_at` to `now()`. | Require a nonblank name and unit, nonnegative quantities and a positive capacity when set. Index active items by `(room_id, name, id)` where `archived_at IS NULL`. Use `quantity / capacity` for the fill indicator when capacity is set, and `quantity < min_quantity` for low stock. Track percentage-only items in percentage units with capacity 100. |
 | `STOCK_MOVEMENT` | `shopping_item_id` and `note` are nullable. `created_at` defaults to `now()`. Item and acting member are same-room FKs. A purchase references the unique `SHOPPING_ITEM(room_id, inventory_item_id, id)` using `(room_id, item_id, shopping_item_id)`. | Require nonzero `delta`. A linked purchase requires positive `delta` and is unique per `shopping_item_id`. Index `(item_id, created_at DESC, id DESC)` for history. Lock the inventory item, reject an overdraw, update stock and append its movement in one transaction. |
-| `ASSET` | `owner_member_id`, `photo_file_id`, `location` and `archived_at` are nullable. Defaults are `condition = GOOD` and `created_at = now()`. Owner and photo are same-room FKs. The photo uses `SET NULL (photo_file_id)`. | Require a nonblank name. Index active assets by `(room_id, owner_member_id, condition, id)` and `(room_id, condition, id)` for filters. The asset retains its owner when lent. |
-| `ASSET_LOAN` | `decided_by_member_id`, `decided_at` and `returned_at` are nullable. `status` defaults to `PENDING` and `requested_at` to `now()`. Asset, borrower and decision maker are same-room FKs. | Require decision time and actor in all states after `PENDING`, and return time only in `RETURNED`. Approval time is the time of the loan. Partial unique `(asset_id, borrower_member_id)` for pending requests and `(asset_id)` for active borrows. Index `(room_id, status, requested_at DESC)` for requests and `(room_id, borrower_member_id, status, due_on)` for held assets and return dates. |
+| `ASSET` | `owner_member_id`, `photo_file_id`, `location` and `archived_at` are nullable. Defaults are `condition = GOOD` and `created_at = now()`. Owner and photo are same-room FKs. The photo uses `SET NULL (photo_file_id)`. | Require a nonblank name. Index active assets by `(room_id, owner_member_id, condition, id)` and `(room_id, condition, id)` for filters. The repair filter includes `NEEDS_REPAIR` and `BROKEN`. The asset retains its owner when lent. |
+| `ASSET_LOAN` | `decided_by_member_id`, `decided_at`, `return_requested_at`, `return_confirmed_by_member_id` and `returned_at` are nullable. `status` defaults to `PENDING` and `requested_at` to `now()`. Asset, borrower and both decision actors are same-room FKs. | Require decision time and actor in every state except `PENDING`. Require a return request timestamp exactly for `RETURN_PENDING` and `RETURNED`, and confirmation actor and time exactly for `RETURNED`. The approval time is the time of the loan. Partial unique `(asset_id, borrower_member_id)` for `PENDING` and `(asset_id)` for `BORROWED` or `RETURN_PENDING`. Index `(room_id, status, requested_at DESC)` for requests and `(room_id, borrower_member_id, status, due_on)` for held assets and return dates. |
 
 Chat cards use explicit references to their expense or poll. Create a card and its target together when created from chat. For a receipt card, resolve the scan by its unique `message_id`. Keep expenses with confirmed receipts and card references for history when hiding a ledger entry. The author and all room members whose cursor reaches a message can be shown as readers without storing a receipt per message.
 
@@ -1084,7 +1097,7 @@ Keep unattached and personal uploads private to the uploader. A room attachment 
 
 For low stock, reuse the linked `NEEDED` or `CLAIMED` shopping item if one exists. Enforce one such row per `(room_id, inventory_item_id)` via a partial unique index. When actions lock both tables, lock the inventory row before the linked shopping row. The purchase and stock movement commit together. The unique purchase link makes replenishment safe to retry.
 
-Only the asset owner, or an authorized room manager for a shared asset, can approve or decline a loan. Lock the asset when approving or returning it. Check that the borrower is active, the due date is on or after the local date of approval, and the asset is neither archived nor already on loan. Enforce chronological timestamps. Derive overdue from `BORROWED` and `due_on`. F6 can list current loans by borrower and resolve custody before completing departure.
+The asset owner, or an authorized room manager for shared property, approves or declines a request. The borrower reports a return and the owner or authorized manager confirms it. Lock the asset during approval and return transitions. For approval, require an active borrower, a due date on or after the local approval date, and an unarchived asset with no active loan. Enforce chronological timestamps. Keep the item unavailable while the return awaits confirmation. Determine overdue from `due_on` while the loan is `BORROWED`. F6 can list both active states by borrower and resolve custody before completing departure.
 
 Also not shown are `NOTIFICATION` (user, type, payload, read_at) and `AUDIT_LOG`.
 
