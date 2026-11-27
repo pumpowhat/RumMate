@@ -43,6 +43,23 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: roommate
+          POSTGRES_PASSWORD: roommate
+          POSTGRES_DB: roommate
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U roommate -d roommate"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://roommate:roommate@localhost:5432/roommate
+      NODE_ENV: test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -54,6 +71,7 @@ jobs:
       - run: npm run lint
       - run: npm run build
       - run: npm test
+      - run: npm run db:migrate
       - run: npm run test:e2e
 
   android:

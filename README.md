@@ -364,7 +364,7 @@ flowchart TB
 | Backend | Node.js (LTS) + **NestJS 12** + TypeScript (ESM), Vitest, oxlint |
 | Auth | `@nestjs/jwt` + Passport (access/refresh JWT), `google-auth-library` for Google ID tokens |
 | Validation | DTOs with `class-validator` / `class-transformer`, global `ValidationPipe` |
-| ORM | TBD: Prisma or TypeORM |
+| ORM | Drizzle ORM v1 via `@nestjs/drizzle` (`node-postgres` driver), SQL migrations from Drizzle Kit |
 | Database | PostgreSQL |
 | Realtime | `@nestjs/websockets` + Socket.IO |
 | Jobs | `@nestjs/schedule` (cron) |
@@ -375,7 +375,7 @@ flowchart TB
 
 ### 5.3 Backend module structure
 
-Each feature group is a NestJS module with the same layout: `controller` (HTTP) → `service` (business rules, transactions) → `repository` / ORM. Cross-cutting pieces live in `common/`.
+Each feature group is a NestJS module with the same layout: `controller` (HTTP) → `service` (business rules, transactions) → Drizzle queries. Cross-cutting pieces live in `common/`.
 
 ```mermaid
 flowchart TB
@@ -1313,8 +1313,8 @@ RoomMate/
 │   │   ├── main.ts
 │   │   ├── app.module.ts
 │   │   ├── common/                  # guards, decorators, filters, interceptors, pipes (empty)
-│   │   ├── config/                  # typed env config                               (empty)
-│   │   ├── database/                # ORM schema, migrations, seed                   (empty)
+│   │   ├── config/                  # env validation (env.validation.ts)
+│   │   ├── database/                # Drizzle module, column helpers, schema/ (one file per domain)
 │   │   └── modules/                 # one Nest module per feature area               (empty)
 │   │       ├── auth/  users/  files/  notifications/
 │   │       ├── rooms/  members/  invites/  stays/
@@ -1324,6 +1324,8 @@ RoomMate/
 │   │       ├── chores/  shopping/  inventory/
 │   │       └── admin/
 │   ├── test/                        # e2e tests
+│   ├── drizzle/                     # generated SQL migrations (commit them)
+│   ├── drizzle.config.ts            # Drizzle Kit config
 │   ├── .env.example
 │   └── package.json
 │
@@ -1352,6 +1354,7 @@ Each backend module will follow `*.module.ts`, `*.controller.ts`, `*.service.ts`
 
 ```bash
 docker compose up -d db          # PostgreSQL at localhost:5432 (user/pass/db: roommate)
+DB_PORT=5433 docker compose up -d db   # if port 5432 is already taken; use :5433 in DATABASE_URL
 ```
 
 ### 2. Backend
@@ -1360,14 +1363,18 @@ docker compose up -d db          # PostgreSQL at localhost:5432 (user/pass/db: r
 cd backend
 cp .env.example .env             # fill in the values, never commit .env
 npm install
-npm run start:dev                # http://localhost:3000
+npm run db:migrate               # apply the SQL migrations in drizzle/
+npm run start:dev                # http://localhost:3000, check GET /health
 ```
 
 | Command | Purpose |
 | --- | --- |
 | `npm run start:dev` | Start in watch mode |
 | `npm test` | Unit tests (Vitest) |
-| `npm run test:e2e` | End-to-end tests |
+| `npm run test:e2e` | End-to-end tests (needs the database running) |
+| `npm run db:generate` | Generate a SQL migration in `drizzle/` from changes in `src/database/schema/` |
+| `npm run db:migrate` | Apply pending migrations |
+| `npm run db:studio` | Browse the database in Drizzle Studio |
 | `npm run lint` | Lint (oxlint) |
 | `npm run build` | Compile to `dist/` |
 
@@ -1397,6 +1404,7 @@ To reach the local backend, use `http://10.0.2.2:3000` from the emulator. From a
 ### Environment variables (`backend/.env.example`)
 
 ```dotenv
+NODE_ENV=development
 PORT=3000
 DATABASE_URL=postgresql://roommate:roommate@localhost:5432/roommate
 JWT_ACCESS_SECRET=change-me

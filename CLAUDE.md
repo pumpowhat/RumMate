@@ -14,7 +14,7 @@ Android app for managing shared expenses and daily life among roommates (student
 - Mobile: Kotlin + Jetpack Compose (Material 3), AGP 9 / Gradle 9, minSdk 27, package `com.group6.roommate`; code organised by `core/`, `data/`, `ui/`, `feature/<name>/`
 - Backend: Node.js (LTS) + NestJS 12 + TypeScript (ESM: relative imports end in `.js`; tests use Vitest, so `vi.fn()` not `jest.fn()`), REST, JWT (access/refresh) via `@nestjs/jwt` + Passport, server-side Google token verification (`google-auth-library`), role- and room-based authorization with Guards
 - Validation: DTOs with `class-validator` / `class-transformer` and a global `ValidationPipe`
-- ORM: TBD (Prisma or TypeORM, confirm with team)
+- ORM: Drizzle ORM v1 (`drizzle-orm@1.0.0-rc.6`, pinned) via `@nestjs/drizzle`. Inject with `@InjectDrizzle() db: Database` (`src/database/database.types.ts`). Tables live in `src/database/schema/<domain>.ts`, declared with `snakeCase.table(...)` and the helpers in `src/database/columns.ts` (`id`, `money`, `timestamps`). Add constraints Drizzle can't express (triggers) as a custom migration (`npx drizzle-kit generate --custom`)
 - DB: PostgreSQL; use transactions for balances and debts
 - Realtime: WebSocket gateways (`@nestjs/websockets`, Socket.IO) for chat and status updates; scheduled jobs (`@nestjs/schedule`) for recurring charges, chore rotation, reminders
 - Push: Firebase Cloud Messaging (`firebase-admin`) as a delivery channel only (no app data stored there)
@@ -44,7 +44,8 @@ Android app for managing shared expenses and daily life among roommates (student
 - Local DB: `docker compose up -d db` (PostgreSQL on `localhost:5432`, user/pass/db `roommate`)
 - Backend (in `backend/`, copy `.env.example` to `.env` first):
   - `npm run start:dev` – watch mode on `http://localhost:3000`
-  - `npm test` (Vitest unit), `npm run test:e2e`, `npm run lint` (oxlint), `npm run build`
+  - `npm test` (Vitest unit), `npm run test:e2e` (needs the DB), `npm run lint` (oxlint), `npm run build`
+  - `npm run db:generate` (SQL migration from schema changes into `drizzle/`), `npm run db:migrate`, `npm run db:studio`
 - Android (in `android/`; if Gradle complains about Java, use `JAVA_HOME=/opt/android-studio/jbr`):
   - `./gradlew assembleDebug` – build APK; `./gradlew test` – unit tests
   - `./gradlew installDebug && adb shell am start -n com.group6.roommate/.MainActivity` – install and launch on a connected device
