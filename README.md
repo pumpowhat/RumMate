@@ -531,6 +531,8 @@ All schedules use the `Asia/Ho_Chi_Minh` time zone. Jobs are **idempotent**: eac
 
 All money is stored as **integer VND (`bigint`)**, never as floating point. IDs are UUIDs. Timestamps are stored in UTC. The model is split into three diagrams for readability.
 
+For the tables documented below, columns are `NOT NULL` with no default unless specified. A standalone UUID primary key defaults to `gen_random_uuid()`. A room-scoped foreign key to a member, or to another room-owned record, includes `room_id` to prevent cross-room references. Referenced pairs such as `(room_id, id)` have a matching unique key. Foreign keys use `ON DELETE RESTRICT` unless indicated. A member who leaves or is removed keeps their membership record for history.
+
 ### 6.1 Identity, rooms and membership
 
 ```mermaid
@@ -538,6 +540,8 @@ erDiagram
     USER ||--o{ ROOM_MEMBER : "belongs to"
     USER ||--o{ REFRESH_TOKEN : has
     USER ||--o{ DEVICE_TOKEN : has
+    USER ||--o{ ACCOUNT_ACTION_TOKEN : requests
+    REFRESH_TOKEN |o--o| REFRESH_TOKEN : replaces
     ROOM ||--o{ ROOM_MEMBER : has
     ROOM ||--o{ INVITE : issues
     ROOM ||--o{ JOIN_REQUEST : receives
@@ -548,14 +552,15 @@ erDiagram
 
     USER {
         uuid id PK
-        string email UK
-        string password_hash "null for Google-only"
-        string google_sub UK
-        string display_name
-        string avatar_url
+        text email UK
+        text password_hash "optional"
+        text google_sub UK "optional"
+        text display_name
+        text avatar_url "optional"
         enum system_role "USER | ADMIN"
         enum status "ACTIVE | LOCKED"
-        timestamp email_verified_at
+        timestamptz email_verified_at
+        timestamptz created_at
     }
     ROOM {
         uuid id PK
@@ -617,15 +622,30 @@ erDiagram
     REFRESH_TOKEN {
         uuid id PK
         uuid user_id FK
-        string token_hash
+        text token_hash UK
         uuid family_id
-        timestamp expires_at
-        timestamp revoked_at
+        uuid replaced_token_id FK, UK
+        timestamptz issued_at
+        timestamptz expires_at
+        timestamptz revoked_at
+        enum revoke_reason "ROTATED | LOGOUT | REUSE | ACCOUNT_LOCKED | PASSWORD_RESET"
     }
     DEVICE_TOKEN {
         uuid id PK
         uuid user_id FK
-        string fcm_token UK
+        text fcm_token UK
+        timestamptz created_at
+        timestamptz last_seen_at
+    }
+    ACCOUNT_ACTION_TOKEN {
+        uuid id PK
+        uuid user_id FK
+        enum purpose "VERIFY_EMAIL | RESET_PASSWORD"
+        text token_hash UK
+        text email_at_issue
+        timestamptz created_at
+        timestamptz expires_at
+        timestamptz consumed_at
     }
     PERMISSION_LOG {
         uuid id PK
@@ -636,6 +656,17 @@ erDiagram
     }
 ```
 
+#### Constraints and indexes
+
+| Table | Nulls, defaults and foreign keys | Constraints and indexes |
+| --- | --- | --- |
+| `USER` | `password_hash`, `google_sub`, `avatar_url` and `email_verified_at` are nullable. Defaults are `system_role = USER`, `status = ACTIVE` and `created_at = now()`. | Store a nonblank, trimmed, lowercase email with a unique key. Require a nonblank display name and at least one login method. A present `google_sub` is nonblank and unique. |
+| `REFRESH_TOKEN` | `replaced_token_id`, `revoked_at` and `revoke_reason` are nullable. `issued_at` defaults to `now()`. `user_id` references `USER` with `CASCADE`. The optional predecessor FK targets the unique `(user_id, family_id, id)` and uses deferred `NO ACTION` so a whole family can be deleted together. | Unique `token_hash`, unique `replaced_token_id`, and partial unique `(user_id, family_id)` where `revoked_at IS NULL`. A root has no predecessor and is unique per `(user_id, family_id)`. Require `expires_at > issued_at` and set the revocation reason and time together, with `revoked_at >= issued_at`. Index `(user_id, family_id, issued_at)` for revocation and `(expires_at)` for cleanup. |
+| `DEVICE_TOKEN` | `user_id` references `USER` with `CASCADE`. `created_at` and `last_seen_at` default to `now()`. | `fcm_token` is globally unique and nonblank. Registration upserts by token and updates `last_seen_at`, so an installation that switches accounts only receives pushes for its current user. Index `(user_id)` for delivery. |
+| `ACCOUNT_ACTION_TOKEN` | `consumed_at` is nullable and `created_at` defaults to `now()`. `user_id` references `USER` with `CASCADE`. | The token hash is unique. `expires_at > created_at`. Consume once in the same transaction as verifying the current email or resetting the password. Match the purpose and current email against the issued token. Index `(user_id, purpose, created_at DESC)` for invalidating previous links and `(expires_at)` for cleanup. |
+
+F1 uses the verified Google subject as the provider identity and links by email only after the server verifies the provider's email claim and the account-linking requirements. Store hashes for refresh and account action tokens. To rotate, lock the user row, check that the user is active, and verify the presented token hash. Revoke the current token with `ROTATED` and insert its successor in the same family in one transaction. If the presented token was already rotated, revoke the family's remaining live token before returning the authentication failure. Keep rotated token hashes at least as long as the family has a usable token. Logout revokes a family. Account lock and password reset revoke all user families under the same lock.
+
 ### 6.2 Finance
 
 ```mermaid
@@ -644,7 +675,11 @@ erDiagram
     EXPENSE ||--|{ EXPENSE_SPLIT : "split into"
     ROOM_MEMBER ||--o{ EXPENSE_SPLIT : owes
     ROOM_MEMBER ||--o{ EXPENSE : pays
-    RECEIPT_SCAN |o--o| EXPENSE : becomes
+    ROOM ||--o{ RECEIPT_SCAN : scans
+    MESSAGE ||..o| RECEIPT_SCAN : "holds receipt"
+    FILE ||..o{ RECEIPT_SCAN : "is scanned"
+    EXPENSE |o..o| RECEIPT_SCAN : confirms
+    EXPENSE |o..o{ RECEIPT_SCAN : "is duplicate candidate"
     RECURRING_CHARGE ||--o{ CHARGE_PERIOD : generates
     CHARGE_PERIOD |o--|| EXPENSE : creates
     UTILITY_TARIFF ||--o{ METER_READING : prices
@@ -676,17 +711,19 @@ erDiagram
     RECEIPT_SCAN {
         uuid id PK
         uuid room_id FK
-        uuid message_id FK
+        uuid message_id FK, UK
         uuid file_id FK
         text raw_text
         bigint total
         date receipt_date
-        string store
-        string category_guess
-        float confidence
-        string image_hash
-        uuid duplicate_of FK
+        text store
+        text category_guess
+        jsonb field_confidence
+        uuid duplicate_expense_id FK
+        uuid expense_id FK, UK
         enum status "DRAFT | CONFIRMED | CANCELLED"
+        timestamptz created_at
+        timestamptz resolved_at
     }
     RECURRING_CHARGE {
         uuid id PK
@@ -751,13 +788,23 @@ erDiagram
     }
 ```
 
+#### Constraints and indexes
+
+| Table | Nulls, defaults and foreign keys | Constraints and indexes |
+| --- | --- | --- |
+| `RECEIPT_SCAN` | `receipt_date`, `store`, `category_guess`, `duplicate_expense_id`, `expense_id` and `resolved_at` are nullable. Defaults are `status = DRAFT`, `field_confidence = '{}'`, and `created_at = now()`. Reference the same-room `MESSAGE`, `FILE` and both `EXPENSE` links. The optional duplicate candidate uses `SET NULL (duplicate_expense_id)`. | Unique `message_id` and `expense_id`. Require `total > 0`, field confidence scores in `[0, 1]`, and `expense_id` only and always for `CONFIRMED`. Require `resolved_at >= created_at` for both terminal states and null for `DRAFT`. Index `(room_id, total, receipt_date, created_at DESC)` for parsed candidates and `(room_id, file_id)` for joining to `FILE.sha256`. |
+
+For F13, the associated message supplies the sender and the receipt image is the scan's file. The room's default split initializes the draft and the confirmation request supplies the final split. With no text or usable total, keep the uploaded photo for manual entry. Find duplicate candidates in the same room by `FILE.sha256` or by total and receipt date with a matching normalized store within the seven-day window in §7.5. Confirmed scans use their confirmed amount and date for matching. A warning may point to an existing expense and never prohibits confirmation.
+
+Confirm under a lock on the draft. Persist corrected fields, create the expense and splits, update balances and change the chat message to an expense card in one transaction. Link the same file and set `EXPENSE.source = RECEIPT` and `source_id = RECEIPT_SCAN.id`. A retry returns the linked expense. Cancellation retains the scan, the message and its image without posting a ledger entry.
+
 ### 6.3 Collaboration, chores and inventory
 
 ```mermaid
 erDiagram
     ROOM ||--o{ MESSAGE : contains
     MESSAGE ||--o{ MESSAGE_REACTION : has
-    ROOM_MEMBER ||--|| CHAT_READ_STATE : tracks
+    ROOM_MEMBER ||--o| CHAT_READ_STATE : tracks
     ROOM ||--o{ ANNOUNCEMENT : posts
     ROOM ||--o{ POLL : runs
     POLL ||--|{ POLL_OPTION : offers
@@ -773,6 +820,26 @@ erDiagram
     INVENTORY_ITEM |o--o{ SHOPPING_ITEM : "low stock adds"
     ROOM ||--o{ ASSET : owns
     USER ||--o{ CONTENT_REPORT : files
+    ROOM |o..o{ FILE : scopes
+    USER ||..o{ FILE : uploads
+    ROOM_MEMBER |o..o{ MESSAGE : sends
+    MESSAGE |o..o{ MESSAGE : "is replied to"
+    MESSAGE ||--o{ MESSAGE_ATTACHMENT : includes
+    FILE ||..o{ MESSAGE_ATTACHMENT : provides
+    EXPENSE |o..o{ MESSAGE : "is shown in"
+    POLL |o..o{ MESSAGE : "is shown in"
+    MESSAGE ||..o{ CHAT_READ_STATE : "is last read"
+    ROOM_MEMBER ||--o{ MESSAGE_REACTION : reacts
+    ROOM_MEMBER ||--o{ VOTE : casts
+    EVENT ||--o{ EVENT_PARTICIPANT : includes
+    ROOM_MEMBER ||--o{ EVENT_PARTICIPANT : attends
+    ISSUE ||--o{ ISSUE_PHOTO : includes
+    FILE ||..o{ ISSUE_PHOTO : provides
+    ISSUE ||..o{ ISSUE_UPDATE : logs
+    FILE |o..o{ ASSET : depicts
+    ASSET ||..o{ ASSET_LOAN : "is loaned in"
+    ROOM_MEMBER ||..o{ ASSET_LOAN : borrows
+    SHOPPING_ITEM |o..o| STOCK_MOVEMENT : replenishes
 
     MESSAGE {
         uuid id PK
@@ -780,19 +847,42 @@ erDiagram
         uuid sender_member_id FK
         enum type "TEXT | IMAGE | RECEIPT | EXPENSE_CARD | POLL_CARD | SYSTEM"
         text content
-        uuid reply_to FK
-        uuid ref_id "expense, poll or receipt"
-        bool pinned
-        timestamp created_at
+        uuid reply_to_message_id FK
+        uuid expense_id FK
+        uuid poll_id FK
+        uuid pinned_by_member_id FK
+        timestamptz pinned_at
+        timestamptz created_at
+        timestamptz deleted_at
+    }
+    MESSAGE_ATTACHMENT {
+        uuid message_id PK, FK
+        int position PK
+        uuid room_id FK
+        uuid file_id FK
     }
     CHAT_READ_STATE {
-        uuid member_id PK
+        uuid member_id PK, FK
+        uuid room_id FK
         uuid last_read_message_id FK
+        timestamptz updated_at
     }
     MESSAGE_REACTION {
-        uuid message_id PK
-        uuid member_id PK
-        string emoji
+        uuid message_id PK, FK
+        uuid member_id PK, FK
+        uuid room_id FK
+        text emoji
+        timestamptz created_at
+    }
+    FILE {
+        uuid id PK
+        uuid room_id FK "null for personal or unattached upload"
+        uuid uploader_user_id FK
+        text storage_key UK
+        text mime_type
+        bigint size_bytes
+        text sha256
+        timestamptz created_at
     }
     ANNOUNCEMENT {
         uuid id PK
@@ -804,34 +894,78 @@ erDiagram
     POLL {
         uuid id PK
         uuid room_id FK
-        string question
+        uuid creator_member_id FK
+        text question
         bool multiple
-        timestamp deadline
+        timestamptz deadline
         enum status "OPEN | CLOSED"
+        timestamptz created_at
+        timestamptz closed_at
     }
     POLL_OPTION {
         uuid id PK
+        uuid room_id FK
         uuid poll_id FK
-        string label
+        text label
+        int position
     }
     VOTE {
-        uuid option_id PK
-        uuid member_id PK
+        uuid option_id PK, FK
+        uuid member_id PK, FK
+        uuid room_id FK
+        uuid poll_id FK
+        bool multiple "matches poll"
+        timestamptz created_at
     }
     EVENT {
         uuid id PK
         uuid room_id FK
-        string title
-        timestamp starts_at
+        uuid creator_member_id FK
+        text title
+        text description
+        text location
+        timestamptz starts_at
+        timestamptz ends_at
         int remind_before_min
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    EVENT_PARTICIPANT {
+        uuid event_id PK, FK
+        uuid member_id PK, FK
+        uuid room_id FK
+        timestamptz reminded_at
     }
     ISSUE {
         uuid id PK
         uuid room_id FK
         uuid reporter_member_id FK
         uuid assignee_member_id FK
+        text title
+        text description
+        text location
+        enum priority "NORMAL | URGENT"
         enum status "NEW | IN_PROGRESS | DONE"
+        timestamptz scheduled_repair_at
+        bigint estimated_cost
         uuid repair_expense_id FK
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    ISSUE_PHOTO {
+        uuid issue_id PK, FK
+        int position PK
+        uuid room_id FK
+        uuid file_id FK
+    }
+    ISSUE_UPDATE {
+        uuid id PK
+        uuid room_id FK
+        uuid issue_id FK
+        uuid author_member_id FK
+        text body
+        enum status_after "NEW | IN_PROGRESS | DONE"
+        timestamptz created_at
     }
     CHORE_ROTATION {
         uuid id PK
@@ -872,24 +1006,45 @@ erDiagram
     INVENTORY_ITEM {
         uuid id PK
         uuid room_id FK
-        string name
-        string unit
-        decimal quantity
-        decimal min_quantity
+        text name
+        text unit
+        numeric quantity "precision 15, scale 3"
+        numeric min_quantity "precision 15, scale 3"
+        timestamptz created_at
+        timestamptz archived_at
     }
     STOCK_MOVEMENT {
         uuid id PK
+        uuid room_id FK
         uuid item_id FK
         uuid member_id FK
-        decimal delta "negative means usage"
+        uuid shopping_item_id FK, UK
+        numeric delta "precision 15, scale 3, negative means usage"
+        text note
+        timestamptz created_at
     }
     ASSET {
         uuid id PK
         uuid room_id FK
-        string name
+        text name
         uuid owner_member_id FK "null means shared"
-        string location
+        uuid photo_file_id FK
+        text location
         enum condition "GOOD | WORN | BROKEN"
+        timestamptz created_at
+        timestamptz archived_at
+    }
+    ASSET_LOAN {
+        uuid id PK
+        uuid room_id FK
+        uuid asset_id FK
+        uuid borrower_member_id FK
+        uuid decided_by_member_id FK
+        enum status "PENDING | BORROWED | DECLINED | RETURNED"
+        timestamptz requested_at
+        date due_on
+        timestamptz decided_at
+        timestamptz returned_at
     }
     CONTENT_REPORT {
         uuid id PK
@@ -901,7 +1056,37 @@ erDiagram
     }
 ```
 
-Also not shown: `FILE` (id, storage key, mime, size, sha256, uploader), `NOTIFICATION` (user, type, payload, read_at) and `AUDIT_LOG`.
+#### Constraints and indexes
+
+| Table | Nulls, defaults and foreign keys | Constraints and indexes |
+| --- | --- | --- |
+| `MESSAGE` | `sender_member_id`, `content`, `reply_to_message_id`, `expense_id`, `poll_id`, `pinned_by_member_id`, `pinned_at` and `deleted_at` are nullable. `created_at` defaults to `now()`. Sender, reply, pin actor and card FKs include `room_id`. | A sender is required except for `SYSTEM`. Only `EXPENSE_CARD` requires `expense_id` and only `POLL_CARD` requires `poll_id`. Neither ID is allowed on other types. `TEXT` and `SYSTEM` require a nonblank body. A reply cannot point to itself. Store pin time and actor together. Index `(room_id, created_at DESC, id DESC)` for stable cursor pagination and `(room_id, pinned_at DESC)` for live pinned messages. Keep the row when hiding a message so replies and read cursors stay valid. |
+| `MESSAGE_ATTACHMENT` | The message and file are same-room FKs. Deleting the parent message uses `CASCADE`. | PK `(message_id, position)`, unique `(message_id, file_id)` and `position > 0`. Create image messages and at least one attachment together. Index `(room_id, file_id)` for reverse lookups and file cleanup. |
+| `CHAT_READ_STATE` | `updated_at` defaults to `now()`. Both FKs are same-room. Deleting the membership uses `CASCADE`. | PK `member_id`. There is no row before the first read. Advance the cursor only to a later `(created_at, id)` using an atomic upsert. Index `(room_id, last_read_message_id)` for joining room read cursors to messages. |
+| `MESSAGE_REACTION` | `created_at` defaults to `now()`. Both FKs are same-room. Deleting the message uses `CASCADE`. | PK `(message_id, member_id)` and nonblank `emoji`. Upsert replaces a member's reaction. Index `(room_id, member_id)` for member history. |
+| `FILE` | `room_id` is nullable. `created_at` defaults to `now()`. `uploader_user_id` references `USER`. | Unique storage key, nonblank MIME type, `size_bytes > 0`, and lowercase 64-character hexadecimal `sha256`. Index `(room_id, sha256)` for duplicate lookup and `(uploader_user_id, created_at DESC)` for uploads. A hash match is allowed. See file access below. |
+| `POLL` | The creator is a same-room member. `closed_at` is nullable. Defaults are `multiple = false`, `status = OPEN` and `created_at = now()`. | Require a nonblank question, at least two options when published, and `deadline > created_at`. `closed_at` is required only when closed. Keep a unique key on `(room_id, id, multiple)` for the vote FK. Index `(room_id, created_at DESC, id DESC)` for the feed and `(deadline)` for the open-poll closing job. |
+| `POLL_OPTION` | The poll FK includes `room_id` and uses `CASCADE`. | Unique `(poll_id, position)`, use positive positions and nonblank labels. Keep a unique key on `(room_id, poll_id, id)` for the vote FK. |
+| `VOTE` | `created_at` defaults to `now()`. Reference the same-room member and `POLL_OPTION(room_id, poll_id, id)` with `CASCADE` from the option. Match the mode via `POLL(room_id, id, multiple)` with `CASCADE`. | PK `(option_id, member_id)` and partial unique `(poll_id, member_id)` where `multiple = false`. Index `(poll_id, member_id)` for a member's ballot. Lock the poll to record votes or close it. Reject writes once closed or past deadline and require an active member. Freeze option identities and the mode once voting starts. Derive tallies from the votes. |
+| `EVENT` | `description`, `location`, `ends_at` and `remind_before_min` are nullable. `created_at` and `updated_at` default to `now()`. The creator is a same-room member. | Require a nonblank title, `ends_at > starts_at` if set, and positive lead time if a reminder is configured. Index `(room_id, starts_at, id)` for calendar queries and `(starts_at)` for events with reminders. Store instants and calculate calendar boundaries in `Asia/Ho_Chi_Minh`. |
+| `EVENT_PARTICIPANT` | `reminded_at` is nullable. Reference the same-room event with `CASCADE` and the member. | PK `(event_id, member_id)` and index `(room_id, member_id, event_id)` for participant calendars. Claim the reminder and enqueue it in one transaction. If a reminder is rescheduled, update the event and reset reminder markers together. |
+| `ISSUE` | `assignee_member_id`, `scheduled_repair_at`, `estimated_cost` and `repair_expense_id` are nullable. Defaults are `priority = NORMAL`, `status = NEW` and `created_at = updated_at = now()`. Reporter, assignee and repair expense are same-room FKs. The expense link uses `SET NULL (repair_expense_id)`. | Require nonblank title, description and location, and nonnegative expected cost. Unique `repair_expense_id` when set. Read actual cost from the linked expense. Index `(room_id, status, created_at DESC, id DESC)` for the list, and `(room_id, assignee_member_id, status)` for assigned work. |
+| `ISSUE_PHOTO` | Reference the same-room issue with `CASCADE` and the same-room file. | PK `(issue_id, position)`, unique `(issue_id, file_id)` and positive positions. Count linked photos for the list. Index `(room_id, file_id)` for reverse lookups. |
+| `ISSUE_UPDATE` | `body` and `status_after` are nullable. `created_at` defaults to `now()`. Issue and author are same-room FKs. | Require a nonblank note or a new status. Index `(issue_id, created_at DESC, id DESC)` for the timeline. On a status change, update `ISSUE.status` and append the update in one transaction. |
+| `INVENTORY_ITEM` | `archived_at` is nullable. `quantity` and `min_quantity` default to zero and `created_at` to `now()`. | Require nonblank name and unit, and nonnegative quantities. Index active items by `(room_id, name, id)` where `archived_at IS NULL`. Derive low stock from `quantity < min_quantity`. |
+| `STOCK_MOVEMENT` | `shopping_item_id` and `note` are nullable. `created_at` defaults to `now()`. Item and acting member are same-room FKs. A purchase references the unique `SHOPPING_ITEM(room_id, inventory_item_id, id)` using `(room_id, item_id, shopping_item_id)`. | Require nonzero `delta`. A linked purchase requires positive `delta` and is unique per `shopping_item_id`. Index `(item_id, created_at DESC, id DESC)` for history. Lock the inventory item, reject an overdraw, update stock and append its movement in one transaction. |
+| `ASSET` | `owner_member_id`, `photo_file_id`, `location` and `archived_at` are nullable. Defaults are `condition = GOOD` and `created_at = now()`. Owner and photo are same-room FKs. The photo uses `SET NULL (photo_file_id)`. | Require a nonblank name. Index active assets by `(room_id, owner_member_id, condition, id)` and `(room_id, condition, id)` for filters. The asset retains its owner when lent. |
+| `ASSET_LOAN` | `decided_by_member_id`, `decided_at` and `returned_at` are nullable. `status` defaults to `PENDING` and `requested_at` to `now()`. Asset, borrower and decision maker are same-room FKs. | Require decision time and actor in all states after `PENDING`, and return time only in `RETURNED`. Approval time is the time of the loan. Partial unique `(asset_id, borrower_member_id)` for pending requests and `(asset_id)` for active borrows. Index `(room_id, status, requested_at DESC)` for requests and `(room_id, borrower_member_id, status, due_on)` for held assets and return dates. |
+
+Chat cards use explicit references to their expense or poll. Create a card and its target together when created from chat. For a receipt card, resolve the scan by its unique `message_id`. Keep expenses with confirmed receipts and card references for history when hiding a ledger entry. The author and all room members whose cursor reaches a message can be shown as readers without storing a receipt per message.
+
+Keep unattached and personal uploads private to the uploader. A room attachment must reference a file with the same `room_id`. For a room photo uploaded before room creation, verify it belongs to the creator and assign its scope in the room-creation transaction before setting the photo FK. Authorize room members before issuing signed URLs and never use the hash as an authorization key. Retain referenced files and clean up unused objects.
+
+For low stock, reuse the linked `NEEDED` or `CLAIMED` shopping item if one exists. Enforce one such row per `(room_id, inventory_item_id)` via a partial unique index. When actions lock both tables, lock the inventory row before the linked shopping row. The purchase and stock movement commit together. The unique purchase link makes replenishment safe to retry.
+
+Only the asset owner, or an authorized room manager for a shared asset, can approve or decline a loan. Lock the asset when approving or returning it. Check that the borrower is active, the due date is on or after the local date of approval, and the asset is neither archived nor already on loan. Enforce chronological timestamps. Derive overdue from `BORROWED` and `due_on`. F6 can list current loans by borrower and resolve custody before completing departure.
+
+Also not shown are `NOTIFICATION` (user, type, payload, read_at) and `AUDIT_LOG`.
 
 ---
 
