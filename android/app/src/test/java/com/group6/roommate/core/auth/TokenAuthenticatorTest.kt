@@ -175,7 +175,7 @@ class TokenAuthenticatorTest {
         server.enqueue(MockResponse().setResponseCode(401))
         server.enqueue(profile())
 
-        assertTrue(ApiCall(json) { api.me() } is ApiResult.NetworkError)
+        assertTrue(ApiCall(json).invoke { api.me() } is ApiResult.NetworkError)
         assertEquals(Profile("Nhật"), api.me().body())
         assertEquals("new-refresh", tokens.current()?.refreshToken)
         assertEquals(listOf("GET", "POST", "GET", "GET"), List(4) { nextRequest().method })
