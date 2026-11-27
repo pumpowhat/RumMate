@@ -2,19 +2,37 @@ import 'reflect-metadata';
 import { NodeEnv, validateEnv } from './env.validation.js';
 
 describe('validateEnv', () => {
-  const DATABASE_URL = 'postgresql://roommate:roommate@localhost:5432/roommate';
+  const required = {
+    DATABASE_URL: 'postgresql://roommate:roommate@localhost:5432/roommate',
+    JWT_ACCESS_SECRET: 'test-access-secret',
+  };
 
   it('applies defaults and converts numbers', () => {
-    const env = validateEnv({ DATABASE_URL, PORT: '4000' });
+    const env = validateEnv({ ...required, PORT: '4000' });
     expect(env.PORT).toBe(4000);
     expect(env.NODE_ENV).toBe(NodeEnv.Development);
+    expect(env.JWT_ACCESS_TTL).toBe('15m');
   });
 
   it('fails fast when DATABASE_URL is missing', () => {
-    expect(() => validateEnv({})).toThrow(/DATABASE_URL/);
+    expect(() =>
+      validateEnv({ JWT_ACCESS_SECRET: required.JWT_ACCESS_SECRET }),
+    ).toThrow(/DATABASE_URL/);
   });
 
   it('rejects an invalid port', () => {
-    expect(() => validateEnv({ DATABASE_URL, PORT: '70000' })).toThrow(/PORT/);
+    expect(() => validateEnv({ ...required, PORT: '70000' })).toThrow(/PORT/);
+  });
+
+  it('requires an access signing secret', () => {
+    expect(() => validateEnv({ DATABASE_URL: required.DATABASE_URL })).toThrow(
+      /JWT_ACCESS_SECRET/,
+    );
+  });
+
+  it('rejects a duration without a unit', () => {
+    expect(() => validateEnv({ ...required, JWT_ACCESS_TTL: '15' })).toThrow(
+      /JWT_ACCESS_TTL/,
+    );
   });
 });

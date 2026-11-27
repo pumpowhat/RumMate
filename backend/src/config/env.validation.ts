@@ -4,6 +4,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  Matches,
   Max,
   Min,
   validateSync,
@@ -31,6 +32,15 @@ export class EnvironmentVariables {
 
   @IsString()
   DATABASE_URL: string;
+
+  @IsString()
+  @Matches(/\S/, { message: 'JWT_ACCESS_SECRET must not be empty' })
+  JWT_ACCESS_SECRET: string;
+
+  @Matches(/^[1-9]\d*(?:s|m|h|d)$/, {
+    message: 'JWT_ACCESS_TTL must be a positive duration such as 15m',
+  })
+  JWT_ACCESS_TTL: `${number}${'s' | 'm' | 'h' | 'd'}` = '15m';
 
   @IsOptional()
   @IsString()

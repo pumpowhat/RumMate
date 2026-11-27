@@ -1,10 +1,14 @@
 import { Module, ValidationPipe } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { APP_PIPE } from '@nestjs/core';
+import { APP_FILTER, APP_PIPE } from '@nestjs/core';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import { HttpExceptionFilter } from './common/filters/http-exception.filter.js';
+import { validationException } from './common/pipes/validation-errors.js';
 import { validateEnv } from './config/env.validation.js';
 import { DatabaseModule } from './database/database.module.js';
+import { AuthModule } from './modules/auth/auth.module.js';
+import { RoomsModule } from './modules/rooms/rooms.module.js';
 
 @Module({
   imports: [
@@ -14,10 +18,13 @@ import { DatabaseModule } from './database/database.module.js';
       validate: validateEnv,
     }),
     DatabaseModule,
+    AuthModule,
+    RoomsModule,
   ],
   controllers: [AppController],
   providers: [
     AppService,
+    { provide: APP_FILTER, useClass: HttpExceptionFilter },
     {
       // Registered here rather than in main.ts so e2e tests get it too.
       provide: APP_PIPE,
@@ -25,6 +32,7 @@ import { DatabaseModule } from './database/database.module.js';
         whitelist: true,
         forbidNonWhitelisted: true,
         transform: true,
+        exceptionFactory: validationException,
       }),
     },
   ],
