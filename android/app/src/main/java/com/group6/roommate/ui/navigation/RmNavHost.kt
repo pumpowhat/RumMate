@@ -1,0 +1,129 @@
+package com.group6.roommate.ui.navigation
+
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.navigation
+import androidx.navigation.compose.rememberNavController
+import com.group6.roommate.R
+import com.group6.roommate.ui.components.RmButton
+import com.group6.roommate.ui.components.RmButtonVariant
+import com.group6.roommate.ui.components.RmListGroup
+import com.group6.roommate.ui.components.RmListRow
+import com.group6.roommate.ui.theme.rmScreenEnter
+import com.group6.roommate.ui.theme.rmScreenExit
+
+internal class ThemeControls(val dark: State<Boolean>, val toggle: State<() -> Unit>)
+
+@Composable
+internal fun RmNavHost(darkTheme: Boolean, onToggleTheme: () -> Unit) {
+    val nav = rememberNavController()
+    val latestDark = rememberUpdatedState(darkTheme)
+    val latestToggle = rememberUpdatedState(onToggleTheme)
+    val theme = remember(latestDark, latestToggle) { ThemeControls(latestDark, latestToggle) }
+
+    NavHost(
+        navController = nav,
+        startDestination = RmRoutes.Auth,
+        enterTransition = { rmScreenEnter() },
+        exitTransition = { rmScreenExit() },
+        popEnterTransition = { rmScreenEnter(popping = true) },
+        popExitTransition = { rmScreenExit(popping = true) },
+    ) {
+        navigation<RmRoutes.Auth>(startDestination = RmRoutes.Welcome) {
+            composable<RmRoutes.Welcome> {
+                EntryScreen(R.string.nav_welcome) {
+                    RmButton(
+                        stringResource(R.string.nav_start),
+                        { nav.navigate(RmRoutes.Login) { launchSingleTop = true } },
+                        Modifier.fillMaxWidth(),
+                    )
+                    RmButton(
+                        stringResource(R.string.nav_already_registered),
+                        { nav.navigate(RmRoutes.Login) { launchSingleTop = true } },
+                        Modifier.fillMaxWidth(),
+                        variant = RmButtonVariant.Text,
+                    )
+                }
+            }
+            composable<RmRoutes.Login> {
+                EntryScreen(R.string.nav_login, onBack = { nav.popBackStack() }) {
+                    RmButton(
+                        stringResource(R.string.nav_login),
+                        { nav.navigate(RmRoutes.RoomPicker) { launchSingleTop = true } },
+                        Modifier.fillMaxWidth(),
+                    )
+                    RmButton(
+                        stringResource(R.string.nav_register),
+                        { nav.navigate(RmRoutes.Register) { launchSingleTop = true } },
+                        Modifier.fillMaxWidth(),
+                        variant = RmButtonVariant.Text,
+                    )
+                }
+            }
+            composable<RmRoutes.Register> {
+                EntryScreen(R.string.nav_register, onBack = { nav.popBackStack() }) {
+                    RmButton(
+                        stringResource(R.string.nav_register),
+                        { nav.navigate(RmRoutes.RoomPicker) { launchSingleTop = true } },
+                        Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+        composable<RmRoutes.RoomPicker> {
+            EntryScreen(R.string.nav_pick_room, onBack = { nav.popBackStack() }) {
+                RmListGroup {
+                    RmListRow(
+                        title = stringResource(R.string.nav_demo_room),
+                        subtitle = stringResource(R.string.nav_demo_room_summary),
+                        onClick = {
+                            nav.navigate(RmRoutes.Main) {
+                                popUpTo<RmRoutes.Auth> { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        },
+                    )
+                }
+            }
+        }
+        composable<RmRoutes.Main> { RoomShell(theme) }
+    }
+}
+
+@Composable
+private fun EntryScreen(
+    @StringRes title: Int,
+    onBack: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(
+            Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (onBack != null) NavBackButton(onBack)
+            Text(stringResource(title), style = MaterialTheme.typography.displaySmall)
+            content()
+        }
+    }
+}

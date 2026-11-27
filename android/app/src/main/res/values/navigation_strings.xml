@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_welcome">Chào mừng</string>
+    <string name="nav_start">Bắt đầu</string>
+    <string name="nav_already_registered">Tôi đã có tài khoản</string>
+    <string name="nav_login">Đăng nhập</string>
+    <string name="nav_register">Đăng ký</string>
+    <string name="nav_pick_room">Chọn phòng</string>
+    <string name="nav_demo_room">Phòng 302</string>
+    <string name="nav_demo_room_summary">Nhà trọ Hoa Sữa · 4 thành viên</string>
+    <string name="nav_chat">Chat</string>
+    <string name="nav_receipt">Hóa đơn từ chat</string>
+    <string name="nav_expenses">Chi tiêu</string>
+    <string name="nav_new_expense">Thêm khoản chi</string>
+    <string name="nav_settle_up">Đối soát</string>
+    <string name="nav_payment">Thanh toán</string>
+    <string name="nav_confirm_payment">Xác nhận thanh toán</string>
+    <string name="nav_recurring_and_fund">Định kỳ &amp; quỹ</string>
+    <string name="nav_utilities">Điện nước</string>
+    <string name="nav_reports">Báo cáo</string>
+    <string name="nav_chores">Việc nhà</string>
+    <string name="nav_chore_swap">Đổi ca trực</string>
+    <string name="nav_home">Nhà</string>
+    <string name="nav_home_title">Nhà mình</string>
+    <string name="nav_board_and_polls">Bảng tin &amp; biểu quyết</string>
+    <string name="nav_asset_loans">Tài sản &amp; mượn đồ</string>
+    <string name="nav_issues">Sự cố</string>
+    <string name="nav_room">Phòng</string>
+    <string name="nav_invite">Mời thành viên</string>
+    <string name="nav_member_permissions">Thành viên &amp; phân quyền</string>
+    <string name="nav_stay_calendar">Lịch ở &amp; vắng mặt</string>
+    <string name="nav_leave_room">Rời phòng &amp; tất toán</string>
+    <string name="nav_badge_count">%1$d mục cần chú ý</string>
+    <string name="nav_back">Quay lại</string>
+    <string name="nav_dark_mode">Bật giao diện tối</string>
+    <string name="nav_light_mode">Bật giao diện sáng</string>
+</resources>

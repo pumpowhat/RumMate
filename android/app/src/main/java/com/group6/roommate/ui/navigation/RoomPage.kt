@@ -1,0 +1,119 @@
+package com.group6.roommate.ui.navigation
+
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberTopAppBarState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.group6.roommate.R
+import com.group6.roommate.ui.components.RmListGroup
+import com.group6.roommate.ui.components.RmListRow
+import com.group6.roommate.ui.theme.RoomMateTheme
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun RoomPage(
+    @StringRes title: Int,
+    theme: ThemeControls,
+    onBack: (() -> Unit)?,
+    content: @Composable () -> Unit,
+) {
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
+    val scheme = MaterialTheme.colorScheme
+    Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        containerColor = scheme.background,
+        topBar = {
+            LargeTopAppBar(
+                title = {
+                    Text(stringResource(title), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                },
+                navigationIcon = {
+                    if (onBack == null) {
+                        Surface(
+                            modifier = Modifier.padding(horizontal = 8.dp),
+                            shape = CircleShape,
+                            color = RoomMateTheme.colors.input,
+                        ) {
+                            Text(
+                                stringResource(R.string.nav_demo_room),
+                                Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
+                    } else {
+                        NavBackButton(onBack)
+                    }
+                },
+                actions = {
+                    val dark = theme.dark.value
+                    IconButton(onClick = { theme.toggle.value() }) {
+                        Icon(
+                            painterResource(if (dark) R.drawable.ic_nav_sun else R.drawable.ic_nav_moon),
+                            contentDescription = stringResource(
+                                if (dark) R.string.nav_light_mode else R.string.nav_dark_mode,
+                            ),
+                            tint = scheme.primary,
+                        )
+                    }
+                },
+                scrollBehavior = scrollBehavior,
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = scheme.background,
+                    scrolledContainerColor = scheme.surface,
+                ),
+            )
+        },
+    ) { padding ->
+        Column(
+            Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize()
+                .verticalScroll(rememberScrollState()).padding(16.dp),
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
+internal fun NavBackButton(onBack: () -> Unit) {
+    IconButton(onClick = onBack) {
+        Icon(
+            painterResource(R.drawable.ic_nav_back),
+            contentDescription = stringResource(R.string.nav_back),
+            tint = MaterialTheme.colorScheme.primary,
+        )
+    }
+}
+
+@Composable
+internal fun FeatureLinks(open: (RmRoutes.Feature) -> Unit, vararg links: Pair<Int, RmRoutes.Feature>) {
+    RmListGroup {
+        links.forEachIndexed { index, (label, route) ->
+            RmListRow(
+                title = stringResource(label),
+                onClick = { open(route) },
+                showDivider = index < links.lastIndex,
+            )
+        }
+    }
+}
