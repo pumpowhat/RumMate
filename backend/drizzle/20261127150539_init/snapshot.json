@@ -2,7 +2,7 @@
   "type": "base",
   "version": "10",
   "dialect": "postgres",
-  "id": "3cd11f8d-1ddf-46fe-8012-738a536a1c17",
+  "id": "b2278068-3124-4845-9b98-0dc7b68319c7",
   "prevIds": [
     "00000000-0000-0000-0000-000000000000"
   ],
@@ -8539,7 +8539,7 @@
       "typeSchema": null,
       "notNull": true,
       "dimensions": 0,
-      "default": null,
+      "default": "now() + interval '7 days'",
       "generated": null,
       "identity": null,
       "entityType": "columns"
@@ -20720,6 +20720,13 @@
       "table": "rooms",
       "name": "rooms_max_members_positive",
       "value": "\"max_members\" > 0",
+      "entityType": "checks"
+    },
+    {
+      "schema": "public",
+      "table": "rooms",
+      "name": "rooms_default_split_mode",
+      "value": "\"default_split_mode\" in ('EQUAL', 'DAYS')",
       "entityType": "checks"
     },
     {

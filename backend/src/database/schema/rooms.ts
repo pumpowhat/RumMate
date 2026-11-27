@@ -49,6 +49,11 @@ export const rooms = snakeCase.table(
   (t) => [
     check('rooms_name_nonblank', nonBlank(t.name)),
     check('rooms_max_members_positive', sql`${t.maxMembers} > 0`),
+    // An OCR draft uses the room default, which has no per-member weights.
+    check(
+      'rooms_default_split_mode',
+      isIn(t.defaultSplitMode, ['EQUAL', 'DAYS']),
+    ),
     check(
       'rooms_owner_when_active',
       sql`(${is(t.status, 'ACTIVE')}) = (${t.ownerMemberId} is not null)`,
@@ -164,7 +169,10 @@ export const joinRequests = snakeCase.table(
     source: joinSource().notNull(),
     status: requestStatus().notNull().default('PENDING'),
     requestedAt: timestamptz().notNull().defaultNow(),
-    expiresAt: timestamptz().notNull(),
+    // 7 days after submission (README §6.1).
+    expiresAt: timestamptz()
+      .notNull()
+      .default(sql`now() + interval '7 days'`),
     resolvedAt: timestamptz(),
     reviewedByMemberId: uuid(),
     rejectReason: text(),

@@ -117,7 +117,7 @@ CREATE TABLE "join_requests" (
 	"source" "join_source" NOT NULL,
 	"status" "request_status" DEFAULT 'PENDING'::"request_status" NOT NULL,
 	"requested_at" timestamp with time zone DEFAULT now() NOT NULL,
-	"expires_at" timestamp with time zone NOT NULL,
+	"expires_at" timestamp with time zone DEFAULT now() + interval '7 days' NOT NULL,
 	"resolved_at" timestamp with time zone,
 	"reviewed_by_member_id" uuid,
 	"reject_reason" text,
@@ -167,6 +167,7 @@ CREATE TABLE "rooms" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "rooms_name_nonblank" CHECK (btrim(coalesce("name", '')) <> ''),
 	CONSTRAINT "rooms_max_members_positive" CHECK ("max_members" > 0),
+	CONSTRAINT "rooms_default_split_mode" CHECK ("default_split_mode" in ('EQUAL', 'DAYS')),
 	CONSTRAINT "rooms_owner_when_active" CHECK (("status" = 'ACTIVE') = ("owner_member_id" is not null))
 );
 --> statement-breakpoint
