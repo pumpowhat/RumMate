@@ -2,20 +2,32 @@ package com.group6.roommate.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.text.TextStyle
 
-private val LightColors = lightColorScheme()
-private val DarkColors = darkColorScheme()
+private val LocalRoomMateColors = staticCompositionLocalOf { LightRoomMateColors }
+
+object RoomMateTheme {
+    val colors: RoomMateColors
+        @Composable @ReadOnlyComposable get() = LocalRoomMateColors.current
+
+    val amount: TextStyle get() = AmountStyle
+}
 
 @Composable
 fun RoomMateTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit,
 ) {
-    MaterialTheme(
-        colorScheme = if (darkTheme) DarkColors else LightColors,
-        content = content,
-    )
+    CompositionLocalProvider(LocalRoomMateColors provides if (darkTheme) DarkRoomMateColors else LightRoomMateColors) {
+        MaterialTheme(
+            colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme,
+            typography = RoomMateTypography,
+            shapes = RoomMateShapes,
+            content = content,
+        )
+    }
 }
