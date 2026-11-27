@@ -80,6 +80,12 @@ enter_room(check_register=True)
 print('Welcome, Login, Register, RoomPicker and five tabs verified', flush=True)
 screenshot('navigation-light')
 
+tap('Việc nhà', last=True)
+tap('Đổi ca trực')
+has('Quay lại')
+tap('Quay lại')
+print('Chores tab and swap placeholder verified', flush=True)
+
 tap('Chi tiêu', last=True)
 expanded = min(bounds(node)[1] for node in has('Chi tiêu'))
 size = run('shell', 'wm', 'size')

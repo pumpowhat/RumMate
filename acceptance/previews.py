@@ -23,7 +23,7 @@ if run('shell', 'getprop', 'sys.boot_completed') != '1':
 print('Installing integrated debug APK', flush=True)
 print(run('install', '--no-streaming', '-r', sys.argv[1], timeout=100), flush=True)
 run('shell', 'input', 'keyevent', '82')
-run('shell', 'wm', 'size', '1240x720')
+run('shell', 'wm', 'size', '1152x660')
 run('shell', 'wm', 'density', '160')
 for night, name in [('no', 'light'), ('yes', 'dark')]:
     run('shell', 'cmd', 'uimode', 'night', night)
