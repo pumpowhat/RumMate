@@ -76,6 +76,7 @@ internal fun RoomEditor(
     val nameError = if (name.isNotEmpty() && name.isBlank()) stringResource(R.string.room_name_required) else null
     val capacityError = if (capacity == null || capacity < 1) stringResource(R.string.room_capacity_invalid) else null
     val result = model.result
+    val fieldColor = MaterialTheme.colorScheme.surface
 
     LaunchedEffect(result) {
         if (result is ApiResult.Success) {
@@ -106,6 +107,7 @@ internal fun RoomEditor(
             placeholder = stringResource(R.string.room_name_example),
             error = nameError,
             enabled = !model.saving,
+            containerColor = fieldColor,
         )
         RmTextField(
             value = address,
@@ -115,6 +117,7 @@ internal fun RoomEditor(
             },
             label = stringResource(R.string.room_address_optional),
             enabled = !model.saving,
+            containerColor = fieldColor,
         )
         RmTextField(
             value = maxMembers,
@@ -126,6 +129,7 @@ internal fun RoomEditor(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             error = capacityError,
             enabled = !model.saving,
+            containerColor = fieldColor,
         )
         if (result is ApiResult.HttpError || result is ApiResult.NetworkError) {
             RoomError(result, fallback = R.string.room_save_failed)

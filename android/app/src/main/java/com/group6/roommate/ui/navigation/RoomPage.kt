@@ -70,7 +70,7 @@ internal fun RoomPage(
                             onClick = room.onPickRoom,
                             modifier = Modifier.padding(horizontal = 8.dp),
                             shape = CircleShape,
-                            color = RoomMateTheme.colors.input,
+                            color = scheme.surface,
                         ) {
                             Text(
                                 "${room.name}  ▾",
