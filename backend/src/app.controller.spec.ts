@@ -2,7 +2,7 @@ import { ServiceUnavailableException } from '@nestjs/common';
 import { getDrizzleToken } from '@nestjs/drizzle';
 import { Test, TestingModule } from '@nestjs/testing';
 import { AppController } from './app.controller.js';
-import { AppService } from './app.service.js';
+import { AppService, HEALTH_TIMEOUT_MS } from './app.service.js';
 
 describe('AppController', () => {
   const db = { execute: vi.fn() };
@@ -24,6 +24,20 @@ describe('AppController', () => {
       status: 'ok',
       database: 'up',
     });
+  });
+
+  it('returns 503 when the database does not answer in time', async () => {
+    vi.useFakeTimers();
+    try {
+      db.execute.mockReturnValue(new Promise(() => {}));
+      const result = expect(appController.health()).rejects.toBeInstanceOf(
+        ServiceUnavailableException,
+      );
+      await vi.advanceTimersByTimeAsync(HEALTH_TIMEOUT_MS);
+      await result;
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('returns 503 when the database is unreachable', async () => {

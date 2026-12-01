@@ -4,6 +4,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  IsUrl,
   Matches,
   Max,
   Min,
@@ -30,7 +31,14 @@ export class EnvironmentVariables {
   @Max(65535)
   PORT: number = 3000;
 
-  @IsString()
+  @IsUrl(
+    {
+      protocols: ['postgres', 'postgresql'],
+      require_protocol: true,
+      require_tld: false,
+    },
+    { message: 'DATABASE_URL must be a postgres:// or postgresql:// URL' },
+  )
   DATABASE_URL: string;
 
   @IsString()
