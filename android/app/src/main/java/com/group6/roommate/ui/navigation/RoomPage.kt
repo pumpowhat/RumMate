@@ -1,7 +1,9 @@
 package com.group6.roommate.ui.navigation
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -30,6 +32,11 @@ import com.group6.roommate.ui.components.RmListGroup
 import com.group6.roommate.ui.components.RmListRow
 import com.group6.roommate.ui.theme.RoomMateTheme
 
+/**
+ * A room screen with a collapsing large title. The page does not scroll by itself: put plain
+ * content in [RoomPageColumn], or use a `LazyColumn` for lists (chat, ledger, history). Both
+ * dispatch nested scroll, so the title still collapses.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun RoomPage(
@@ -85,13 +92,16 @@ internal fun RoomPage(
             )
         },
     ) { padding ->
-        Column(
-            Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize()
-                .verticalScroll(rememberScrollState()).padding(16.dp),
-        ) {
+        Box(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize()) {
             content()
         }
     }
+}
+
+/** Scrolling content for a [RoomPage] that is not a lazy list. */
+@Composable
+internal fun RoomPageColumn(content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), content = content)
 }
 
 @Composable

@@ -13,6 +13,7 @@ data class RoomMateColors(
     val textSecondary: Color,
     val separator: Color,
     val input: Color,
+    val isDark: Boolean,
 )
 
 internal val ButtonBlue = Color(0xFF0071E3)
@@ -21,10 +22,12 @@ internal val NeutralControlTint = Color(0x24787880)
 internal val LightRoomMateColors = RoomMateColors(
     accent = Color(0xFF5E5CE6), success = Color(0xFF248A3D), warning = Color(0xFFC93400),
     textSecondary = Color(0xFF6E6E73), separator = Color(0xFFD2D2D7), input = Color(0xFFF5F5F7),
+    isDark = false,
 )
 internal val DarkRoomMateColors = RoomMateColors(
     accent = Color(0xFF7D7AFF), success = Color(0xFF30D158), warning = Color(0xFFFF9F0A),
     textSecondary = Color(0xFFA1A1A6), separator = Color(0xFF38383A), input = Color(0xFF2C2C2E),
+    isDark = true,
 )
 
 private val LightText = Color(0xFF1D1D1F)

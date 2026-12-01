@@ -16,8 +16,12 @@ class MoneyTest {
     }
 
     @Test
-    fun includesSignForNonnegativeBalancesWhenRequested() {
+    fun includesSignForPositiveBalancesWhenRequested() {
         assertEquals("+245.000 ₫", formatVnd(245_000, showPositiveSign = true))
-        assertEquals("+0 ₫", formatVnd(0, showPositiveSign = true))
+    }
+
+    @Test
+    fun leavesZeroUnsignedLikeTheDesign() {
+        assertEquals("0 ₫", formatVnd(0, showPositiveSign = true))
     }
 }

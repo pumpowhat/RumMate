@@ -33,12 +33,16 @@ internal class TokenAuthenticator(
                 // If storage fails, keep the server result so a later call can retry the write.
                 val rotation = pendingRotation?.takeIf { it.attempt == attempt }
                     ?: Rotation(attempt, refresh(current.refreshToken)).also { pendingRotation = it }
-                val updated = rotation.tokens
-                val retryToken = if (updated == null) {
-                    tokens.expire(current)
-                    null
-                } else {
-                    updated.accessToken.takeIf { tokens.rotate(current, updated) }
+                val retryToken = when (val outcome = rotation.outcome) {
+                    is RefreshOutcome.Rotated ->
+                        outcome.tokens.accessToken.takeIf { tokens.rotate(current, outcome.tokens) }
+                    // The server refused the refresh token (expired, revoked or reused): sign out.
+                    RefreshOutcome.Rejected -> {
+                        tokens.expire(current)
+                        null
+                    }
+                    // Network failure or server error: keep the session so a later call can retry.
+                    RefreshOutcome.Unavailable -> null
                 }
                 pendingRotation = null
                 retryToken
@@ -51,15 +55,31 @@ internal class TokenAuthenticator(
             .build()
     }
 
-    private data class Rotation(val attempt: AuthAttempt, val tokens: RefreshResponse?)
+    private data class Rotation(val attempt: AuthAttempt, val outcome: RefreshOutcome)
 
-    private fun refresh(refreshToken: String): RefreshResponse? = try {
+    private sealed interface RefreshOutcome {
+        data class Rotated(val tokens: RefreshResponse) : RefreshOutcome
+        data object Rejected : RefreshOutcome
+        data object Unavailable : RefreshOutcome
+    }
+
+    private fun refresh(refreshToken: String): RefreshOutcome = try {
         val response = refreshApi.refresh(RefreshRequest(refreshToken)).execute()
         response.errorBody()?.close()
-        response.body()?.takeIf { it.accessToken.isNotBlank() && it.refreshToken.isNotBlank() }
+        val body = response.body()?.takeIf { it.accessToken.isNotBlank() && it.refreshToken.isNotBlank() }
+        when {
+            body != null -> RefreshOutcome.Rotated(body)
+            response.code() in REJECTED_REFRESH_CODES -> RefreshOutcome.Rejected
+            else -> RefreshOutcome.Unavailable
+        }
     } catch (_: IOException) {
-        null
+        RefreshOutcome.Unavailable
     } catch (_: SerializationException) {
-        null
+        RefreshOutcome.Unavailable
+    }
+
+    private companion object {
+        /** Responses that mean the refresh token itself is no longer valid. */
+        val REJECTED_REFRESH_CODES = setOf(400, 401, 403)
     }
 }

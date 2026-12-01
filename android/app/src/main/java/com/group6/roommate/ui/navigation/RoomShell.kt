@@ -20,6 +20,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -55,13 +56,20 @@ private enum class Tab(
     val route: RmRoutes.Tab,
     @StringRes val label: Int,
     @DrawableRes val icon: Int,
-    val badge: Int = 0,
 ) {
     Chat(RmRoutes.ChatTab, R.string.nav_chat, R.drawable.ic_nav_chat),
-    Expenses(RmRoutes.ExpensesTab, R.string.nav_expenses, R.drawable.ic_nav_wallet, badge = 1),
-    Chores(RmRoutes.ChoresTab, R.string.nav_chores, R.drawable.ic_nav_chores, badge = 3),
+    Expenses(RmRoutes.ExpensesTab, R.string.nav_expenses, R.drawable.ic_nav_wallet),
+    Chores(RmRoutes.ChoresTab, R.string.nav_chores, R.drawable.ic_nav_chores),
     Home(RmRoutes.HomeTab, R.string.nav_home, R.drawable.ic_nav_home),
-    Room(RmRoutes.RoomTab, R.string.nav_room, R.drawable.ic_nav_members, badge = 1);
+    Room(RmRoutes.RoomTab, R.string.nav_room, R.drawable.ic_nav_members);
+
+    fun badge(badges: RoomBadges): Int = when (this) {
+        Chat -> badges.chat
+        Expenses -> badges.expenses
+        Chores -> badges.chores
+        Home -> badges.home
+        Room -> badges.room
+    }
 
     companion object {
         fun active(destination: NavDestination?): Tab? = entries.firstOrNull { tab ->
@@ -70,8 +78,23 @@ private enum class Tab(
     }
 }
 
+/** Pending-item counts shown on the tabs; supplied by room state once the API is wired. */
+internal data class RoomBadges(
+    val chat: Int = 0,
+    val expenses: Int = 0,
+    val chores: Int = 0,
+    val home: Int = 0,
+    val room: Int = 0,
+)
+
 @Composable
-internal fun RoomShell(theme: ThemeControls) {
+internal fun RoomShell(roomId: String, theme: ThemeControls, badges: RoomBadges = RoomBadges()) {
+    // Switching rooms starts from a fresh back stack, so no screen of the old room survives.
+    key(roomId) { RoomTabsHost(theme, badges) }
+}
+
+@Composable
+private fun RoomTabsHost(theme: ThemeControls, badges: RoomBadges) {
     val nav = rememberNavController()
     val current by nav.currentBackStackEntryAsState()
     val selected = Tab.active(current?.destination)
@@ -81,7 +104,7 @@ internal fun RoomShell(theme: ThemeControls) {
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
-            RoomTabs(selected, dark = theme.dark.value) { tab ->
+            RoomTabs(selected, badges, dark = theme.dark.value) { tab ->
                 if (selected != tab) {
                     nav.navigate(tab.route) {
                         popUpTo(nav.graph.findStartDestination().id) { saveState = true }
@@ -151,7 +174,7 @@ private inline fun <reified T : RmRoutes.Feature> NavGraphBuilder.roomPage(
 }
 
 @Composable
-private fun RoomTabs(selected: Tab?, dark: Boolean, onSelect: (Tab) -> Unit) {
+private fun RoomTabs(selected: Tab?, badges: RoomBadges, dark: Boolean, onSelect: (Tab) -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val colors = NavigationBarItemDefaults.colors(
         selectedIconColor = scheme.primary,
@@ -169,10 +192,11 @@ private fun RoomTabs(selected: Tab?, dark: Boolean, onSelect: (Tab) -> Unit) {
                     onClick = { onSelect(tab) },
                     icon = {
                         BadgedBox(badge = {
-                            if (tab.badge > 0) {
-                                val count = stringResource(R.string.nav_badge_count, tab.badge)
+                            val badge = tab.badge(badges)
+                            if (badge > 0) {
+                                val count = stringResource(R.string.nav_badge_count, badge)
                                 Badge(Modifier.clearAndSetSemantics { contentDescription = count }) {
-                                    Text(tab.badge.toString())
+                                    Text(badge.toString())
                                 }
                             }
                         }) {
