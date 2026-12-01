@@ -1,0 +1,49 @@
+package com.group6.roommate.ui.navigation
+
+import kotlinx.serialization.Serializable
+
+internal object RmRoutes {
+    @Serializable data object Auth
+    @Serializable data object Welcome
+    @Serializable data object Login
+    @Serializable data object Register
+    @Serializable data object RoomPicker
+    /** The room shell. Every room API lives under `/rooms/{roomId}`. */
+    @Serializable data class Main(val roomId: String)
+
+    sealed interface Tab
+
+    @Serializable data object ChatTab : Tab
+    @Serializable data object ExpensesTab : Tab
+    @Serializable data object ChoresTab : Tab
+    @Serializable data object HomeTab : Tab
+    @Serializable data object RoomTab : Tab
+
+    sealed interface Feature
+
+    @Serializable data object Chat : Feature
+    @Serializable data object Receipt : Feature
+
+    @Serializable data object Expenses : Feature
+    @Serializable data object NewExpense : Feature
+    @Serializable data object SettleUp : Feature
+    @Serializable data object Payment : Feature
+    @Serializable data class ConfirmPayment(val paymentId: String) : Feature
+    @Serializable data object RecurringAndFund : Feature
+    @Serializable data object Utilities : Feature
+    @Serializable data object Reports : Feature
+
+    @Serializable data object Chores : Feature
+    @Serializable data object ChoreSwap : Feature
+
+    @Serializable data object Home : Feature
+    @Serializable data object BoardAndPolls : Feature
+    @Serializable data object AssetLoans : Feature
+    @Serializable data object Issues : Feature
+
+    @Serializable data object Room : Feature
+    @Serializable data object Invite : Feature
+    @Serializable data object MemberPermissions : Feature
+    @Serializable data object StayCalendar : Feature
+    @Serializable data object LeaveRoom : Feature
+}
