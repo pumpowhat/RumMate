@@ -24,6 +24,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
 import com.group6.roommate.R
 import com.group6.roommate.core.preferences.ThemeMode
 import com.group6.roommate.ui.components.RmButton
@@ -32,6 +33,10 @@ import com.group6.roommate.ui.components.RmListGroup
 import com.group6.roommate.ui.components.RmListRow
 import com.group6.roommate.ui.theme.rmScreenEnter
 import com.group6.roommate.ui.theme.rmScreenExit
+
+/** Placeholder IDs until the room picker and payment list load real data. */
+internal const val DEMO_ROOM_ID = "demo-room"
+internal const val DEMO_PAYMENT_ID = "demo-payment"
 
 internal class ThemeControls(
     val mode: State<ThemeMode>,
@@ -66,7 +71,7 @@ internal fun RmNavHost(themeMode: ThemeMode, darkTheme: Boolean, onModeChange: (
                 EntryScreen(R.string.nav_welcome) {
                     RmButton(
                         stringResource(R.string.nav_start),
-                        { nav.navigate(RmRoutes.Login) { launchSingleTop = true } },
+                        { nav.navigate(RmRoutes.Register) { launchSingleTop = true } },
                         Modifier.fillMaxWidth(),
                     )
                     RmButton(
@@ -109,7 +114,7 @@ internal fun RmNavHost(themeMode: ThemeMode, darkTheme: Boolean, onModeChange: (
                         title = stringResource(R.string.nav_demo_room),
                         subtitle = stringResource(R.string.nav_demo_room_summary),
                         onClick = {
-                            nav.navigate(RmRoutes.Main) {
+                            nav.navigate(RmRoutes.Main(DEMO_ROOM_ID)) {
                                 popUpTo<RmRoutes.Auth> { inclusive = true }
                                 launchSingleTop = true
                             }
@@ -118,7 +123,9 @@ internal fun RmNavHost(themeMode: ThemeMode, darkTheme: Boolean, onModeChange: (
                 }
             }
         }
-        composable<RmRoutes.Main> { RoomShell(theme) }
+        composable<RmRoutes.Main> { entry ->
+            RoomShell(entry.toRoute<RmRoutes.Main>().roomId, theme)
+        }
     }
 }
 

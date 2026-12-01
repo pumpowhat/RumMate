@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -106,7 +107,11 @@ private fun PreviewSurface(content: @Composable () -> Unit) = RoomMateTheme {
 
 @Composable
 private fun BoardColumn(title: String, modifier: Modifier, content: @Composable () -> Unit) {
-    Surface(modifier, shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.background) {
+    Surface(
+        modifier.heightIn(min = 392.dp),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.background,
+    ) {
         Column(Modifier.padding(28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(title, color = RoomMateTheme.colors.textSecondary, style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold)
