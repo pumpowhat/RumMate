@@ -58,4 +58,4 @@ export class RoomsController {
 }
 ```
 
-The reader interface queries by `(roomId, userId)` using `status = ACTIVE`. Until the RUM-9 schema is available, the production provider denies membership and the integration tests substitute a reader. The database provider belongs in `modules/members`.
+The provider in `modules/members` reads `room_members` by `(roomId, userId)` using `status = ACTIVE`. The integration tests exercise this provider against PostgreSQL.

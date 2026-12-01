@@ -1,18 +1,9 @@
 import { Module } from '@nestjs/common';
-import {
-  ROOM_MEMBERSHIP_READER,
-  type RoomMembershipReader,
-} from '../../common/guards/room-membership-reader.js';
-
-const pendingSchemaReader: RoomMembershipReader = {
-  // Replace this provider with the active-membership query after RUM-9 lands.
-  findActiveMember: () => Promise.resolve(null),
-};
+import { ROOM_MEMBERSHIP_READER } from '../../common/guards/room-membership-reader.js';
+import { MembersService } from './members.service.js';
 
 @Module({
-  providers: [
-    { provide: ROOM_MEMBERSHIP_READER, useValue: pendingSchemaReader },
-  ],
+  providers: [{ provide: ROOM_MEMBERSHIP_READER, useClass: MembersService }],
   exports: [ROOM_MEMBERSHIP_READER],
 })
 export class MembersModule {}
