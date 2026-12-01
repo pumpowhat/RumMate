@@ -7,7 +7,6 @@
     <string name="nav_register">Đăng ký</string>
     <string name="nav_pick_room">Chọn phòng</string>
     <string name="nav_demo_room">Phòng 302</string>
-    <string name="nav_demo_room_summary">Nhà trọ Hoa Sữa · 4 thành viên</string>
     <string name="nav_chat">Chat</string>
     <string name="nav_receipt">Hóa đơn từ chat</string>
     <string name="nav_expenses">Chi tiêu</string>

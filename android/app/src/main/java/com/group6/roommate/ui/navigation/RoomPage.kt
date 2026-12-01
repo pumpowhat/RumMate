@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -21,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.painterResource
@@ -31,6 +33,12 @@ import com.group6.roommate.R
 import com.group6.roommate.ui.components.RmListGroup
 import com.group6.roommate.ui.components.RmListRow
 import com.group6.roommate.ui.theme.RoomMateTheme
+
+internal data class RoomToolbar(val name: String, val onPickRoom: () -> Unit)
+
+internal val LocalRoomToolbar = staticCompositionLocalOf<RoomToolbar> {
+    error("RoomPage must be shown inside RoomShell")
+}
 
 /**
  * A room screen with a collapsing large title. The page does not scroll by itself: put plain
@@ -47,6 +55,7 @@ internal fun RoomPage(
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     val scheme = MaterialTheme.colorScheme
+    val room = LocalRoomToolbar.current
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = scheme.background,
@@ -58,14 +67,17 @@ internal fun RoomPage(
                 navigationIcon = {
                     if (onBack == null) {
                         Surface(
+                            onClick = room.onPickRoom,
                             modifier = Modifier.padding(horizontal = 8.dp),
                             shape = CircleShape,
                             color = RoomMateTheme.colors.input,
                         ) {
                             Text(
-                                stringResource(R.string.nav_demo_room),
-                                Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                "${room.name}  ▾",
+                                Modifier.widthIn(max = 220.dp).padding(horizontal = 12.dp, vertical = 7.dp),
                                 style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     } else {
