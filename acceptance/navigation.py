@@ -56,11 +56,13 @@ def screenshot(name):
 def enter_room(check_register=False):
     run('shell', 'am', 'start', '-W', '-n', activity)
     has('Chào mừng')
-    tap('Bắt đầu')
     if check_register:
-        tap('Đăng ký')
-        has('Quay lại')
+        # "Bắt đầu" opens Register; the existing-account button opens Login.
+        tap('Bắt đầu')
+        has('Đăng ký')
         tap('Quay lại')
+        has('Chào mừng')
+    tap('Tôi đã có tài khoản')
     tap('Đăng nhập', last=True)
     has('Chọn phòng')
     tap('Phòng 302')
