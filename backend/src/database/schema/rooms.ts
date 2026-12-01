@@ -169,7 +169,9 @@ export const joinRequests = snakeCase.table(
     source: joinSource().notNull(),
     status: requestStatus().notNull().default('PENDING'),
     requestedAt: timestamptz().notNull().defaultNow(),
-    // 7 days after submission (README §6.1).
+    // 7 days after submission (README §6.1). The default only makes the
+    // column optional on insert: the join_requests_expiry_from_request
+    // trigger always sets it to requested_at + 168 hours.
     expiresAt: timestamptz()
       .notNull()
       .default(sql`now() + interval '7 days'`),

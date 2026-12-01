@@ -64,7 +64,7 @@ async function seedRoom(c: Client, others = 2) {
     `insert into room_members (id, room_id, user_id, role) values ($1, $2, $3, 'OWNER')`,
     [ownerId, room.id, userIds[0]],
   );
-  const members = [ownerId];
+  const members: string[] = [ownerId];
   for (const userId of userIds.slice(1)) {
     const m = await one<{ id: string }>(
       c,
@@ -313,6 +313,15 @@ describe('utility tariffs', () => {
         [t.id, i + 1, lower, upper],
       );
     }
+    return t.id;
+  }
+
+  async function flatTariff(c: Client, roomId: string, price: number | null) {
+    await c.query(
+      `insert into utility_tariffs (room_id, kind, pricing_mode, effective_from, flat_unit_price)
+       values ($1, 'WATER', 'FLAT', '2026-11-01', $2)`,
+      [roomId, price],
+    );
   }
 
   it('accepts contiguous tiers that end open-ended', async () => {
@@ -337,9 +346,66 @@ describe('utility tariffs', () => {
       }),
     ).rejects.toMatchObject({ constraint: 'utility_tariffs_tiers_valid' });
   });
+
+  it('requires a unit price for a FLAT tariff and accepts zero', async () => {
+    await inTx(async (c) => {
+      const { roomId } = await seedRoom(c);
+      await flatTariff(c, roomId, 0);
+    });
+    await expect(
+      inTx(async (c) => {
+        const { roomId } = await seedRoom(c);
+        await flatTariff(c, roomId, null);
+      }),
+    ).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'utility_tariffs_flat_price',
+    });
+  });
+
+  it('rejects moving the only tier of a committed tariff to a new version', async () => {
+    await expect(
+      inTx(async (c) => {
+        const { roomId } = await seedRoom(c);
+        const old = await tariff(c, roomId, [[0, null]]);
+        // Fire the deferred checks of the first transaction, then start
+        // collecting events again as a later transaction would.
+        await c.query('set constraints all immediate');
+        await c.query('set constraints all deferred');
+        const next = await one<{ id: string }>(
+          c,
+          `insert into utility_tariffs (room_id, kind, pricing_mode, effective_from)
+           values ($1, 'ELECTRIC', 'TIERED', '2026-12-01') returning id`,
+          [roomId],
+        );
+        await c.query(
+          `update utility_tariff_tiers set tariff_id = $1 where tariff_id = $2`,
+          [next.id, old],
+        );
+      }),
+    ).rejects.toMatchObject({ constraint: 'utility_tariffs_tiers_valid' });
+  });
 });
 
 describe('household and inventory', () => {
+  async function boughtItem(c: Client, price: number | null) {
+    const { roomId, members } = await seedRoom(c);
+    await c.query(
+      `insert into shopping_items (room_id, name, added_by_member_id, status,
+         bought_by_member_id, bought_at, price)
+       values ($1, 'Nước rửa chén', $2, 'BOUGHT', $2, now(), $3)`,
+      [roomId, members[0], price],
+    );
+  }
+
+  it('requires a price when a shopping item is bought and accepts zero', async () => {
+    await inTx((c) => boughtItem(c, 0));
+    await expect(inTx((c) => boughtItem(c, null))).rejects.toMatchObject({
+      code: '23514',
+      constraint: 'shopping_items_purchase',
+    });
+  });
+
   it('reorders a rotation queue inside one transaction', async () => {
     await inTx(async (c) => {
       const { roomId, members } = await seedRoom(c);
@@ -392,6 +458,31 @@ describe('household and inventory', () => {
     ).rejects.toMatchObject({
       code: '23503',
       constraint: 'stock_movements_purchase_fk',
+    });
+  });
+});
+
+describe('join requests', () => {
+  it('expires 168 hours after an explicitly supplied requested_at', async () => {
+    await inTx(async (c) => {
+      const { roomId, members, userIds } = await seedRoom(c);
+      const invite = await one<{ id: string }>(
+        c,
+        `insert into invites (room_id, created_by_member_id, code)
+         values ($1, $2, $3) returning id`,
+        [roomId, members[0], randomUUID().slice(0, 8).toUpperCase()],
+      );
+      const requestedAt = new Date(Date.now() - 24 * 3600 * 1000);
+      const row = await one<{ requested_at: Date; expires_at: Date }>(
+        c,
+        `insert into join_requests (room_id, user_id, invite_id, source, requested_at)
+         values ($1, $2, $3, 'CODE', $4) returning requested_at, expires_at`,
+        [roomId, userIds[1], invite.id, requestedAt],
+      );
+      expect(row.requested_at).toEqual(requestedAt);
+      expect(row.expires_at.getTime() - row.requested_at.getTime()).toBe(
+        168 * 3600 * 1000,
+      );
     });
   });
 });

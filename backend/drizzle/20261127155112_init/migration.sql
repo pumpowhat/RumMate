@@ -667,7 +667,7 @@ CREATE TABLE "utility_tariffs" (
 	"flat_unit_price" bigint,
 	CONSTRAINT "utility_tariffs_version_key" UNIQUE("room_id","kind","effective_from"),
 	CONSTRAINT "utility_tariffs_room_kind_id_key" UNIQUE("room_id","kind","id"),
-	CONSTRAINT "utility_tariffs_flat_price" CHECK (("pricing_mode" = 'FLAT' and "flat_unit_price" >= 0)
+	CONSTRAINT "utility_tariffs_flat_price" CHECK (("pricing_mode" = 'FLAT' and "flat_unit_price" is not null and "flat_unit_price" >= 0)
         or ("pricing_mode" = 'TIERED' and "flat_unit_price" is null))
 );
 --> statement-breakpoint
@@ -776,7 +776,7 @@ CREATE TABLE "shopping_items" (
         or ("origin" = 'LOW_STOCK' and "inventory_item_id" is not null and "added_by_member_id" is null)),
 	CONSTRAINT "shopping_items_claim" CHECK (("status" <> 'NEEDED' or "claimed_by_member_id" is null)
         and ("status" <> 'CLAIMED' or "claimed_by_member_id" is not null)),
-	CONSTRAINT "shopping_items_purchase" CHECK (("status" = 'BOUGHT' and "bought_by_member_id" is not null and "bought_at" is not null and "price" >= 0)
+	CONSTRAINT "shopping_items_purchase" CHECK (("status" = 'BOUGHT' and "bought_by_member_id" is not null and "bought_at" is not null and "price" is not null and "price" >= 0)
         or ("status" <> 'BOUGHT' and "bought_by_member_id" is null and "bought_at" is null and "price" is null and "expense_id" is null))
 );
 --> statement-breakpoint

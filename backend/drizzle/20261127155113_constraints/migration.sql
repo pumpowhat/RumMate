@@ -188,46 +188,52 @@ CREATE CONSTRAINT TRIGGER "expense_splits_match"
 CREATE FUNCTION "rm_check_tariff_tiers"() RETURNS trigger
   LANGUAGE plpgsql AS $$
 DECLARE
+  targets uuid[];
   target uuid;
   tariff record;
   tier_count int;
   bad_tiers int;
 BEGIN
+  -- A tier moved to another tariff changes both, so check the old parent too.
   IF TG_TABLE_NAME = 'utility_tariffs' THEN
-    target := NEW.id;
+    targets := ARRAY[NEW.id];
   ELSIF TG_OP = 'DELETE' THEN
-    target := OLD.tariff_id;
+    targets := ARRAY[OLD.tariff_id];
+  ELSIF TG_OP = 'UPDATE' AND OLD.tariff_id IS DISTINCT FROM NEW.tariff_id THEN
+    targets := ARRAY[OLD.tariff_id, NEW.tariff_id];
   ELSE
-    target := NEW.tariff_id;
+    targets := ARRAY[NEW.tariff_id];
   END IF;
-  SELECT t.pricing_mode INTO tariff FROM utility_tariffs t WHERE t.id = target;
-  IF NOT FOUND THEN
-    RETURN NULL;
-  END IF;
-  SELECT count(*) INTO tier_count FROM utility_tariff_tiers WHERE tariff_id = target;
-  IF tariff.pricing_mode = 'FLAT' THEN
-    bad_tiers := tier_count;
-  ELSE
-    SELECT count(*) INTO bad_tiers FROM (
-      SELECT tier_number, lower_usage, upper_usage,
-             lag(upper_usage) OVER w AS previous_upper,
-             row_number() OVER w AS rn
-        FROM utility_tariff_tiers
-        WHERE tariff_id = target
-        WINDOW w AS (ORDER BY tier_number)
-    ) tiers
-    WHERE tier_number <> rn
-       OR (rn = 1 AND lower_usage <> 0)
-       OR (rn > 1 AND lower_usage IS DISTINCT FROM previous_upper)
-       OR ((upper_usage IS NULL) <> (rn = tier_count));
-    IF tier_count = 0 THEN
-      bad_tiers := 1;
+  FOREACH target IN ARRAY targets LOOP
+    SELECT t.pricing_mode INTO tariff FROM utility_tariffs t WHERE t.id = target;
+    IF NOT FOUND THEN
+      CONTINUE;
     END IF;
-  END IF;
-  IF bad_tiers > 0 THEN
-    RAISE EXCEPTION 'tariff % has invalid tiers for %', target, tariff.pricing_mode
-      USING ERRCODE = 'check_violation', CONSTRAINT = 'utility_tariffs_tiers_valid';
-  END IF;
+    SELECT count(*) INTO tier_count FROM utility_tariff_tiers WHERE tariff_id = target;
+    IF tariff.pricing_mode = 'FLAT' THEN
+      bad_tiers := tier_count;
+    ELSE
+      SELECT count(*) INTO bad_tiers FROM (
+        SELECT tier_number, lower_usage, upper_usage,
+               lag(upper_usage) OVER w AS previous_upper,
+               row_number() OVER w AS rn
+          FROM utility_tariff_tiers
+          WHERE tariff_id = target
+          WINDOW w AS (ORDER BY tier_number)
+      ) tiers
+      WHERE tier_number <> rn
+         OR (rn = 1 AND lower_usage <> 0)
+         OR (rn > 1 AND lower_usage IS DISTINCT FROM previous_upper)
+         OR ((upper_usage IS NULL) <> (rn = tier_count));
+      IF tier_count = 0 THEN
+        bad_tiers := 1;
+      END IF;
+    END IF;
+    IF bad_tiers > 0 THEN
+      RAISE EXCEPTION 'tariff % has invalid tiers for %', target, tariff.pricing_mode
+        USING ERRCODE = 'check_violation', CONSTRAINT = 'utility_tariffs_tiers_valid';
+    END IF;
+  END LOOP;
   RETURN NULL;
 END
 $$;
@@ -255,3 +261,18 @@ $$;
 CREATE TRIGGER "audit_logs_append_only"
   BEFORE UPDATE OR DELETE ON "audit_logs"
   FOR EACH ROW EXECUTE FUNCTION "rm_audit_logs_append_only"();
+--> statement-breakpoint
+
+-- 9. A join request expires 168 hours after its own submission time, also
+--    when requested_at is supplied explicitly (README §6.1, JOIN_REQUEST).
+CREATE FUNCTION "rm_join_request_expiry"() RETURNS trigger
+  LANGUAGE plpgsql AS $$
+BEGIN
+  NEW.expires_at := NEW.requested_at + interval '168 hours';
+  RETURN NEW;
+END
+$$;
+--> statement-breakpoint
+CREATE TRIGGER "join_requests_expiry_from_request"
+  BEFORE INSERT ON "join_requests"
+  FOR EACH ROW EXECUTE FUNCTION "rm_join_request_expiry"();

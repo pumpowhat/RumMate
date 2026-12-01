@@ -39,7 +39,7 @@ export const utilityTariffs = snakeCase.table(
     unique('utility_tariffs_room_kind_id_key').on(t.roomId, t.kind, t.id),
     check(
       'utility_tariffs_flat_price',
-      sql`(${is(t.pricingMode, 'FLAT')} and ${t.flatUnitPrice} >= 0)
+      sql`(${is(t.pricingMode, 'FLAT')} and ${t.flatUnitPrice} is not null and ${t.flatUnitPrice} >= 0)
         or (${is(t.pricingMode, 'TIERED')} and ${t.flatUnitPrice} is null)`,
     ),
   ],

@@ -351,7 +351,7 @@ export const shoppingItems = snakeCase.table(
     ),
     check(
       'shopping_items_purchase',
-      sql`(${is(t.status, 'BOUGHT')} and ${t.boughtByMemberId} is not null and ${t.boughtAt} is not null and ${t.price} >= 0)
+      sql`(${is(t.status, 'BOUGHT')} and ${t.boughtByMemberId} is not null and ${t.boughtAt} is not null and ${t.price} is not null and ${t.price} >= 0)
         or (${t.status} <> 'BOUGHT' and ${t.boughtByMemberId} is null and ${t.boughtAt} is null and ${t.price} is null and ${t.expenseId} is null)`,
     ),
   ],

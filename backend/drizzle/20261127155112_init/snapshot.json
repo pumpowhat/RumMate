@@ -21314,7 +21314,7 @@
       "schema": "public",
       "table": "utility_tariffs",
       "name": "utility_tariffs_flat_price",
-      "value": "(\"pricing_mode\" = 'FLAT' and \"flat_unit_price\" >= 0)\n        or (\"pricing_mode\" = 'TIERED' and \"flat_unit_price\" is null)",
+      "value": "(\"pricing_mode\" = 'FLAT' and \"flat_unit_price\" is not null and \"flat_unit_price\" >= 0)\n        or (\"pricing_mode\" = 'TIERED' and \"flat_unit_price\" is null)",
       "entityType": "checks"
     },
     {
@@ -21440,7 +21440,7 @@
       "schema": "public",
       "table": "shopping_items",
       "name": "shopping_items_purchase",
-      "value": "(\"status\" = 'BOUGHT' and \"bought_by_member_id\" is not null and \"bought_at\" is not null and \"price\" >= 0)\n        or (\"status\" <> 'BOUGHT' and \"bought_by_member_id\" is null and \"bought_at\" is null and \"price\" is null and \"expense_id\" is null)",
+      "value": "(\"status\" = 'BOUGHT' and \"bought_by_member_id\" is not null and \"bought_at\" is not null and \"price\" is not null and \"price\" >= 0)\n        or (\"status\" <> 'BOUGHT' and \"bought_by_member_id\" is null and \"bought_at\" is null and \"price\" is null and \"expense_id\" is null)",
       "entityType": "checks"
     },
     {
