@@ -19,6 +19,21 @@ val releaseBaseUrl = providers.gradleProperty("rummateApiBaseUrl").orNull?.let {
     url.toASCIIString()
 }.orEmpty()
 
+// Debug API base URL. The default reaches the host machine from the emulator. On a real phone
+// (USB or wireless debugging), run `adb reverse tcp:3000 tcp:3000` and build with
+// -PrummateDebugApiBaseUrl=http://localhost:3000/api/v1/ (or set it in ~/.gradle/gradle.properties).
+// Cleartext HTTP is only allowed to 10.0.2.2 and localhost; use HTTPS for any other host.
+val debugBaseUrl = providers.gradleProperty("rummateDebugApiBaseUrl").orNull?.let { value ->
+    val url = URI(value)
+    require(
+        (url.scheme == "http" || url.scheme == "https") && url.host != null &&
+            url.rawQuery == null && url.rawFragment == null && url.rawPath.endsWith("/"),
+    ) {
+        "rummateDebugApiBaseUrl must be an HTTP(S) base URL ending in /"
+    }
+    url.toASCIIString()
+} ?: "http://10.0.2.2:3000/api/v1/"
+
 android {
     namespace = "com.group6.roommate"
     compileSdk {
@@ -37,7 +52,7 @@ android {
 
     buildTypes {
         debug {
-            buildConfigField("String", "BASE_URL", "\"http://10.0.2.2:3000/api/v1/\"")
+            buildConfigField("String", "BASE_URL", "\"$debugBaseUrl\"")
         }
         release {
             buildConfigField("String", "BASE_URL", "\"$releaseBaseUrl\"")

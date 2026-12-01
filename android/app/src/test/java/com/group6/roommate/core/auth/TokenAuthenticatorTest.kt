@@ -28,6 +28,7 @@ import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -87,11 +88,11 @@ class TokenAuthenticatorTest {
     }
 
     @Test
-    fun failedRefreshClearsTokensAndEmitsLogoutWithoutReposting() = runBlocking {
+    fun rejectedRefreshClearsTokensAndEmitsLogoutWithoutReposting() = runBlocking {
         tokens.save("old-access", "old-refresh")
         val logout = async(start = CoroutineStart.UNDISPATCHED) { tokens.logoutEvents.first() }
         server.enqueue(MockResponse().setResponseCode(401))
-        server.enqueue(MockResponse().setResponseCode(503).setHeader("Retry-After", "0"))
+        server.enqueue(MockResponse().setResponseCode(401))
         server.enqueue(rotatedTokens())
 
         assertEquals(401, api.me().code())
@@ -99,6 +100,34 @@ class TokenAuthenticatorTest {
         assertFalse(tokens.isSignedIn.first())
         assertNull(tokens.current())
         assertEquals(2, server.requestCount)
+    }
+
+    @Test
+    fun serverErrorDuringRefreshKeepsTheSessionForALaterRetry() = runBlocking {
+        tokens.save("old-access", "old-refresh")
+        server.enqueue(MockResponse().setResponseCode(401))
+        server.enqueue(MockResponse().setResponseCode(503).setHeader("Retry-After", "0"))
+        server.enqueue(MockResponse().setResponseCode(401))
+        server.enqueue(rotatedTokens())
+        server.enqueue(profile())
+
+        assertEquals(401, api.me().code())
+        assertTrue(tokens.isSignedIn.first())
+        assertEquals("old-refresh", tokens.current()?.refreshToken)
+        assertEquals(Profile("Nhật"), api.me().body())
+        assertEquals("new-refresh", tokens.current()?.refreshToken)
+        assertEquals(5, server.requestCount)
+    }
+
+    @Test
+    fun networkFailureDuringRefreshKeepsTheSession() = runBlocking {
+        tokens.save("old-access", "old-refresh")
+        server.enqueue(MockResponse().setResponseCode(401))
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START))
+
+        assertEquals(401, api.me().code())
+        assertTrue(tokens.isSignedIn.first())
+        assertEquals("old-access", tokens.current()?.accessToken)
     }
 
     @Test
@@ -195,6 +224,16 @@ class TokenAuthenticatorTest {
         assertEquals(422, validation.statusCode)
         assertEquals("email", details?.get("field")?.jsonPrimitive?.content)
         assertEquals(ApiResult.HttpError(502, null), call { api.me() })
+    }
+
+    @Test
+    fun apiErrorJoinsAnArrayMessage() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(400).setBody(
+            """{"statusCode":400,"error":"Bad Request","message":["email must be an email","name should not be empty"]}""",
+        ))
+
+        val error = (ApiCall(json).invoke { api.me() } as ApiResult.HttpError).error
+        assertEquals("email must be an email\nname should not be empty", error?.message)
     }
 
     private fun nextRequest() = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
