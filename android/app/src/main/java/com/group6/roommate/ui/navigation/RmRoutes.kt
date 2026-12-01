@@ -8,7 +8,8 @@ internal object RmRoutes {
     @Serializable data object Login
     @Serializable data object Register
     @Serializable data object RoomPicker
-    @Serializable data object Main
+    /** The room shell. Every room API lives under `/rooms/{roomId}`. */
+    @Serializable data class Main(val roomId: String)
 
     sealed interface Tab
 
@@ -27,7 +28,7 @@ internal object RmRoutes {
     @Serializable data object NewExpense : Feature
     @Serializable data object SettleUp : Feature
     @Serializable data object Payment : Feature
-    @Serializable data object ConfirmPayment : Feature
+    @Serializable data class ConfirmPayment(val paymentId: String) : Feature
     @Serializable data object RecurringAndFund : Feature
     @Serializable data object Utilities : Feature
     @Serializable data object Reports : Feature
