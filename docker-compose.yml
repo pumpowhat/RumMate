@@ -1,5 +1,6 @@
 # Local development infrastructure.
-#   docker compose up -d db
+#   docker compose up -d db              (PostgreSQL on localhost:5432)
+#   DB_PORT=5433 docker compose up -d db (if 5432 is taken; update DATABASE_URL)
 services:
   db:
     image: postgres:17-alpine
@@ -11,7 +12,8 @@ services:
       POSTGRES_DB: roommate
       TZ: Asia/Ho_Chi_Minh
     ports:
-      - "5432:5432"
+      # Override with DB_PORT=5433 if another PostgreSQL already uses 5432.
+      - "${DB_PORT:-5432}:5432"
     volumes:
       - db-data:/var/lib/postgresql/data
     healthcheck:
