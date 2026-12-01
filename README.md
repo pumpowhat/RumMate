@@ -1586,6 +1586,16 @@ sequenceDiagram
     API-->>App: New token pair
 ```
 
+Set `GOOGLE_CLIENT_ID` to the Web OAuth client ID Android requests tokens for.
+When it is empty, `POST /auth/google` returns `503` and password sign-in is available.
+Google sign-in identifies returning users by their Google subject. Linking an
+existing account by email requires a verified RumMate email and a Google-verified
+Gmail or Workspace address. Other email collisions return `409`.
+
+Each successful refresh starts a new `JWT_REFRESH_TTL` window for the same
+session. Logout revokes that session's refresh tokens. Authenticated requests
+check the account's current status so locked users receive `403` immediately.
+
 ### 8.2 Receipt in chat → shared expense
 
 ```mermaid
@@ -1869,9 +1879,9 @@ NODE_ENV=development
 PORT=3000
 DATABASE_URL=postgresql://roommate:roommate@localhost:5432/roommate
 JWT_ACCESS_SECRET=change-me
-JWT_REFRESH_SECRET=change-me
 JWT_ACCESS_TTL=15m
 JWT_REFRESH_TTL=30d
+# Web OAuth client ID for tokens sent by Android. Empty disables Google sign-in.
 GOOGLE_CLIENT_ID=
 SMTP_URL=
 STORAGE_ENDPOINT=http://localhost:9000

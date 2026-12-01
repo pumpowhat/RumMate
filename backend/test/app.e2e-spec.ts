@@ -6,10 +6,13 @@ import {
   Query,
   type INestApplication,
 } from '@nestjs/common';
+import { getDrizzleToken } from '@nestjs/drizzle';
 import { JwtService } from '@nestjs/jwt';
 import { ApiProperty } from '@nestjs/swagger';
 import { Test, TestingModule } from '@nestjs/testing';
 import { IsEmail } from 'class-validator';
+import { inArray } from 'drizzle-orm';
+import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { configureApp } from '../src/app.setup.js';
@@ -27,6 +30,8 @@ import {
   type SystemRole,
 } from '../src/common/guards/access.types.js';
 import { ROOM_MEMBERSHIP_READER } from '../src/common/guards/room-membership-reader.js';
+import type { Database } from '../src/database/database.types.js';
+import { users } from '../src/database/schema/identity.js';
 import { MembersModule } from '../src/modules/members/members.module.js';
 
 class SampleBody {
@@ -69,11 +74,13 @@ class TestAccessController {
 // Needs PostgreSQL: `docker compose up -d db` locally, a service container in CI.
 describe('Backend platform (e2e)', () => {
   let app: INestApplication<App>;
+  let db: Database;
   let jwt: JwtService;
   const findActiveMember = vi.fn();
+  const adminId = randomUUID();
   const member: RoomMembership = {
     id: '33333333-3333-4333-8333-333333333333',
-    userId: '11111111-1111-4111-8111-111111111111',
+    userId: randomUUID(),
     roomId: '22222222-2222-4222-8222-222222222222',
     role: 'MEMBER',
     status: 'ACTIVE',
@@ -82,7 +89,7 @@ describe('Backend platform (e2e)', () => {
   const ping = `/api/v1/rooms/${member.roomId}/ping`;
   const manage = `/api/v1/test-access/rooms/${member.roomId}/manage`;
   const token = (role: SystemRole = 'USER') =>
-    `Bearer ${jwt.sign({ sub: member.userId, role })}`;
+    `Bearer ${jwt.sign({ sub: role === 'ADMIN' ? adminId : member.userId, role })}`;
 
   beforeAll(async () => {
     vi.stubEnv('JWT_ACCESS_SECRET', 'e2e-only-access-token-secret');
@@ -98,14 +105,34 @@ describe('Backend platform (e2e)', () => {
     app = moduleFixture.createNestApplication();
     configureApp(app);
     jwt = app.get(JwtService);
+    db = app.get<Database>(getDrizzleToken());
     await app.init();
+    await db.insert(users).values(
+      (
+        [
+          { id: member.userId, systemRole: 'USER' },
+          { id: adminId, systemRole: 'ADMIN' },
+        ] as const
+      ).map((user) => ({
+        ...user,
+        displayName: 'Guard test',
+        email: `${user.id}@example.com`,
+        passwordHash: 'guard-test',
+      })),
+    );
   });
 
   afterAll(async () => {
     try {
-      await app?.close();
+      await db
+        ?.delete(users)
+        .where(inArray(users.id, [member.userId, adminId]));
     } finally {
-      vi.unstubAllEnvs();
+      try {
+        await app?.close();
+      } finally {
+        vi.unstubAllEnvs();
+      }
     }
   });
 
@@ -167,7 +194,7 @@ describe('Backend platform (e2e)', () => {
       .get(path)
       .set('Authorization', token('ADMIN'))
       .expect(200)
-      .expect({ sub: member.userId, role: 'ADMIN' });
+      .expect({ sub: adminId, role: 'ADMIN' });
   });
 
   it('rejects invalid body fields with a string message and field details', () =>
