@@ -14,6 +14,20 @@ describe('validateEnv', () => {
     expect(() => validateEnv({})).toThrow(/DATABASE_URL/);
   });
 
+  it.each([
+    'postgresql://roommate:roommate@db:5432/roommate',
+    'postgres://user:p%40ss@127.0.0.1/roommate?sslmode=disable',
+  ])('accepts the PostgreSQL URL %s', (url) => {
+    expect(validateEnv({ DATABASE_URL: url }).DATABASE_URL).toBe(url);
+  });
+
+  it.each(['', '   ', 'not-a-postgresql-url', 'mysql://root@localhost/app'])(
+    'rejects the DATABASE_URL %j',
+    (url) => {
+      expect(() => validateEnv({ DATABASE_URL: url })).toThrow(/DATABASE_URL/);
+    },
+  );
+
   it('rejects an invalid port', () => {
     expect(() => validateEnv({ DATABASE_URL, PORT: '70000' })).toThrow(/PORT/);
   });
