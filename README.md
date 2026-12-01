@@ -1860,7 +1860,7 @@ adb logcat --pid=$(adb shell pidof -s com.group6.roommate)    # app logs
 | Unit tests | `./gradlew test` |
 | Gradle cannot find a suitable Java | `export JAVA_HOME=/opt/android-studio/jbr` (the JDK bundled with Android Studio) |
 
-To reach the local backend, use `http://10.0.2.2:3000` from the emulator. From a real phone on the same Wi-Fi, use `http://<computer-LAN-IP>:3000`.
+To reach the local backend, debug builds use `http://10.0.2.2:3000` from the emulator. On a real phone (USB or wireless debugging), run `adb reverse tcp:3000 tcp:3000` and build with `-PrummateDebugApiBaseUrl=http://localhost:3000/api/v1/`, or set that property in `~/.gradle/gradle.properties`. Debug builds allow cleartext HTTP only to `10.0.2.2` and `localhost`.
 
 ### Environment variables (`backend/.env.example`)
 

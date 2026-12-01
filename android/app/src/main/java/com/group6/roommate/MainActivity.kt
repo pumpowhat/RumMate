@@ -14,8 +14,10 @@ import com.group6.roommate.core.preferences.ThemeMode
 import com.group6.roommate.core.preferences.ThemePreferences
 import com.group6.roommate.ui.navigation.RmNavHost
 import com.group6.roommate.ui.theme.RoomMateTheme
+import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 
+@AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

@@ -1,8 +1,38 @@
+import java.net.URI
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.hilt)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.ksp)
 }
+
+val releaseBaseUrl = providers.gradleProperty("rummateApiBaseUrl").orNull?.let { value ->
+    val url = URI(value)
+    require(
+        url.scheme == "https" && url.host != null && url.rawUserInfo == null &&
+            url.rawQuery == null && url.rawFragment == null && url.rawPath.endsWith("/"),
+    ) {
+        "rummateApiBaseUrl must be an HTTPS base URL ending in /"
+    }
+    url.toASCIIString()
+}.orEmpty()
+
+// Debug API base URL. The default reaches the host machine from the emulator. On a real phone
+// (USB or wireless debugging), run `adb reverse tcp:3000 tcp:3000` and build with
+// -PrummateDebugApiBaseUrl=http://localhost:3000/api/v1/ (or set it in ~/.gradle/gradle.properties).
+// Cleartext HTTP is only allowed to 10.0.2.2 and localhost; use HTTPS for any other host.
+val debugBaseUrl = providers.gradleProperty("rummateDebugApiBaseUrl").orNull?.let { value ->
+    val url = URI(value)
+    require(
+        (url.scheme == "http" || url.scheme == "https") && url.host != null &&
+            url.rawQuery == null && url.rawFragment == null && url.rawPath.endsWith("/"),
+    ) {
+        "rummateDebugApiBaseUrl must be an HTTP(S) base URL ending in /"
+    }
+    url.toASCIIString()
+} ?: "http://10.0.2.2:3000/api/v1/"
 
 android {
     namespace = "com.group6.roommate"
@@ -21,7 +51,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            buildConfigField("String", "BASE_URL", "\"$debugBaseUrl\"")
+        }
         release {
+            buildConfigField("String", "BASE_URL", "\"$releaseBaseUrl\"")
             optimization {
                 enable = false
             }
@@ -33,6 +67,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -47,9 +82,15 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.androidx.datastore.preferences)
+    implementation(libs.hilt.android)
+    implementation(libs.okhttp)
+    implementation(libs.retrofit)
+    implementation(libs.retrofit.serialization)
+    ksp(libs.hilt.compiler)
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     testImplementation(libs.junit)
+    testImplementation(libs.okhttp.mockwebserver)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
 }
