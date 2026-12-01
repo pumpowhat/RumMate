@@ -48,14 +48,27 @@ Clients pass `nextCursor` unchanged with the same filters. The server encodes th
 An active room owner passes room permission checks. `@Roles('ADMIN')` checks a system role separately. An admin still needs room membership on a room-scoped route. Services enforce resource rules such as only the intended recipient confirming a debt payment.
 
 ```ts
-@Controller('rooms/:roomId')
-export class RoomsController {
-  @Get('ping')
+@Controller('rooms/:roomId/members')
+export class MembersController {
+  constructor(@Inject(MembersService) private readonly members: MembersService) {}
+
+  @Get()
   @RoomScoped()
-  ping(@CurrentMember() member: RoomMembership) {
-    return { roomId: member.roomId, memberId: member.id, role: member.role };
+  list(@CurrentMember() member: RoomMembership) {
+    return this.members.listActiveMembers(member.roomId);
   }
 }
 ```
 
 The provider in `modules/members` reads `room_members` by `(roomId, userId)` using `status = ACTIVE`. The integration tests exercise this provider against PostgreSQL.
+
+## Room management
+
+| Route under `/api/v1` | Response |
+| --- | --- |
+| `POST /rooms` | `201` with the room and the creator's `membership`. The creator becomes the active owner and starts with a zero member balance. |
+| `GET /me/rooms` | The caller's active rooms with `id`, `name`, `role`, `memberCount` and `maxMembers`. |
+| `GET /rooms/:roomId` | Room details with the `owner` profile and the active `memberCount`. |
+| `PATCH /rooms/:roomId` | The updated room. Only the owner may edit `name`, `address` or `maxMembers`. Use `address: null` to clear the address. Capacity below the active member count returns `422`. |
+| `DELETE /rooms/:roomId` | `204` after archiving the room. Only the owner may archive. Another active member or an unsettled owner or fund balance returns `409`. |
+| `GET /rooms/:roomId/members` | Active room members with their display names, avatars, roles, permission grants and join timestamps. |

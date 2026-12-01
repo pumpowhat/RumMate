@@ -21,11 +21,15 @@ import {
   CurrentUser,
   Roles,
 } from '../src/common/decorators/auth.decorators.js';
-import { RoomScoped } from '../src/common/decorators/room.decorators.js';
+import {
+  CurrentMember,
+  RoomScoped,
+} from '../src/common/decorators/room.decorators.js';
 import { CursorPageQueryDto } from '../src/common/dto/cursor-page.dto.js';
 import {
   Permission,
   type AccessUser,
+  type RoomMembership,
   type SystemRole,
 } from '../src/common/guards/access.types.js';
 import type { Database } from '../src/database/database.types.js';
@@ -50,6 +54,12 @@ class TestAccessController {
   @Roles('ADMIN')
   admin(@CurrentUser() user: AccessUser) {
     return user;
+  }
+
+  @Get('rooms/:roomId/membership')
+  @RoomScoped()
+  membership(@CurrentMember() member: RoomMembership) {
+    return member;
   }
 
   @Get('rooms/:roomId/manage')
@@ -96,7 +106,8 @@ describe('Backend platform (e2e)', () => {
   const ownerMemberId = randomUUID();
   const memberId = randomUUID();
   const otherRoomOwnerMemberId = randomUUID();
-  const ping = `/api/v1/rooms/${roomId}/ping`;
+  const room = `/api/v1/rooms/${roomId}`;
+  const membership = `/api/v1/test-access/rooms/${roomId}/membership`;
   const manage = `/api/v1/test-access/rooms/${roomId}/manage`;
   const token = (userId = memberUserId, role: SystemRole = 'USER') =>
     `Bearer ${jwt.sign({ sub: userId, role })}`;
@@ -179,7 +190,7 @@ describe('Backend platform (e2e)', () => {
   });
 
   it('rejects an unauthenticated room request with the standard 401', () =>
-    request(app.getHttpServer()).get(ping).expect(401).expect({
+    request(app.getHttpServer()).get(room).expect(401).expect({
       statusCode: 401,
       error: 'Unauthorized',
       message: 'Unauthorized',
@@ -187,26 +198,29 @@ describe('Backend platform (e2e)', () => {
 
   it('rejects a member of a different room', () =>
     request(app.getHttpServer())
-      .get(ping)
+      .get(room)
       .set('Authorization', token(otherRoomOwnerUserId))
       .expect(403));
 
   it('rejects a former member whose membership is LEFT', () =>
     request(app.getHttpServer())
-      .get(ping)
+      .get(room)
       .set('Authorization', token(formerUserId))
       .expect(403));
 
   it('passes the active membership when an earlier membership is LEFT', () =>
     request(app.getHttpServer())
-      .get(ping)
+      .get(membership)
       .set('Authorization', token())
       .expect(200)
-      .expect({
-        roomId,
-        memberId,
-        role: 'MEMBER',
-      }));
+      .expect(({ body }) =>
+        expect(body).toMatchObject({
+          id: memberId,
+          roomId,
+          role: 'MEMBER',
+          status: 'ACTIVE',
+        }),
+      ));
 
   it('uses the stored room role for owner-only actions', async () => {
     await request(app.getHttpServer())
@@ -292,7 +306,7 @@ describe('Backend platform (e2e)', () => {
       type: 'http',
       scheme: 'bearer',
     });
-    expect(body.paths['/api/v1/rooms/{roomId}/ping'].get.security).toEqual([
+    expect(body.paths['/api/v1/rooms/{roomId}'].get.security).toEqual([
       { bearer: [] },
     ]);
     expect(
@@ -305,5 +319,44 @@ describe('Backend platform (e2e)', () => {
         nextCursor: { nullable: true },
       },
     });
+  });
+
+  it('documents the room and member API and removes the temporary ping route', async () => {
+    const http = request(app.getHttpServer());
+    const { body } = await http.get('/api/docs-json').expect(200);
+    const roomOperations = body.paths['/api/v1/rooms/{roomId}'];
+    expect(
+      body.paths['/api/v1/rooms'].post.responses['201'].content[
+        'application/json'
+      ].schema,
+    ).toEqual({
+      $ref: '#/components/schemas/CreatedRoomResponseDto',
+    });
+    expect(
+      roomOperations.get.responses['200'].content['application/json'].schema,
+    ).toEqual({
+      $ref: '#/components/schemas/RoomDetailResponseDto',
+    });
+    expect(roomOperations.patch.responses).toHaveProperty('422');
+    expect(roomOperations.delete.responses).toHaveProperty('204');
+    expect(roomOperations.delete.responses).toHaveProperty('409');
+    expect(
+      body.paths['/api/v1/me/rooms'].get.responses['200'].content[
+        'application/json'
+      ].schema,
+    ).toEqual({
+      type: 'array',
+      items: { $ref: '#/components/schemas/MyRoomResponseDto' },
+    });
+    const members = body.paths['/api/v1/rooms/{roomId}/members'].get;
+    expect(members.tags).toEqual(['Members']);
+    expect(members.responses['200'].content['application/json'].schema).toEqual(
+      {
+        type: 'array',
+        items: { $ref: '#/components/schemas/RoomMemberResponseDto' },
+      },
+    );
+    expect(body.paths).not.toHaveProperty('/api/v1/rooms/{roomId}/ping');
+    await http.get(`${room}/ping`).set('Authorization', token()).expect(404);
   });
 });
