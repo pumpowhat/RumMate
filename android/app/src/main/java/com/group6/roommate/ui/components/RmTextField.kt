@@ -1,0 +1,76 @@
+package com.group6.roommate.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import com.group6.roommate.ui.theme.RoomMateTheme
+
+@Composable
+fun RmTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    error: String? = null,
+    password: Boolean = false,
+    enabled: Boolean = true,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    placeholder: String? = null,
+    containerColor: Color = RoomMateTheme.colors.input,
+) {
+    val colors = MaterialTheme.colorScheme
+    val shape = MaterialTheme.shapes.small
+    val body = MaterialTheme.typography.bodyLarge
+    val footnote = MaterialTheme.typography.bodySmall
+    val secondary = RoomMateTheme.colors.textSecondary
+    val border = if (error == null) Modifier else Modifier.border(1.dp, colors.error, shape)
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, Modifier.clearAndSetSemantics {}, color = secondary, style = footnote)
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).background(containerColor, shape)
+                .then(border).semantics {
+                    contentDescription = label
+                    if (error != null) this.error(error)
+                },
+            enabled = enabled,
+            singleLine = true,
+            textStyle = body.copy(color = colors.onSurface.copy(alpha = if (enabled) 1f else 0.38f)),
+            cursorBrush = SolidColor(colors.primary),
+            keyboardOptions = if (password) keyboardOptions.copy(keyboardType = KeyboardType.Password) else keyboardOptions,
+            visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
+            decorationBox = { field ->
+                Box(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), contentAlignment = Alignment.CenterStart) {
+                    if (value.isEmpty() && placeholder != null) {
+                        Text(placeholder, Modifier.clearAndSetSemantics {}, color = secondary, style = body)
+                    }
+                    field()
+                }
+            },
+        )
+        if (error != null) Text(error, Modifier.clearAndSetSemantics {}, color = colors.error, style = footnote)
+    }
+}

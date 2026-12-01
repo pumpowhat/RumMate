@@ -1,3 +1,8 @@
 <resources>
     <string name="app_name">RoomMate</string>
+    <string name="status_owner">Chủ phòng</string>
+    <string name="status_pending">Chờ duyệt</string>
+    <string name="status_done">Đã xong</string>
+    <string name="status_overdue">Trễ hạn</string>
+    <string name="status_confirmed">Đã xác nhận</string>
 </resources>
