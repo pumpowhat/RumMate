@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.group6.roommate.ui.theme.RoomMateTheme
@@ -43,6 +44,7 @@ fun RmListRow(
     trailing: @Composable (() -> Unit)? = null,
     onClick: (() -> Unit)? = null,
     showDivider: Boolean = false,
+    titleColor: Color = Color.Unspecified,
 ) {
     val clickable = if (onClick == null) Modifier else Modifier.clickable(onClick = onClick)
     Column(modifier) {
@@ -54,7 +56,7 @@ fun RmListRow(
         ) {
             leading?.invoke()
             Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                Text(title, color = titleColor, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                 if (subtitle != null) {
                     Text(subtitle, color = RoomMateTheme.colors.textSecondary, style = MaterialTheme.typography.bodySmall)
                 }

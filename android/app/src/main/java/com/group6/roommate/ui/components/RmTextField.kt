@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -39,6 +40,7 @@ fun RmTextField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     placeholder: String? = null,
     containerColor: Color = RoomMateTheme.colors.input,
+    grouped: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.small
@@ -46,8 +48,11 @@ fun RmTextField(
     val footnote = MaterialTheme.typography.bodySmall
     val secondary = RoomMateTheme.colors.textSecondary
     val border = if (error == null) Modifier else Modifier.border(1.dp, colors.error, shape)
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    val fieldLabel: @Composable () -> Unit = {
         Text(label, Modifier.clearAndSetSemantics {}, color = secondary, style = footnote)
+    }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (!grouped) fieldLabel()
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
@@ -63,11 +68,19 @@ fun RmTextField(
             keyboardOptions = if (password) keyboardOptions.copy(keyboardType = KeyboardType.Password) else keyboardOptions,
             visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
             decorationBox = { field ->
-                Box(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), contentAlignment = Alignment.CenterStart) {
-                    if (value.isEmpty() && placeholder != null) {
-                        Text(placeholder, Modifier.clearAndSetSemantics {}, color = secondary, style = body)
+                Row(
+                    Modifier.padding(horizontal = if (grouped) 0.dp else 14.dp, vertical = if (grouped) 2.dp else 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        if (grouped) fieldLabel()
+                        Box(contentAlignment = Alignment.CenterStart) {
+                            if (value.isEmpty() && placeholder != null) {
+                                Text(placeholder, Modifier.clearAndSetSemantics {}, color = secondary, style = body)
+                            }
+                            field()
+                        }
                     }
-                    field()
                 }
             },
         )
