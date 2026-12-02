@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="room_sign_in">Đăng nhập để xem và tạo phòng của bạn.</string>
+    <string name="room_demo_label">Phòng mẫu để xem thử giao diện</string>
+    <string name="room_picker_subtitle">Một tài khoản có thể ở nhiều phòng.</string>
+    <string name="room_picker_list">Phòng của bạn</string>
+    <string name="room_picker_empty">Bạn chưa tham gia phòng nào.</string>
+    <string name="room_create">Tạo phòng mới</string>
+    <string name="room_create_owner">Bạn là chủ phòng</string>
+    <string name="room_name">Tên phòng</string>
+    <string name="room_name_example">Ví dụ: Phòng 302</string>
+    <string name="room_name_required">Nhập tên phòng.</string>
+    <string name="room_address">Địa chỉ</string>
+    <string name="room_address_optional">Địa chỉ (không bắt buộc)</string>
+    <string name="room_capacity">Số thành viên tối đa</string>
+    <string name="room_capacity_invalid">Nhập số nguyên dương hợp lệ.</string>
+    <string name="room_member_count">%1$d/%2$d thành viên</string>
+    <string name="room_member_heading">THÀNH VIÊN · %1$d/%2$d</string>
+    <string name="room_member_joined">Tham gia từ %1$s</string>
+    <string name="room_edit">Sửa phòng</string>
+    <string name="room_save">Lưu thay đổi</string>
+    <string name="room_cancel">Hủy</string>
+    <string name="room_archive">Giải tán phòng</string>
+    <string name="room_archive_confirmation">Phòng sẽ được lưu trữ và biến mất khỏi danh sách phòng của bạn.</string>
+    <string name="room_archive_blocked">Chỉ có thể giải tán khi bạn là thành viên cuối cùng và công nợ, quỹ phòng đã được tất toán.</string>
+    <string name="room_archive_failed">Không thể giải tán phòng. Vui lòng thử lại.</string>
+    <string name="room_save_failed">Không thể lưu phòng. Vui lòng thử lại.</string>
+    <string name="room_capacity_below_members">Số người tối đa không thể ít hơn số thành viên hiện tại.</string>
+    <string name="room_access_denied">Bạn không có quyền truy cập phòng hoặc thực hiện thao tác này.</string>
+    <string name="room_load_failed">Không tải được dữ liệu phòng.</string>
+    <string name="room_retry">Thử lại</string>
+</resources>

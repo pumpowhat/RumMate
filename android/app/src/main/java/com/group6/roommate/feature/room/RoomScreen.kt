@@ -1,31 +1,88 @@
 package com.group6.roommate.feature.room
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.group6.roommate.R
+import com.group6.roommate.core.network.ApiResult
 import com.group6.roommate.core.preferences.ThemeMode
+import com.group6.roommate.ui.components.RmButton
+import com.group6.roommate.ui.components.RmButtonVariant
 import com.group6.roommate.ui.components.RmCard
+import com.group6.roommate.ui.components.RmListGroup
+import com.group6.roommate.ui.components.RmListRow
 import com.group6.roommate.ui.components.RmSegmented
+import com.group6.roommate.ui.components.RmStatus
+import com.group6.roommate.ui.components.StatusChip
 import com.group6.roommate.ui.navigation.FeatureLinks
 import com.group6.roommate.ui.navigation.RoomPageColumn
 import com.group6.roommate.ui.navigation.RmRoutes
+import com.group6.roommate.ui.theme.RoomMateTheme
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.launch
+
+internal class RoomArchiveModel(private val rooms: RoomsRepository) : ViewModel() {
+    var saving by mutableStateOf(false)
+        private set
+    var result by mutableStateOf<ApiResult<Unit?>?>(null)
+        private set
+
+    fun archive(roomId: String) {
+        if (saving) return
+        saving = true
+        result = null
+        viewModelScope.launch {
+            try {
+                result = rooms.archive(roomId)
+            } finally {
+                saving = false
+            }
+        }
+    }
+}
 
 @Composable
 internal fun RoomScreen(
+    rooms: RoomsRepository?,
+    roomId: String,
+    canManage: Boolean,
+    onNameChanged: (String) -> Unit,
+    onArchived: () -> Unit,
     open: (RmRoutes.Feature) -> Unit,
     themeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit,
 ) {
     RoomPageColumn {
+        if (rooms != null) {
+            RoomManagement(rooms, roomId, canManage, onNameChanged, onArchived)
+            Spacer(Modifier.height(16.dp))
+        }
         FeatureLinks(
             open,
             R.string.nav_invite to RmRoutes.Invite,
@@ -52,5 +109,143 @@ internal fun RoomScreen(
                 onSelect = { onThemeModeChange(modes[it].first) },
             )
         }
+    }
+}
+
+private val joinedDateFormat = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+    .withZone(ZoneId.of("Asia/Ho_Chi_Minh"))
+
+@Composable
+private fun RoomManagement(
+    rooms: RoomsRepository,
+    roomId: String,
+    canManage: Boolean,
+    onNameChanged: (String) -> Unit,
+    onArchived: () -> Unit,
+) {
+    val archive: RoomArchiveModel = viewModel(
+        factory = viewModelFactory { initializer { RoomArchiveModel(rooms) } },
+    )
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var confirming by rememberSaveable { mutableStateOf(false) }
+    var refresh by remember { mutableIntStateOf(0) }
+    val current by produceState<ApiResult<RoomOverview>?>(null, rooms, roomId, refresh) {
+        value = null
+        value = rooms.overview(roomId)
+    }
+    val archiveResult = archive.result
+
+    LaunchedEffect(archiveResult) {
+        if (archiveResult is ApiResult.Success) onArchived()
+    }
+
+    when (val result = current) {
+        null -> RoomLoading()
+        is ApiResult.Success -> {
+            val overview = result.value
+            val room = overview.room
+            LaunchedEffect(room.name) { onNameChanged(room.name) }
+            if (editing) {
+                Text(stringResource(R.string.room_edit), style = MaterialTheme.typography.titleLarge)
+                Spacer(Modifier.height(12.dp))
+                RoomEditor(rooms, room, onCancel = { editing = false }) { saved ->
+                    editing = false
+                    onNameChanged(saved.name)
+                    refresh++
+                }
+            } else {
+                RoomOverviewCard(overview)
+                if (canManage) {
+                    Spacer(Modifier.height(12.dp))
+                    RoomOwnerActions(
+                        editing = { editing = true },
+                        confirmArchive = { confirming = true },
+                        archive = archive,
+                    )
+                }
+                if (archiveResult is ApiResult.HttpError || archiveResult is ApiResult.NetworkError) {
+                    RoomError(archiveResult, fallback = R.string.room_archive_failed)
+                }
+            }
+        }
+        else -> RoomFailure(result, onRetry = { refresh++ })
+    }
+
+    if (confirming) {
+        AlertDialog(
+            onDismissRequest = { confirming = false },
+            title = { Text(stringResource(R.string.room_archive)) },
+            text = { Text(stringResource(R.string.room_archive_confirmation)) },
+            confirmButton = {
+                RmButton(
+                    stringResource(R.string.room_archive),
+                    onClick = {
+                        confirming = false
+                        archive.archive(roomId)
+                    },
+                    variant = RmButtonVariant.Destructive,
+                )
+            },
+            dismissButton = {
+                RmButton(
+                    stringResource(R.string.room_cancel),
+                    onClick = { confirming = false },
+                    variant = RmButtonVariant.Link,
+                )
+            },
+        )
+    }
+}
+
+@Composable
+private fun RoomOverviewCard(overview: RoomOverview) {
+    val (room, members) = overview
+    if (!room.address.isNullOrBlank()) {
+        RmCard(Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.room_address), style = MaterialTheme.typography.labelMedium)
+            Text(room.address, style = MaterialTheme.typography.bodyLarge)
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+    Text(
+        stringResource(R.string.room_member_heading, room.memberCount, room.maxMembers),
+        modifier = Modifier.semantics { heading() },
+        color = RoomMateTheme.colors.textSecondary,
+        style = MaterialTheme.typography.labelLarge,
+    )
+    Spacer(Modifier.height(8.dp))
+    RmListGroup {
+        members.forEachIndexed { index, member ->
+            val joinedDate = remember(member.joinedAt) {
+                runCatching { joinedDateFormat.format(Instant.parse(member.joinedAt)) }.getOrNull()
+            }
+            RmListRow(
+                title = member.displayName,
+                subtitle = joinedDate?.let { stringResource(R.string.room_member_joined, it) },
+                leading = { RoomInitial(member.displayName) },
+                trailing = { if (member.role == RoomRole.Owner) StatusChip(RmStatus.Owner) },
+                showDivider = index < members.lastIndex,
+            )
+        }
+    }
+}
+
+@Composable
+private fun RoomOwnerActions(editing: () -> Unit, confirmArchive: () -> Unit, archive: RoomArchiveModel) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        RmButton(
+            stringResource(R.string.room_edit),
+            editing,
+            modifier = Modifier.weight(1f),
+            variant = RmButtonVariant.Secondary,
+            enabled = !archive.saving,
+        )
+        RmButton(
+            stringResource(R.string.room_archive),
+            confirmArchive,
+            modifier = Modifier.weight(1f),
+            variant = RmButtonVariant.Destructive,
+            loading = archive.saving,
+        )
     }
 }

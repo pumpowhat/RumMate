@@ -2,21 +2,26 @@ package com.group6.roommate.ui.navigation
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -25,16 +30,19 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import com.group6.roommate.BuildConfig
 import com.group6.roommate.R
 import com.group6.roommate.core.preferences.ThemeMode
+import com.group6.roommate.feature.room.RoomEditor
+import com.group6.roommate.feature.room.RoomPicker
+import com.group6.roommate.feature.room.RoomRole
+import com.group6.roommate.feature.room.RoomsRepository
 import com.group6.roommate.ui.components.RmButton
 import com.group6.roommate.ui.components.RmButtonVariant
-import com.group6.roommate.ui.components.RmListGroup
-import com.group6.roommate.ui.components.RmListRow
 import com.group6.roommate.ui.theme.rmScreenEnter
 import com.group6.roommate.ui.theme.rmScreenExit
 
-/** Placeholder IDs until the room picker and payment list load real data. */
+/** The debug sample room never makes room-scoped API calls. */
 internal const val DEMO_ROOM_ID = "demo-room"
 internal const val DEMO_PAYMENT_ID = "demo-payment"
 
@@ -49,7 +57,34 @@ internal class ThemeControls(
 }
 
 @Composable
-internal fun RmNavHost(themeMode: ThemeMode, darkTheme: Boolean, onModeChange: (ThemeMode) -> Unit) {
+internal fun RmNavHost(
+    themeMode: ThemeMode,
+    darkTheme: Boolean,
+    signedIn: Boolean?,
+    rooms: dagger.Lazy<RoomsRepository>,
+    onModeChange: (ThemeMode) -> Unit,
+) {
+    if (signedIn == null) {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        }
+        return
+    }
+    key(signedIn) {
+        RoomNavigation(themeMode, darkTheme, signedIn, rooms, onModeChange)
+    }
+}
+
+@Composable
+private fun RoomNavigation(
+    themeMode: ThemeMode,
+    darkTheme: Boolean,
+    signedIn: Boolean,
+    rooms: dagger.Lazy<RoomsRepository>,
+    onModeChange: (ThemeMode) -> Unit,
+) {
     val nav = rememberNavController()
     val latestMode = rememberUpdatedState(themeMode)
     val latestDark = rememberUpdatedState(darkTheme)
@@ -57,10 +92,16 @@ internal fun RmNavHost(themeMode: ThemeMode, darkTheme: Boolean, onModeChange: (
     val theme = remember(latestMode, latestDark, latestOnModeChange) {
         ThemeControls(latestMode, latestDark, latestOnModeChange)
     }
+    fun openRoom(id: String, name: String, canManage: Boolean) {
+        nav.navigate(RmRoutes.Main(id, name, canManage)) {
+            popUpTo<RmRoutes.RoomPicker>()
+            launchSingleTop = true
+        }
+    }
 
     NavHost(
         navController = nav,
-        startDestination = RmRoutes.Auth,
+        startDestination = if (signedIn) RmRoutes.RoomPicker else RmRoutes.Auth,
         enterTransition = { rmScreenEnter() },
         exitTransition = { rmScreenExit() },
         popEnterTransition = { rmScreenEnter(popping = true) },
@@ -108,23 +149,31 @@ internal fun RmNavHost(themeMode: ThemeMode, darkTheme: Boolean, onModeChange: (
             }
         }
         composable<RmRoutes.RoomPicker> {
-            EntryScreen(R.string.nav_pick_room, onBack = { nav.popBackStack() }) {
-                RmListGroup {
-                    RmListRow(
-                        title = stringResource(R.string.nav_demo_room),
-                        subtitle = stringResource(R.string.nav_demo_room_summary),
-                        onClick = {
-                            nav.navigate(RmRoutes.Main(DEMO_ROOM_ID)) {
-                                popUpTo<RmRoutes.Auth> { inclusive = true }
-                                launchSingleTop = true
-                            }
-                        },
-                    )
+            EntryScreen(R.string.nav_pick_room, onBack = if (signedIn) null else ({ nav.popBackStack() })) {
+                val demoName = stringResource(R.string.nav_demo_room)
+                RoomPicker(
+                    rooms = if (signedIn) rooms.get() else null,
+                    onCreate = { nav.navigate(RmRoutes.CreateRoom) { launchSingleTop = true } },
+                    onChoose = { openRoom(it.id, it.name, it.role == RoomRole.Owner) },
+                    onDemoRoom = if (BuildConfig.DEBUG && !signedIn) ({ openRoom(DEMO_ROOM_ID, demoName, false) }) else null,
+                )
+            }
+        }
+        composable<RmRoutes.CreateRoom> {
+            if (signedIn) {
+                EntryScreen(R.string.room_create, onBack = { nav.popBackStack() }) {
+                    RoomEditor(rooms.get(), room = null) { openRoom(it.id, it.name, true) }
                 }
             }
         }
         composable<RmRoutes.Main> { entry ->
-            RoomShell(entry.toRoute<RmRoutes.Main>().roomId, theme)
+            val room = entry.toRoute<RmRoutes.Main>()
+            RoomShell(
+                room = room,
+                theme = theme,
+                rooms = if (signedIn && room.roomId != DEMO_ROOM_ID) rooms.get() else null,
+                onPickRoom = { nav.popBackStack<RmRoutes.RoomPicker>(inclusive = false) },
+            )
         }
     }
 }
@@ -137,7 +186,7 @@ private fun EntryScreen(
 ) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
-            Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
+            Modifier.safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (onBack != null) NavBackButton(onBack)

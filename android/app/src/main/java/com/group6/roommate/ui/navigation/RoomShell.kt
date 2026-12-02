@@ -19,9 +19,13 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -46,6 +50,7 @@ import com.group6.roommate.feature.chore.ChoresScreen
 import com.group6.roommate.feature.expense.ExpensesScreen
 import com.group6.roommate.feature.home.HomeScreen
 import com.group6.roommate.feature.room.RoomScreen
+import com.group6.roommate.feature.room.RoomsRepository
 import com.group6.roommate.ui.theme.RoomMateTheme
 import com.group6.roommate.ui.theme.rmScreenEnter
 import com.group6.roommate.ui.theme.rmScreenExit
@@ -88,13 +93,31 @@ internal data class RoomBadges(
 )
 
 @Composable
-internal fun RoomShell(roomId: String, theme: ThemeControls, badges: RoomBadges = RoomBadges()) {
+internal fun RoomShell(
+    room: RmRoutes.Main,
+    theme: ThemeControls,
+    rooms: RoomsRepository?,
+    onPickRoom: () -> Unit,
+    badges: RoomBadges = RoomBadges(),
+) {
     // Switching rooms starts from a fresh back stack, so no screen of the old room survives.
-    key(roomId) { RoomTabsHost(theme, badges) }
+    key(room.roomId) {
+        var roomName by rememberSaveable { mutableStateOf(room.roomName) }
+        CompositionLocalProvider(LocalRoomToolbar provides RoomToolbar(roomName, onPickRoom)) {
+            RoomTabsHost(room, theme, badges, rooms, { roomName = it }, onPickRoom)
+        }
+    }
 }
 
 @Composable
-private fun RoomTabsHost(theme: ThemeControls, badges: RoomBadges) {
+private fun RoomTabsHost(
+    room: RmRoutes.Main,
+    theme: ThemeControls,
+    badges: RoomBadges,
+    rooms: RoomsRepository?,
+    onNameChanged: (String) -> Unit,
+    onArchived: () -> Unit,
+) {
     val nav = rememberNavController()
     val current by nav.currentBackStackEntryAsState()
     val selected = Tab.active(current?.destination)
@@ -150,7 +173,10 @@ private fun RoomTabsHost(theme: ThemeControls, badges: RoomBadges) {
             }
             navigation<RmRoutes.RoomTab>(startDestination = RmRoutes.Room) {
                 roomPage<RmRoutes.Room>(R.string.nav_room, theme) {
-                    RoomScreen(open, theme.mode.value, theme::setMode)
+                    RoomScreen(
+                        rooms, room.roomId, room.canManage, onNameChanged, onArchived,
+                        open, theme.mode.value, theme::setMode,
+                    )
                 }
                 roomPage<RmRoutes.Invite>(R.string.nav_invite, theme, back)
                 roomPage<RmRoutes.MemberPermissions>(R.string.nav_member_permissions, theme, back)

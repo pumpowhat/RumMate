@@ -8,8 +8,9 @@ internal object RmRoutes {
     @Serializable data object Login
     @Serializable data object Register
     @Serializable data object RoomPicker
+    @Serializable data object CreateRoom
     /** The room shell. Every room API lives under `/rooms/{roomId}`. */
-    @Serializable data class Main(val roomId: String)
+    @Serializable data class Main(val roomId: String, val roomName: String, val canManage: Boolean = false)
 
     sealed interface Tab
 
