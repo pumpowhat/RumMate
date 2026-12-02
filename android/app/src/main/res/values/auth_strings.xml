@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_login_subtitle">Chào mừng trở lại phòng của bạn.</string>
+    <string name="auth_register_subtitle">Tạo tài khoản để bắt đầu cùng RumMate.</string>
+    <string name="auth_display_name">Tên hiển thị</string>
+    <string name="auth_name_invalid">Tên hiển thị phải có từ 1 đến 100 ký tự hợp lệ.</string>
+    <string name="auth_email">Email</string>
+    <string name="auth_email_placeholder">minh.nguyen@vidu.com</string>
+    <string name="auth_email_required">Nhập email của bạn.</string>
+    <string name="auth_email_invalid">Email không hợp lệ.</string>
+    <string name="auth_email_exists">Email đã được đăng ký</string>
+    <string name="auth_password">Mật khẩu</string>
+    <string name="auth_password_hint">8+ ký tự, có chữ và số</string>
+    <string name="auth_password_required">Nhập mật khẩu của bạn.</string>
+    <string name="auth_password_invalid">Mật khẩu phải từ 8 đến 1024 ký tự, có cả chữ và số.</string>
+    <string name="auth_password_rejected">Mật khẩu không hợp lệ.</string>
+    <string name="auth_confirmation">Nhập lại mật khẩu</string>
+    <string name="auth_confirmation_invalid">Mật khẩu nhập lại không khớp</string>
+    <string name="auth_show_password">Hiện</string>
+    <string name="auth_hide_password">Ẩn</string>
+    <string name="auth_forgot_password">Quên mật khẩu?</string>
+    <string name="auth_forgot_unavailable">Tính năng sẽ có sớm</string>
+    <string name="auth_or">hoặc</string>
+    <string name="auth_continue_google">Tiếp tục với Google</string>
+    <string name="auth_google_unavailable">Đăng nhập Google chưa sẵn sàng</string>
+    <string name="auth_google_failed">Không thể lấy thông tin đăng nhập Google.</string>
+    <string name="auth_google_no_account">Không tìm thấy tài khoản Google để đăng nhập.</string>
+    <string name="auth_google_conflict">Email này đã đăng ký bằng mật khẩu. Hãy đăng nhập bằng mật khẩu.</string>
+    <string name="auth_existing_account">Đã có tài khoản?</string>
+    <string name="auth_no_account">Chưa có tài khoản?</string>
+    <string name="auth_create_account">Tạo tài khoản</string>
+    <string name="auth_login_loading">Đang đăng nhập…</string>
+    <string name="auth_register_loading">Đang tạo tài khoản…</string>
+    <string name="auth_bad_credentials">Tài khoản hoặc mật khẩu chưa đúng</string>
+    <string name="auth_account_locked">Tài khoản đã bị khóa</string>
+    <string name="auth_network_error">Không thể hoàn tất kết nối. Kiểm tra mạng rồi thử lại.</string>
+    <string name="auth_request_failed">Xác thực thất bại. Vui lòng thử lại.</string>
+    <string name="auth_retry">Thử lại</string>
+    <string name="auth_try_demo">Dùng phòng mẫu</string>
+</resources>

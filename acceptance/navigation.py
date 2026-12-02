@@ -1,4 +1,7 @@
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from threading import Thread
+import json
 import os
 import re
 import subprocess
@@ -53,21 +56,88 @@ def screenshot(name):
         subprocess.run([*adb, 'exec-out', 'screencap', '-p'], check=True, stdout=png, timeout=30)
 
 
-def enter_room(check_register=False):
+def enter_room():
     run('shell', 'am', 'start', '-W', '-n', activity)
     has('Chào mừng')
-    if check_register:
-        # "Bắt đầu" opens Register; the existing-account button opens Login.
-        tap('Bắt đầu')
-        has('Đăng ký')
-        tap('Quay lại')
-        has('Chào mừng')
-    tap('Tôi đã có tài khoản')
-    tap('Đăng nhập', last=True)
+    tap('Dùng phòng mẫu')
     has('Chọn phòng')
     tap('Phòng 302')
     for label in ('Chat', 'Chi tiêu', 'Việc nhà', 'Nhà', 'Phòng'):
         has(label)
+
+
+class AuthApiFixture(BaseHTTPRequestHandler):
+    def reply(self, code, value):
+        body = json.dumps(value).encode()
+        self.send_response(code)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        data = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        account = {'email': 'test@example.com', 'password': 'password1'}
+        if self.path == '/api/v1/auth/register' and data == {**account, 'displayName': 'Minh'}:
+            code = 201
+        elif self.path == '/api/v1/auth/login' and data == account:
+            code = 200
+        else:
+            self.reply(401, {'statusCode': 401, 'error': 'Unauthorized', 'message': 'Invalid credentials'})
+            return
+        self.reply(code, {'accessToken': 'acceptance-access', 'refreshToken': 'acceptance-refresh'})
+
+    def do_GET(self):
+        if self.path == '/api/v1/me/rooms' and self.headers.get('Authorization') == 'Bearer acceptance-access':
+            self.reply(200, [])
+        else:
+            self.reply(403, {'statusCode': 403, 'error': 'Forbidden', 'message': 'Missing session'})
+
+
+def type_field(label, value):
+    tap(label)
+    run('shell', 'input', 'text', value)
+    run('shell', 'input', 'keyevent', '4')  # Hide the keyboard.
+
+
+def check_auth():
+    with ThreadingHTTPServer(('127.0.0.1', 3000), AuthApiFixture) as api:
+        thread = Thread(target=api.serve_forever, daemon=True)
+        thread.start()
+        try:
+            run('shell', 'pm', 'clear', app)
+            run('shell', 'am', 'start', '-W', '-n', activity)
+            tap('Bắt đầu')
+            has('Nhập lại mật khẩu')
+            screenshot('auth-register-light')
+            type_field('Tên hiển thị', 'Minh')
+            type_field('Email', 'test@example.com')
+            type_field('Mật khẩu', 'password1')
+            type_field('Nhập lại mật khẩu', 'password1')
+            tap('Tạo tài khoản')
+            has('Chọn phòng')
+            run('shell', 'am', 'force-stop', app)
+            run('shell', 'am', 'start', '-W', '-n', activity)
+            has('Chọn phòng')
+
+            run('shell', 'pm', 'clear', app)
+            run('shell', 'am', 'start', '-W', '-n', activity)
+            tap('Tôi đã có tài khoản')
+            has('Quên mật khẩu?')
+            screenshot('auth-login-light')
+            tap('Tiếp tục với Google')
+            has('Đăng nhập Google chưa sẵn sàng')
+            tap('Đăng nhập', last=True)
+            has('Email')
+            assert not matching(layout(), 'Chọn phòng')
+            type_field('Email', 'test@example.com')
+            type_field('Mật khẩu', 'password1')
+            tap('Đăng nhập', last=True)
+            has('Chọn phòng')
+        finally:
+            api.shutdown()
+            thread.join()
+            run('shell', 'pm', 'clear', app)
 
 
 if run('shell', 'getprop', 'sys.boot_completed') != '1':
@@ -78,8 +148,10 @@ if len(sys.argv) > 1:
 run('shell', 'am', 'force-stop', app)
 run('shell', 'cmd', 'uimode', 'night', 'no')
 run('shell', 'input', 'keyevent', '82')
-enter_room(check_register=True)
-print('Welcome, Login, Register, RoomPicker and five tabs verified', flush=True)
+check_auth()
+print('Login, registration and session persistence verified against the fixture', flush=True)
+enter_room()
+print('Welcome, demo RoomPicker and five tabs verified', flush=True)
 screenshot('navigation-light')
 
 tap('Việc nhà', last=True)
