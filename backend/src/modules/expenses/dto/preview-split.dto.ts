@@ -2,17 +2,18 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
-  ArrayMinSize,
   IsArray,
   IsDateString,
   IsIn,
   IsInt,
   IsNumber,
+  IsObject,
   IsOptional,
   IsUUID,
   Matches,
   Max,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { splitMode } from '../../../database/schema/index.js';
@@ -31,12 +32,12 @@ export class SplitMemberDto {
 
   @ApiPropertyOptional({
     description:
-      'PERCENT: percentage (max 2 decimals). FIXED: whole VND. Ignored for EQUAL and DAYS.',
+      'PERCENT: above 0 and at most 100, with at most 2 decimals. FIXED: whole, nonnegative VND. Ignored for EQUAL and DAYS. A number that breaks the rule of its mode returns 422.',
     example: 50,
   })
   @IsOptional()
-  @IsNumber({ allowNaN: false, allowInfinity: false, maxDecimalPlaces: 2 })
-  @Min(0)
+  // The rules depend on the split mode, so SplitService checks them (422).
+  @IsNumber({ allowNaN: false, allowInfinity: false })
   weight?: number;
 }
 
@@ -52,9 +53,10 @@ export class PreviewSplitDto {
   splitMode!: SplitMode;
 
   @ApiProperty({ type: [SplitMemberDto] })
+  // An empty list breaks a split rule (422), not the body shape.
   @IsArray()
-  @ArrayMinSize(1)
   @ArrayMaxSize(50)
+  @IsObject({ each: true, message: 'each member must be an object' })
   @ValidateNested({ each: true })
   @Type(() => SplitMemberDto)
   members!: SplitMemberDto[];
@@ -63,7 +65,7 @@ export class PreviewSplitDto {
     description: 'First day of the stay period (DAYS only), local date',
     example: '2026-11-01',
   })
-  @IsOptional()
+  @ValidateIf((_, value) => value !== undefined) // null is malformed
   @Matches(LOCAL_DATE, { message: 'stayFrom must be a date like 2026-11-01' })
   @IsDateString({ strict: true })
   stayFrom?: string;
@@ -72,7 +74,7 @@ export class PreviewSplitDto {
     description: 'Last day of the stay period, inclusive (DAYS only)',
     example: '2026-11-30',
   })
-  @IsOptional()
+  @ValidateIf((_, value) => value !== undefined)
   @Matches(LOCAL_DATE, { message: 'stayTo must be a date like 2026-11-30' })
   @IsDateString({ strict: true })
   stayTo?: string;

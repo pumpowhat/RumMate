@@ -87,7 +87,7 @@ describe('SplitService', () => {
       });
     });
 
-    it.each([0, 100.5, 12.345, undefined])(
+    it.each([0, 100.5, 12.345, 1e-7, 1e-9, -1, undefined])(
       'rejects the percentage %s',
       (weight) => {
         expect(

@@ -72,7 +72,8 @@ export class SplitService {
   }
 }
 
-function checkMembers(members: SplitMember[]): void {
+/** Rejects an empty member list or a repeated member with 422. */
+export function checkMembers(members: Pick<SplitMember, 'memberId'>[]): void {
   if (members.length === 0) {
     throw new SplitError([
       { field: 'members', message: 'members must contain at least one member' },
@@ -105,16 +106,11 @@ function splitByPercent(amount: number, members: SplitMember[]): SplitShare[] {
   const rule =
     'weight must be a percentage above 0 and at most 100, with at most 2 decimals';
   const points = members.map((member, i) => {
-    const percent = requireWeight(member, i, rule);
-    const scaled = Math.round(percent * Number(PERCENT_SCALE));
-    if (
-      percent <= 0 ||
-      percent > 100 ||
-      Math.abs(scaled - percent * Number(PERCENT_SCALE)) > 1e-6
-    ) {
+    const scaled = hundredths(requireWeight(member, i, rule));
+    if (scaled === null || scaled < 1 || scaled > FULL_PERCENT) {
       throw new SplitError([{ field: `members.${i}.weight`, message: rule }]);
     }
-    return BigInt(scaled);
+    return scaled;
   });
   const total = points.reduce((sum, p) => sum + p, 0n);
   if (total !== FULL_PERCENT) {
@@ -130,6 +126,18 @@ function splitByPercent(amount: number, members: SplitMember[]): SplitShare[] {
     share,
     weight: Number(points[i]) / Number(PERCENT_SCALE),
   }));
+}
+
+/**
+ * `value` in hundredths when it has at most 2 decimals, else null. Allows
+ * only binary rounding noise, so 33.33 passes but 1e-9 or 12.345 do not.
+ */
+function hundredths(value: number): bigint | null {
+  const scaled = value * Number(PERCENT_SCALE);
+  const rounded = Math.round(scaled);
+  return Math.abs(scaled - rounded) <= 1e-9 * Math.max(1, Math.abs(scaled))
+    ? BigInt(rounded)
+    : null;
 }
 
 function splitByFixed(amount: number, members: SplitMember[]): SplitShare[] {

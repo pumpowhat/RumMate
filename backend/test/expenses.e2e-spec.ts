@@ -6,12 +6,9 @@ import pg from 'pg';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { configureApp } from '../src/app.setup.js';
-import type { RoomMembership } from '../src/common/guards/access.types.js';
-import { ROOM_MEMBERSHIP_READER } from '../src/common/guards/room-membership-reader.js';
 
 // F12 split preview against PostgreSQL with migrations applied
-// (`npm run db:migrate`). The room membership reader is stubbed with the
-// seeded owner until the real reader of F2 lands; everything else is real.
+// (`npm run db:migrate`), signed in as the seeded owner.
 
 try {
   process.loadEnvFile('.env');
@@ -23,7 +20,6 @@ describe('POST /rooms/:roomId/expenses/preview-split (e2e)', () => {
   const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
   let app: INestApplication<App>;
   let auth: string;
-  let owner: RoomMembership;
   const room = { id: randomUUID(), ownerId: randomUUID() };
   const userIds: string[] = [];
   // An (owner, moved in Oct), Bình (away 10 days), Chi (moved in 16 Nov).
@@ -91,25 +87,11 @@ describe('POST /rooms/:roomId/expenses/preview-split (e2e)', () => {
       c.release();
     }
 
-    owner = {
-      id: an,
-      roomId: room.id,
-      userId: userIds[0],
-      role: 'OWNER',
-      status: 'ACTIVE',
-      permissions: ['expense.create'],
-    };
     vi.stubEnv('JWT_ACCESS_SECRET', 'e2e-only-access-token-secret');
     const { AppModule } = await import('../src/app.module.js');
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
-      .overrideProvider(ROOM_MEMBERSHIP_READER)
-      .useValue({
-        findActiveMember: (roomId: string, userId: string) =>
-          Promise.resolve(
-            roomId === owner.roomId && userId === owner.userId ? owner : null,
-          ),
-      })
-      .compile();
+    const moduleRef = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
     app = moduleRef.createNestApplication();
     configureApp(app);
     await app.init();
@@ -254,6 +236,69 @@ describe('POST /rooms/:roomId/expenses/preview-split (e2e)', () => {
         'members.0.memberId',
       ]),
     );
+  });
+
+  it('answers 400, not 500, for a null stay date or a nested array', async () => {
+    const nullDate = await post({
+      amount: 100_000,
+      splitMode: 'DAYS',
+      stayFrom: null,
+      stayTo: '2026-11-30',
+      members: [{ memberId: an }],
+    }).expect(400);
+    expect(
+      new Set(nullDate.body.details.map((d: { field: string }) => d.field)),
+    ).toEqual(new Set(['stayFrom']));
+
+    const nested = await post({
+      amount: 100_000,
+      splitMode: 'EQUAL',
+      members: [[{ memberId: an }]],
+    }).expect(400);
+    expect(nested.body.details).toEqual(
+      expect.arrayContaining([expect.objectContaining({ field: 'members' })]),
+    );
+  });
+
+  it('checks weights by split mode', async () => {
+    // Too many decimals for a percentage, even in exponent form.
+    await post({
+      amount: 100_000,
+      splitMode: 'PERCENT',
+      members: [
+        { memberId: an, weight: 1e-7 },
+        { memberId: binh, weight: 100 },
+      ],
+    })
+      .expect(422)
+      .expect(({ body }) =>
+        expect(body.details).toEqual([
+          expect.objectContaining({ field: 'members.0.weight' }),
+        ]),
+      );
+    // EQUAL ignores weights.
+    await post({
+      amount: 100_000,
+      splitMode: 'EQUAL',
+      members: [
+        { memberId: an, weight: -1 },
+        { memberId: binh, weight: 0.001 },
+      ],
+    })
+      .expect(200)
+      .expect(({ body }) =>
+        expect(body.shares.map((s: { share: number }) => s.share)).toEqual([
+          50_000, 50_000,
+        ]),
+      );
+    // No members breaks a split rule rather than the body shape.
+    await post({ amount: 100_000, splitMode: 'EQUAL', members: [] })
+      .expect(422)
+      .expect(({ body }) =>
+        expect(body.details).toEqual([
+          expect.objectContaining({ field: 'members' }),
+        ]),
+      );
   });
 
   it('is only available to members of the room', () =>

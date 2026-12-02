@@ -7,7 +7,12 @@ import type {
   PreviewSplitDto,
   PreviewSplitResponseDto,
 } from './dto/preview-split.dto.js';
-import { SplitError, SplitService, type SplitMember } from './split.service.js';
+import {
+  checkMembers,
+  SplitError,
+  SplitService,
+  type SplitMember,
+} from './split.service.js';
 import { dayNumber, presentDays, type DateRange } from './stay-days.js';
 
 /** Longest stay period a DAYS split accepts. */
@@ -28,6 +33,7 @@ export class ExpensesService {
     roomId: string,
     dto: PreviewSplitDto,
   ): Promise<PreviewSplitResponseDto> {
+    checkMembers(dto.members);
     const period = this.stayPeriod(dto);
     const ids = dto.members.map((m) => m.memberId.toLowerCase());
     const stayStarts = await this.activeMemberStayStarts(roomId, ids);
