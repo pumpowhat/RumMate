@@ -12,6 +12,7 @@ describe('validateEnv', () => {
     expect(env.PORT).toBe(4000);
     expect(env.NODE_ENV).toBe(NodeEnv.Development);
     expect(env.JWT_ACCESS_TTL).toBe('15m');
+    expect(env.JWT_REFRESH_TTL).toBe('30d');
   });
 
   it('fails fast when DATABASE_URL is missing', () => {
@@ -52,5 +53,17 @@ describe('validateEnv', () => {
     expect(() => validateEnv({ ...required, JWT_ACCESS_TTL: '15' })).toThrow(
       /JWT_ACCESS_TTL/,
     );
+  });
+
+  it('rejects an invalid refresh duration', () => {
+    expect(() => validateEnv({ ...required, JWT_REFRESH_TTL: '0d' })).toThrow(
+      /JWT_REFRESH_TTL/,
+    );
+  });
+
+  it('allows an empty Google Client ID for local development', () => {
+    expect(
+      validateEnv({ ...required, GOOGLE_CLIENT_ID: '' }).GOOGLE_CLIENT_ID,
+    ).toBe('');
   });
 });

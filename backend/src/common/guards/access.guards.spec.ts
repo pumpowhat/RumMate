@@ -48,7 +48,13 @@ describe('JwtAuthGuard', () => {
   const guard = new JwtAuthGuard(new Reflector());
 
   beforeAll(() => {
-    new JwtStrategy(new ConfigService({ JWT_ACCESS_SECRET: secret }));
+    new JwtStrategy(new ConfigService({ JWT_ACCESS_SECRET: secret }), {
+      findById: vi.fn().mockResolvedValue({
+        id: userId,
+        systemRole: 'USER',
+        status: 'ACTIVE',
+      }),
+    });
   });
 
   const claims = { sub: userId, role: 'USER' };

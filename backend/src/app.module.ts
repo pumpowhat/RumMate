@@ -8,6 +8,7 @@ import { validationException } from './common/pipes/validation-errors.js';
 import { validateEnv } from './config/env.validation.js';
 import { DatabaseModule } from './database/database.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
+import { ExpensesModule } from './modules/expenses/expenses.module.js';
 import { RoomsModule } from './modules/rooms/rooms.module.js';
 
 @Module({
@@ -20,6 +21,7 @@ import { RoomsModule } from './modules/rooms/rooms.module.js';
     DatabaseModule,
     AuthModule,
     RoomsModule,
+    ExpensesModule,
   ],
   controllers: [AppController],
   providers: [
