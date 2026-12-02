@@ -5,11 +5,14 @@ import { isUUID } from 'class-validator';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import type { AccessUser } from '../../common/guards/access.types.js';
 import type { EnvironmentVariables } from '../../config/env.validation.js';
+import { requireActiveUser, UsersService } from '../users/users.service.js';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(
     @Inject(ConfigService) config: ConfigService<EnvironmentVariables, true>,
+    @Inject(UsersService)
+    private readonly users: Pick<UsersService, 'findById'>,
   ) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
@@ -19,7 +22,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     });
   }
 
-  validate(payload: unknown): AccessUser {
+  async validate(payload: unknown): Promise<AccessUser> {
     if (typeof payload !== 'object' || payload === null) {
       throw new UnauthorizedException();
     }
@@ -34,7 +37,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       throw new UnauthorizedException();
     }
 
-    // TODO(F1/F25): Check the current account status through UsersService.
-    return { sub: sub.toLowerCase(), role };
+    const user = requireActiveUser(
+      await this.users.findById(sub.toLowerCase()),
+    );
+    return { sub: user.id, role: user.systemRole };
   }
 }
