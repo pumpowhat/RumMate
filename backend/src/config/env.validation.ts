@@ -50,6 +50,15 @@ export class EnvironmentVariables {
   })
   JWT_ACCESS_TTL: `${number}${'s' | 'm' | 'h' | 'd'}` = '15m';
 
+  @Matches(/^[1-9]\d{0,5}(?:s|m|h|d)$/, {
+    message: 'JWT_REFRESH_TTL must be a positive duration such as 30d',
+  })
+  JWT_REFRESH_TTL = '30d';
+
+  @IsOptional()
+  @Matches(/^\S*$/, { message: 'GOOGLE_CLIENT_ID must not contain whitespace' })
+  GOOGLE_CLIENT_ID?: string;
+
   @IsOptional()
   @IsString()
   TZ?: string;

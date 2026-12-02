@@ -97,11 +97,13 @@ describe('Backend platform (e2e)', () => {
   const memberUserId = randomUUID();
   const formerUserId = randomUUID();
   const otherRoomOwnerUserId = randomUUID();
+  const adminUserId = randomUUID();
   const userIds = [
     ownerUserId,
     memberUserId,
     formerUserId,
     otherRoomOwnerUserId,
+    adminUserId,
   ];
   const ownerMemberId = randomUUID();
   const memberId = randomUUID();
@@ -132,6 +134,8 @@ describe('Backend platform (e2e)', () => {
           email: `${id}@example.com`,
           displayName: 'Test member',
           passwordHash: 'unused-in-e2e',
+          systemRole:
+            id === adminUserId ? ('ADMIN' as const) : ('USER' as const),
         })),
       );
       await tx.insert(rooms).values([
@@ -247,9 +251,9 @@ describe('Backend platform (e2e)', () => {
       .expect(403);
     await request(app.getHttpServer())
       .get(path)
-      .set('Authorization', token(memberUserId, 'ADMIN'))
+      .set('Authorization', token(adminUserId, 'ADMIN'))
       .expect(200)
-      .expect({ sub: memberUserId, role: 'ADMIN' });
+      .expect({ sub: adminUserId, role: 'ADMIN' });
   });
 
   it('rejects invalid body fields with a string message and field details', () =>
