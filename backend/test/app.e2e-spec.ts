@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   Body,
   Controller,
@@ -11,8 +12,7 @@ import { JwtService } from '@nestjs/jwt';
 import { ApiProperty } from '@nestjs/swagger';
 import { Test, TestingModule } from '@nestjs/testing';
 import { IsEmail } from 'class-validator';
-import { inArray } from 'drizzle-orm';
-import { randomUUID } from 'node:crypto';
+import { inArray, sql } from 'drizzle-orm';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { configureApp } from '../src/app.setup.js';
@@ -21,7 +21,10 @@ import {
   CurrentUser,
   Roles,
 } from '../src/common/decorators/auth.decorators.js';
-import { RoomScoped } from '../src/common/decorators/room.decorators.js';
+import {
+  CurrentMember,
+  RoomScoped,
+} from '../src/common/decorators/room.decorators.js';
 import { CursorPageQueryDto } from '../src/common/dto/cursor-page.dto.js';
 import {
   Permission,
@@ -29,9 +32,9 @@ import {
   type RoomMembership,
   type SystemRole,
 } from '../src/common/guards/access.types.js';
-import { ROOM_MEMBERSHIP_READER } from '../src/common/guards/room-membership-reader.js';
 import type { Database } from '../src/database/database.types.js';
 import { users } from '../src/database/schema/identity.js';
+import { roomMembers, rooms } from '../src/database/schema/rooms.js';
 import { MembersModule } from '../src/modules/members/members.module.js';
 
 class SampleBody {
@@ -53,9 +56,21 @@ class TestAccessController {
     return user;
   }
 
+  @Get('rooms/:roomId/membership')
+  @RoomScoped()
+  membership(@CurrentMember() member: RoomMembership) {
+    return member;
+  }
+
   @Get('rooms/:roomId/manage')
   @RoomScoped(Permission.RoomManage)
   manage() {
+    return { status: 'ok' };
+  }
+
+  @Get('rooms/:roomId/assign-chore')
+  @RoomScoped(Permission.ChoreAssign)
+  assignChore() {
     return { status: 'ok' };
   }
 
@@ -74,22 +89,30 @@ class TestAccessController {
 // Needs PostgreSQL: `docker compose up -d db` locally, a service container in CI.
 describe('Backend platform (e2e)', () => {
   let app: INestApplication<App>;
-  let db: Database;
   let jwt: JwtService;
-  const findActiveMember = vi.fn();
-  const adminId = randomUUID();
-  const member: RoomMembership = {
-    id: '33333333-3333-4333-8333-333333333333',
-    userId: randomUUID(),
-    roomId: '22222222-2222-4222-8222-222222222222',
-    role: 'MEMBER',
-    status: 'ACTIVE',
-    permissions: [],
-  };
-  const ping = `/api/v1/rooms/${member.roomId}/ping`;
-  const manage = `/api/v1/test-access/rooms/${member.roomId}/manage`;
-  const token = (role: SystemRole = 'USER') =>
-    `Bearer ${jwt.sign({ sub: role === 'ADMIN' ? adminId : member.userId, role })}`;
+  let db: Database;
+  const roomId = randomUUID();
+  const otherRoomId = randomUUID();
+  const ownerUserId = randomUUID();
+  const memberUserId = randomUUID();
+  const formerUserId = randomUUID();
+  const otherRoomOwnerUserId = randomUUID();
+  const adminUserId = randomUUID();
+  const userIds = [
+    ownerUserId,
+    memberUserId,
+    formerUserId,
+    otherRoomOwnerUserId,
+    adminUserId,
+  ];
+  const ownerMemberId = randomUUID();
+  const memberId = randomUUID();
+  const otherRoomOwnerMemberId = randomUUID();
+  const room = `/api/v1/rooms/${roomId}`;
+  const membership = `/api/v1/test-access/rooms/${roomId}/membership`;
+  const manage = `/api/v1/test-access/rooms/${roomId}/manage`;
+  const token = (userId = memberUserId, role: SystemRole = 'USER') =>
+    `Bearer ${jwt.sign({ sub: userId, role })}`;
 
   beforeAll(async () => {
     vi.stubEnv('JWT_ACCESS_SECRET', 'e2e-only-access-token-secret');
@@ -97,36 +120,63 @@ describe('Backend platform (e2e)', () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule, MembersModule],
       controllers: [TestAccessController],
-    })
-      .overrideProvider(ROOM_MEMBERSHIP_READER)
-      .useValue({ findActiveMember })
-      .compile();
+    }).compile();
 
     app = moduleFixture.createNestApplication();
     configureApp(app);
     jwt = app.get(JwtService);
     db = app.get<Database>(getDrizzleToken());
     await app.init();
-    await db.insert(users).values(
-      (
-        [
-          { id: member.userId, systemRole: 'USER' },
-          { id: adminId, systemRole: 'ADMIN' },
-        ] as const
-      ).map((user) => ({
-        ...user,
-        displayName: 'Guard test',
-        email: `${user.id}@example.com`,
-        passwordHash: 'guard-test',
-      })),
-    );
+    await db.transaction(async (tx) => {
+      await tx.insert(users).values(
+        userIds.map((id) => ({
+          id,
+          email: `${id}@example.com`,
+          displayName: 'Test member',
+          passwordHash: 'unused-in-e2e',
+          systemRole:
+            id === adminUserId ? ('ADMIN' as const) : ('USER' as const),
+        })),
+      );
+      await tx.insert(rooms).values([
+        { id: roomId, name: 'Test room', maxMembers: 4, ownerMemberId },
+        {
+          id: otherRoomId,
+          name: 'Other room',
+          maxMembers: 4,
+          ownerMemberId: otherRoomOwnerMemberId,
+        },
+      ]);
+      await tx.insert(roomMembers).values([
+        { id: ownerMemberId, roomId, userId: ownerUserId, role: 'OWNER' },
+        {
+          id: otherRoomOwnerMemberId,
+          roomId: otherRoomId,
+          userId: otherRoomOwnerUserId,
+          role: 'OWNER',
+        },
+        { roomId, userId: formerUserId, status: 'LEFT', leftAt: sql`now()` },
+        { roomId, userId: memberUserId, status: 'LEFT', leftAt: sql`now()` },
+        {
+          id: memberId,
+          roomId,
+          userId: memberUserId,
+          permissions: [Permission.ChoreAssign],
+        },
+      ]);
+    });
   });
 
   afterAll(async () => {
     try {
-      await db
-        ?.delete(users)
-        .where(inArray(users.id, [member.userId, adminId]));
+      await db?.transaction(async (tx) => {
+        const roomIds = [roomId, otherRoomId];
+        await tx
+          .delete(roomMembers)
+          .where(inArray(roomMembers.roomId, roomIds));
+        await tx.delete(rooms).where(inArray(rooms.id, roomIds));
+        await tx.delete(users).where(inArray(users.id, userIds));
+      });
     } finally {
       try {
         await app?.close();
@@ -144,45 +194,54 @@ describe('Backend platform (e2e)', () => {
   });
 
   it('rejects an unauthenticated room request with the standard 401', () =>
-    request(app.getHttpServer()).get(ping).expect(401).expect({
+    request(app.getHttpServer()).get(room).expect(401).expect({
       statusCode: 401,
       error: 'Unauthorized',
       message: 'Unauthorized',
     }));
 
-  it('rejects a room request from an authenticated nonmember', () => {
-    findActiveMember.mockResolvedValueOnce(null);
-    return request(app.getHttpServer())
-      .get(ping)
-      .set('Authorization', token())
-      .expect(403);
-  });
+  it('rejects a member of a different room', () =>
+    request(app.getHttpServer())
+      .get(room)
+      .set('Authorization', token(otherRoomOwnerUserId))
+      .expect(403));
 
-  it('passes the active membership to the sample room controller', () => {
-    findActiveMember.mockResolvedValueOnce(member);
-    return request(app.getHttpServer())
-      .get(ping)
+  it('rejects a former member whose membership is LEFT', () =>
+    request(app.getHttpServer())
+      .get(room)
+      .set('Authorization', token(formerUserId))
+      .expect(403));
+
+  it('passes the active membership when an earlier membership is LEFT', () =>
+    request(app.getHttpServer())
+      .get(membership)
       .set('Authorization', token())
       .expect(200)
-      .expect({
-        roomId: member.roomId,
-        memberId: member.id,
-        role: member.role,
-      });
-  });
+      .expect(({ body }) =>
+        expect(body).toMatchObject({
+          id: memberId,
+          roomId,
+          role: 'MEMBER',
+          status: 'ACTIVE',
+        }),
+      ));
 
-  it('applies room permissions after the membership check', async () => {
-    findActiveMember.mockResolvedValueOnce(member);
+  it('uses the stored room role for owner-only actions', async () => {
     await request(app.getHttpServer())
       .get(manage)
       .set('Authorization', token())
       .expect(403);
-    findActiveMember.mockResolvedValueOnce({ ...member, role: 'OWNER' });
     await request(app.getHttpServer())
       .get(manage)
-      .set('Authorization', token())
+      .set('Authorization', token(ownerUserId))
       .expect(200);
   });
+
+  it('uses the stored permission grants for a member', () =>
+    request(app.getHttpServer())
+      .get(`/api/v1/test-access/rooms/${roomId}/assign-chore`)
+      .set('Authorization', token())
+      .expect(200));
 
   it('checks the system role on an admin route', async () => {
     const path = '/api/v1/test-access/admin';
@@ -192,9 +251,9 @@ describe('Backend platform (e2e)', () => {
       .expect(403);
     await request(app.getHttpServer())
       .get(path)
-      .set('Authorization', token('ADMIN'))
+      .set('Authorization', token(adminUserId, 'ADMIN'))
       .expect(200)
-      .expect({ sub: adminId, role: 'ADMIN' });
+      .expect({ sub: adminUserId, role: 'ADMIN' });
   });
 
   it('rejects invalid body fields with a string message and field details', () =>
@@ -251,7 +310,7 @@ describe('Backend platform (e2e)', () => {
       type: 'http',
       scheme: 'bearer',
     });
-    expect(body.paths['/api/v1/rooms/{roomId}/ping'].get.security).toEqual([
+    expect(body.paths['/api/v1/rooms/{roomId}'].get.security).toEqual([
       { bearer: [] },
     ]);
     expect(
@@ -264,5 +323,44 @@ describe('Backend platform (e2e)', () => {
         nextCursor: { nullable: true },
       },
     });
+  });
+
+  it('documents the room and member API and removes the temporary ping route', async () => {
+    const http = request(app.getHttpServer());
+    const { body } = await http.get('/api/docs-json').expect(200);
+    const roomOperations = body.paths['/api/v1/rooms/{roomId}'];
+    expect(
+      body.paths['/api/v1/rooms'].post.responses['201'].content[
+        'application/json'
+      ].schema,
+    ).toEqual({
+      $ref: '#/components/schemas/CreatedRoomResponseDto',
+    });
+    expect(
+      roomOperations.get.responses['200'].content['application/json'].schema,
+    ).toEqual({
+      $ref: '#/components/schemas/RoomDetailResponseDto',
+    });
+    expect(roomOperations.patch.responses).toHaveProperty('422');
+    expect(roomOperations.delete.responses).toHaveProperty('204');
+    expect(roomOperations.delete.responses).toHaveProperty('409');
+    expect(
+      body.paths['/api/v1/me/rooms'].get.responses['200'].content[
+        'application/json'
+      ].schema,
+    ).toEqual({
+      type: 'array',
+      items: { $ref: '#/components/schemas/MyRoomResponseDto' },
+    });
+    const members = body.paths['/api/v1/rooms/{roomId}/members'].get;
+    expect(members.tags).toEqual(['Members']);
+    expect(members.responses['200'].content['application/json'].schema).toEqual(
+      {
+        type: 'array',
+        items: { $ref: '#/components/schemas/RoomMemberResponseDto' },
+      },
+    );
+    expect(body.paths).not.toHaveProperty('/api/v1/rooms/{roomId}/ping');
+    await http.get(`${room}/ping`).set('Authorization', token()).expect(404);
   });
 });
