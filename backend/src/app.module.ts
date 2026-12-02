@@ -10,6 +10,7 @@ import { DatabaseModule } from './database/database.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { ExpensesModule } from './modules/expenses/expenses.module.js';
 import { RoomsModule } from './modules/rooms/rooms.module.js';
+import { StaysModule } from './modules/stays/stays.module.js';
 
 @Module({
   imports: [
@@ -21,6 +22,7 @@ import { RoomsModule } from './modules/rooms/rooms.module.js';
     DatabaseModule,
     AuthModule,
     RoomsModule,
+    StaysModule,
     ExpensesModule,
   ],
   controllers: [AppController],

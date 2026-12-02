@@ -50,3 +50,36 @@ export function presentDays(
   );
   return Math.max(0, rangeLength(stay) - absent);
 }
+
+/** The first and last day of a `YYYY-MM` month. */
+export function monthRange(month: string): DateRange {
+  const [year, monthIndex] = month.split('-').map(Number);
+  const last = new Date(Date.UTC(year, monthIndex, 0)).getUTCDate();
+  return {
+    from: `${month}-01`,
+    to: `${month}-${String(last).padStart(2, '0')}`,
+  };
+}
+
+/** The current local month in Asia/Ho_Chi_Minh, as `YYYY-MM`. */
+export function currentLocalMonth(now = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    year: 'numeric',
+    month: '2-digit',
+  }).format(now);
+}
+
+/** Whether `value` is a real calendar date written as `YYYY-MM-DD`. */
+export function isLocalDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
+}
