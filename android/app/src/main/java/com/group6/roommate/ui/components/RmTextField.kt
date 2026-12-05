@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,7 +41,10 @@ fun RmTextField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     placeholder: String? = null,
     containerColor: Color = RoomMateTheme.colors.input,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    passwordVisible: Boolean = false,
     grouped: Boolean = false,
+    trailingContent: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.small
@@ -66,7 +70,8 @@ fun RmTextField(
             textStyle = body.copy(color = colors.onSurface.copy(alpha = if (enabled) 1f else 0.38f)),
             cursorBrush = SolidColor(colors.primary),
             keyboardOptions = if (password) keyboardOptions.copy(keyboardType = KeyboardType.Password) else keyboardOptions,
-            visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
+            keyboardActions = keyboardActions,
+            visualTransformation = if (password && !passwordVisible) PasswordVisualTransformation() else VisualTransformation.None,
             decorationBox = { field ->
                 Row(
                     Modifier.padding(horizontal = if (grouped) 0.dp else 14.dp, vertical = if (grouped) 2.dp else 8.dp),
@@ -81,6 +86,7 @@ fun RmTextField(
                             field()
                         }
                     }
+                    trailingContent?.invoke()
                 }
             },
         )

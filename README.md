@@ -1872,6 +1872,8 @@ adb logcat --pid=$(adb shell pidof -s com.group6.roommate)    # app logs
 
 To reach the local backend, debug builds use `http://10.0.2.2:3000` from the emulator. On a real phone (USB or wireless debugging), run `adb reverse tcp:3000 tcp:3000` and build with `-PrummateDebugApiBaseUrl=http://localhost:3000/api/v1/`, or set that property in `~/.gradle/gradle.properties`. Debug builds allow cleartext HTTP only to `10.0.2.2` and `localhost`.
 
+To test Google sign-in, set `rummateGoogleWebClientId` in `~/.gradle/gradle.properties` and set `GOOGLE_CLIENT_ID` in the backend environment to the same Web OAuth client ID. Build again after setting the Android property. Without the configuration, the app shows that Google sign-in is unavailable and still supports email and password.
+
 ### Environment variables (`backend/.env.example`)
 
 ```dotenv

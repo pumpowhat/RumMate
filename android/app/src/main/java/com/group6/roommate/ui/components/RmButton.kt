@@ -30,6 +30,7 @@ fun RmButton(
     variant: RmButtonVariant = RmButtonVariant.Primary,
     enabled: Boolean = true,
     loading: Boolean = false,
+    leadingIcon: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val interactions = remember { MutableInteractionSource() }
@@ -64,6 +65,9 @@ fun RmButton(
         if (loading) {
             CircularProgressIndicator(Modifier.size(16.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
             Spacer(Modifier.size(8.dp))
+        } else if (leadingIcon != null) {
+            leadingIcon()
+            Spacer(Modifier.size(10.dp))
         }
         Text(
             text,

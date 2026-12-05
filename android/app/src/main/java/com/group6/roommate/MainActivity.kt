@@ -13,6 +13,7 @@ import androidx.core.view.WindowCompat
 import com.group6.roommate.core.auth.TokenStore
 import com.group6.roommate.core.preferences.ThemeMode
 import com.group6.roommate.core.preferences.ThemePreferences
+import com.group6.roommate.feature.auth.AuthRepository
 import com.group6.roommate.feature.room.RoomsRepository
 import com.group6.roommate.ui.navigation.RmNavHost
 import com.group6.roommate.ui.theme.RoomMateTheme
@@ -23,6 +24,7 @@ import kotlinx.coroutines.launch
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     @Inject lateinit var tokens: TokenStore
+    @Inject internal lateinit var auth: dagger.Lazy<AuthRepository>
     @Inject internal lateinit var rooms: dagger.Lazy<RoomsRepository>
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -41,7 +43,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             RoomMateTheme(darkTheme = darkTheme) {
-                RmNavHost(mode, darkTheme, signedIn, rooms) { selected ->
+                RmNavHost(mode, darkTheme, signedIn, rooms, auth) { selected ->
                     scope.launch { themePreferences.setMode(selected) }
                 }
             }

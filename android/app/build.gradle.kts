@@ -34,6 +34,11 @@ val debugBaseUrl = providers.gradleProperty("rummateDebugApiBaseUrl").orNull?.le
     url.toASCIIString()
 } ?: "http://10.0.2.2:3000/api/v1/"
 
+val googleWebClientId = providers.gradleProperty("rummateGoogleWebClientId").orNull.orEmpty()
+require(googleWebClientId.isEmpty() || googleWebClientId.matches(Regex("[a-zA-Z0-9_-]+\\.apps\\.googleusercontent\\.com"))) {
+    "rummateGoogleWebClientId must be a Google OAuth Web client ID."
+}
+
 android {
     namespace = "com.group6.roommate"
     compileSdk {
@@ -48,6 +53,7 @@ android {
         versionName = "0.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
     }
 
     buildTypes {
@@ -82,6 +88,9 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.androidx.datastore.preferences)
+    implementation(libs.androidx.credentials.core)
+    implementation(libs.androidx.credentials.play.services.auth)
+    implementation(libs.google.id)
     implementation(libs.hilt.android)
     implementation(libs.okhttp)
     implementation(libs.retrofit)

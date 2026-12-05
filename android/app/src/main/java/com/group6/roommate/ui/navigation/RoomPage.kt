@@ -117,8 +117,8 @@ internal fun RoomPageColumn(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-internal fun NavBackButton(onBack: () -> Unit) {
-    IconButton(onClick = onBack) {
+internal fun NavBackButton(onBack: () -> Unit, enabled: Boolean = true) {
+    IconButton(onClick = onBack, enabled = enabled) {
         Icon(
             painterResource(R.drawable.ic_nav_back),
             contentDescription = stringResource(R.string.nav_back),
