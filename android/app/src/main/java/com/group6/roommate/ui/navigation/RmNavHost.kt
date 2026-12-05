@@ -33,6 +33,8 @@ import androidx.navigation.toRoute
 import com.group6.roommate.BuildConfig
 import com.group6.roommate.R
 import com.group6.roommate.core.preferences.ThemeMode
+import com.group6.roommate.feature.auth.AuthRepository
+import com.group6.roommate.feature.auth.AuthScreen
 import com.group6.roommate.feature.room.RoomEditor
 import com.group6.roommate.feature.room.RoomPicker
 import com.group6.roommate.feature.room.RoomRole
@@ -62,6 +64,7 @@ internal fun RmNavHost(
     darkTheme: Boolean,
     signedIn: Boolean?,
     rooms: dagger.Lazy<RoomsRepository>,
+    auth: dagger.Lazy<AuthRepository>,
     onModeChange: (ThemeMode) -> Unit,
 ) {
     if (signedIn == null) {
@@ -73,7 +76,7 @@ internal fun RmNavHost(
         return
     }
     key(signedIn) {
-        RoomNavigation(themeMode, darkTheme, signedIn, rooms, onModeChange)
+        RoomNavigation(themeMode, darkTheme, signedIn, rooms, auth, onModeChange)
     }
 }
 
@@ -83,6 +86,7 @@ private fun RoomNavigation(
     darkTheme: Boolean,
     signedIn: Boolean,
     rooms: dagger.Lazy<RoomsRepository>,
+    auth: dagger.Lazy<AuthRepository>,
     onModeChange: (ThemeMode) -> Unit,
 ) {
     val nav = rememberNavController()
@@ -121,30 +125,29 @@ private fun RoomNavigation(
                         Modifier.fillMaxWidth(),
                         variant = RmButtonVariant.Text,
                     )
+                    if (BuildConfig.DEBUG) {
+                        RmButton(
+                            stringResource(R.string.auth_try_demo),
+                            { nav.navigate(RmRoutes.RoomPicker) { launchSingleTop = true } },
+                            Modifier.fillMaxWidth(), variant = RmButtonVariant.Link,
+                        )
+                    }
                 }
             }
             composable<RmRoutes.Login> {
-                EntryScreen(R.string.nav_login, onBack = { nav.popBackStack() }) {
-                    RmButton(
-                        stringResource(R.string.nav_login),
-                        { nav.navigate(RmRoutes.RoomPicker) { launchSingleTop = true } },
-                        Modifier.fillMaxWidth(),
-                    )
-                    RmButton(
-                        stringResource(R.string.nav_register),
-                        { nav.navigate(RmRoutes.Register) { launchSingleTop = true } },
-                        Modifier.fillMaxWidth(),
-                        variant = RmButtonVariant.Text,
-                    )
+                AuthScreen(auth.get(), register = false, onBack = { nav.popBackStack() }) {
+                    nav.navigate(RmRoutes.Register) {
+                        popUpTo<RmRoutes.Welcome>()
+                        launchSingleTop = true
+                    }
                 }
             }
             composable<RmRoutes.Register> {
-                EntryScreen(R.string.nav_register, onBack = { nav.popBackStack() }) {
-                    RmButton(
-                        stringResource(R.string.nav_register),
-                        { nav.navigate(RmRoutes.RoomPicker) { launchSingleTop = true } },
-                        Modifier.fillMaxWidth(),
-                    )
+                AuthScreen(auth.get(), register = true, onBack = { nav.popBackStack() }) {
+                    nav.navigate(RmRoutes.Login) {
+                        popUpTo<RmRoutes.Welcome>()
+                        launchSingleTop = true
+                    }
                 }
             }
         }

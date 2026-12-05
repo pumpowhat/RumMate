@@ -4,6 +4,10 @@ import kotlinx.coroutines.runBlocking
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
 import okhttp3.Response
+import retrofit2.Invocation
+
+@Target(AnnotationTarget.FUNCTION)
+internal annotation class SkipSession
 
 internal class AuthInterceptor(
     private val tokens: TokenStore,
@@ -12,6 +16,9 @@ internal class AuthInterceptor(
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         if (!request.url.sameOriginAs(apiUrl)) return chain.proceed(request)
+        if (request.tag(Invocation::class.java)?.method()?.isAnnotationPresent(SkipSession::class.java) == true) {
+            return chain.proceed(request)
+        }
         val session = runBlocking { tokens.current() } ?: return chain.proceed(request)
         return chain.proceed(
             request.newBuilder()
