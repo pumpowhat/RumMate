@@ -18,6 +18,8 @@ data class RoomMateColors(
 
 internal val ButtonBlue = Color(0xFF0071E3)
 internal val NeutralControlTint = Color(0x24787880)
+internal val SettingIconGray = Color(0xFF3A3A3C)
+internal val SwitchOnGreen = Color(0xFF34C759)
 
 internal val LightRoomMateColors = RoomMateColors(
     accent = Color(0xFF5E5CE6), success = Color(0xFF248A3D), warning = Color(0xFFC93400),

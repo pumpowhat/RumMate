@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -21,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -32,7 +34,9 @@ import com.group6.roommate.R
 import com.group6.roommate.core.network.ApiResult
 import com.group6.roommate.ui.components.RmButton
 import com.group6.roommate.ui.components.RmButtonVariant
+import com.group6.roommate.ui.components.RmListGroup
 import com.group6.roommate.ui.components.RmTextField
+import com.group6.roommate.ui.theme.RoomMateTheme
 import kotlinx.coroutines.launch
 
 internal class RoomEditorModel(private val rooms: RoomsRepository) : ViewModel() {
@@ -96,41 +100,54 @@ internal fun RoomEditor(
         if (!model.saving) cancel?.invoke()
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        RmTextField(
-            value = name,
-            onValueChange = {
-                name = it
-                model.clearResult()
-            },
-            label = stringResource(R.string.room_name),
-            placeholder = stringResource(R.string.room_name_example),
-            error = nameError,
-            enabled = !model.saving,
-            containerColor = fieldColor,
-        )
-        RmTextField(
-            value = address,
-            onValueChange = {
-                address = it
-                model.clearResult()
-            },
-            label = stringResource(R.string.room_address_optional),
-            enabled = !model.saving,
-            containerColor = fieldColor,
-        )
-        RmTextField(
-            value = maxMembers,
-            onValueChange = {
-                maxMembers = it.filter(Char::isDigit)
-                model.clearResult()
-            },
-            label = stringResource(R.string.room_capacity),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            error = capacityError,
-            enabled = !model.saving,
-            containerColor = fieldColor,
-        )
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        RmListGroup {
+            val fieldPadding = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            RmTextField(
+                value = name,
+                onValueChange = {
+                    name = it
+                    model.clearResult()
+                },
+                label = stringResource(R.string.room_name),
+                modifier = fieldPadding,
+                placeholder = stringResource(R.string.room_name_example),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                error = nameError,
+                enabled = !model.saving,
+                containerColor = fieldColor,
+                grouped = true,
+            )
+            RoomEditorDivider()
+            RmTextField(
+                value = address,
+                onValueChange = {
+                    address = it
+                    model.clearResult()
+                },
+                label = stringResource(R.string.room_address_optional),
+                modifier = fieldPadding,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                enabled = !model.saving,
+                containerColor = fieldColor,
+                grouped = true,
+            )
+            RoomEditorDivider()
+            RmTextField(
+                value = maxMembers,
+                onValueChange = {
+                    maxMembers = it.filter(Char::isDigit)
+                    model.clearResult()
+                },
+                label = stringResource(R.string.room_capacity),
+                modifier = fieldPadding,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                error = capacityError,
+                enabled = !model.saving,
+                containerColor = fieldColor,
+                grouped = true,
+            )
+        }
         if (result is ApiResult.HttpError || result is ApiResult.NetworkError) {
             RoomError(result, fallback = R.string.room_save_failed)
         }
@@ -149,11 +166,16 @@ internal fun RoomEditor(
                 text = stringResource(R.string.room_cancel),
                 onClick = cancel,
                 modifier = Modifier.fillMaxWidth(),
-                variant = RmButtonVariant.Text,
+                variant = RmButtonVariant.Link,
                 enabled = !model.saving,
             )
         }
     }
+}
+
+@Composable
+private fun RoomEditorDivider() {
+    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = RoomMateTheme.colors.separator)
 }
 
 @Composable

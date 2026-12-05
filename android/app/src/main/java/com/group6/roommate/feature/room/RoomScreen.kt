@@ -1,12 +1,27 @@
 package com.group6.roommate.feature.room
 
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -17,8 +32,12 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -35,13 +54,15 @@ import com.group6.roommate.ui.components.RmButtonVariant
 import com.group6.roommate.ui.components.RmCard
 import com.group6.roommate.ui.components.RmListGroup
 import com.group6.roommate.ui.components.RmListRow
-import com.group6.roommate.ui.components.RmSegmented
 import com.group6.roommate.ui.components.RmStatus
 import com.group6.roommate.ui.components.StatusChip
-import com.group6.roommate.ui.navigation.FeatureLinks
 import com.group6.roommate.ui.navigation.RoomPageColumn
 import com.group6.roommate.ui.navigation.RmRoutes
+import com.group6.roommate.ui.theme.ButtonBlue
+import com.group6.roommate.ui.theme.NeutralControlTint
 import com.group6.roommate.ui.theme.RoomMateTheme
+import com.group6.roommate.ui.theme.SettingIconGray
+import com.group6.roommate.ui.theme.SwitchOnGreen
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -83,31 +104,76 @@ internal fun RoomScreen(
             RoomManagement(rooms, roomId, canManage, onNameChanged, onArchived)
             Spacer(Modifier.height(16.dp))
         }
-        FeatureLinks(
-            open,
+        RoomSettings(themeMode, onThemeModeChange, open)
+    }
+}
+
+@Composable
+private fun RoomSettings(themeMode: ThemeMode, onThemeModeChange: (ThemeMode) -> Unit, open: (RmRoutes.Feature) -> Unit) {
+    val dark = themeMode.isDark(isSystemInDarkTheme())
+    val explicitMode = if (dark) ThemeMode.Dark else ThemeMode.Light
+    RmListGroup {
+        listOf(
             R.string.nav_invite to RmRoutes.Invite,
             R.string.nav_member_permissions to RmRoutes.MemberPermissions,
             R.string.nav_stay_calendar to RmRoutes.StayCalendar,
-            R.string.nav_leave_room to RmRoutes.LeaveRoom,
+        ).forEach { (label, route) ->
+            RmListRow(title = stringResource(label), onClick = { open(route) }, showDivider = true)
+        }
+        // Turning "follow system" off keeps the theme currently on screen.
+        RoomSwitchRow(R.drawable.ic_nav_sun, ButtonBlue, R.string.room_system_theme, themeMode == ThemeMode.System) {
+            onThemeModeChange(if (it) ThemeMode.System else explicitMode)
+        }
+        RoomSwitchRow(R.drawable.ic_nav_moon, SettingIconGray, R.string.room_dark_theme, dark) {
+            onThemeModeChange(if (it) ThemeMode.Dark else ThemeMode.Light)
+        }
+        val error = MaterialTheme.colorScheme.error
+        RmListRow(
+            title = stringResource(R.string.room_leave_action),
+            titleColor = error,
+            leading = { RoomSettingIcon(R.drawable.ic_room_leave, error) },
+            onClick = { open(RmRoutes.LeaveRoom) },
         )
-        Spacer(Modifier.height(16.dp))
-        RmCard(Modifier.fillMaxWidth()) {
-            Text(
-                stringResource(R.string.nav_theme),
-                modifier = Modifier.semantics { heading() },
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Spacer(Modifier.height(8.dp))
-            val modes = listOf(
-                ThemeMode.System to R.string.nav_theme_system,
-                ThemeMode.Light to R.string.nav_theme_light,
-                ThemeMode.Dark to R.string.nav_theme_dark,
-            )
-            RmSegmented(
-                options = modes.map { (_, label) -> stringResource(label) },
-                selectedIndex = modes.indexOfFirst { (mode, _) -> mode == themeMode },
-                onSelect = { onThemeModeChange(modes[it].first) },
-            )
+    }
+}
+
+@Composable
+private fun RoomSwitchRow(
+    @DrawableRes icon: Int,
+    iconColor: Color,
+    @StringRes label: Int,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 54.dp)
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        RoomSettingIcon(icon, iconColor)
+        Text(stringResource(label), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Switch(
+            checked = checked,
+            onCheckedChange = null,
+            colors = SwitchDefaults.colors(
+                checkedTrackColor = SwitchOnGreen,
+                checkedThumbColor = Color.White,
+                uncheckedTrackColor = NeutralControlTint,
+                uncheckedThumbColor = Color.White,
+                uncheckedBorderColor = Color.Transparent,
+            ),
+        )
+    }
+    HorizontalDivider(Modifier.padding(start = 58.dp), color = RoomMateTheme.colors.separator, thickness = 0.5.dp)
+}
+
+@Composable
+private fun RoomSettingIcon(@DrawableRes icon: Int, background: Color) {
+    Surface(shape = RoundedCornerShape(8.dp), color = background, contentColor = Color.White) {
+        Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
+            Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(17.dp))
         }
     }
 }
@@ -146,12 +212,20 @@ private fun RoomManagement(
             val room = overview.room
             LaunchedEffect(room.name) { onNameChanged(room.name) }
             if (editing) {
-                Text(stringResource(R.string.room_edit), style = MaterialTheme.typography.titleLarge)
-                Spacer(Modifier.height(12.dp))
-                RoomEditor(rooms, room, onCancel = { editing = false }) { saved ->
-                    editing = false
-                    onNameChanged(saved.name)
-                    refresh++
+                Column(
+                    Modifier.padding(horizontal = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.room_edit),
+                        modifier = Modifier.semantics { heading() },
+                        style = MaterialTheme.typography.displaySmall,
+                    )
+                    RoomEditor(rooms, room, onCancel = { editing = false }) { saved ->
+                        editing = false
+                        onNameChanged(saved.name)
+                        refresh++
+                    }
                 }
             } else {
                 RoomOverviewCard(overview)
