@@ -24,6 +24,7 @@
     <string name="room_save">Lưu thay đổi</string>
     <string name="room_cancel">Hủy</string>
     <string name="room_archive">Giải tán phòng</string>
+    <string name="room_system_theme">Theo hệ thống</string>
     <string name="room_dark_theme">Giao diện tối</string>
     <string name="room_leave_action">Rời phòng</string>
     <string name="room_archive_confirmation">Phòng sẽ được lưu trữ và biến mất khỏi danh sách phòng của bạn.</string>

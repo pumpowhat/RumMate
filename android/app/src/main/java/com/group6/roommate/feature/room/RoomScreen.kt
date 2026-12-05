@@ -1,6 +1,7 @@
 package com.group6.roommate.feature.room
 
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,8 +58,11 @@ import com.group6.roommate.ui.components.RmStatus
 import com.group6.roommate.ui.components.StatusChip
 import com.group6.roommate.ui.navigation.RoomPageColumn
 import com.group6.roommate.ui.navigation.RmRoutes
+import com.group6.roommate.ui.theme.ButtonBlue
 import com.group6.roommate.ui.theme.NeutralControlTint
 import com.group6.roommate.ui.theme.RoomMateTheme
+import com.group6.roommate.ui.theme.SettingIconGray
+import com.group6.roommate.ui.theme.SwitchOnGreen
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -100,16 +104,14 @@ internal fun RoomScreen(
             RoomManagement(rooms, roomId, canManage, onNameChanged, onArchived)
             Spacer(Modifier.height(16.dp))
         }
-        RoomSettings(
-            dark = themeMode.isDark(isSystemInDarkTheme()),
-            onDarkChanged = { dark -> onThemeModeChange(if (dark) ThemeMode.Dark else ThemeMode.Light) },
-            open = open,
-        )
+        RoomSettings(themeMode, onThemeModeChange, open)
     }
 }
 
 @Composable
-private fun RoomSettings(dark: Boolean, onDarkChanged: (Boolean) -> Unit, open: (RmRoutes.Feature) -> Unit) {
+private fun RoomSettings(themeMode: ThemeMode, onThemeModeChange: (ThemeMode) -> Unit, open: (RmRoutes.Feature) -> Unit) {
+    val dark = themeMode.isDark(isSystemInDarkTheme())
+    val explicitMode = if (dark) ThemeMode.Dark else ThemeMode.Light
     RmListGroup {
         listOf(
             R.string.nav_invite to RmRoutes.Invite,
@@ -118,32 +120,13 @@ private fun RoomSettings(dark: Boolean, onDarkChanged: (Boolean) -> Unit, open: 
         ).forEach { (label, route) ->
             RmListRow(title = stringResource(label), onClick = { open(route) }, showDivider = true)
         }
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 54.dp)
-                .toggleable(value = dark, role = Role.Switch, onValueChange = onDarkChanged)
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            RoomSettingIcon(R.drawable.ic_nav_moon, Color(0xFF3A3A3C))
-            Text(
-                stringResource(R.string.room_dark_theme),
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Switch(
-                checked = dark,
-                onCheckedChange = null,
-                colors = SwitchDefaults.colors(
-                    checkedTrackColor = Color(0xFF34C759),
-                    checkedThumbColor = Color.White,
-                    uncheckedTrackColor = NeutralControlTint,
-                    uncheckedThumbColor = Color.White,
-                    uncheckedBorderColor = Color.Transparent,
-                ),
-            )
+        // Turning "follow system" off keeps the theme currently on screen.
+        RoomSwitchRow(R.drawable.ic_nav_sun, ButtonBlue, R.string.room_system_theme, themeMode == ThemeMode.System) {
+            onThemeModeChange(if (it) ThemeMode.System else explicitMode)
         }
-        HorizontalDivider(Modifier.padding(start = 58.dp), color = RoomMateTheme.colors.separator, thickness = 0.5.dp)
+        RoomSwitchRow(R.drawable.ic_nav_moon, SettingIconGray, R.string.room_dark_theme, dark) {
+            onThemeModeChange(if (it) ThemeMode.Dark else ThemeMode.Light)
+        }
         val error = MaterialTheme.colorScheme.error
         RmListRow(
             title = stringResource(R.string.room_leave_action),
@@ -152,6 +135,38 @@ private fun RoomSettings(dark: Boolean, onDarkChanged: (Boolean) -> Unit, open: 
             onClick = { open(RmRoutes.LeaveRoom) },
         )
     }
+}
+
+@Composable
+private fun RoomSwitchRow(
+    @DrawableRes icon: Int,
+    iconColor: Color,
+    @StringRes label: Int,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 54.dp)
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        RoomSettingIcon(icon, iconColor)
+        Text(stringResource(label), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Switch(
+            checked = checked,
+            onCheckedChange = null,
+            colors = SwitchDefaults.colors(
+                checkedTrackColor = SwitchOnGreen,
+                checkedThumbColor = Color.White,
+                uncheckedTrackColor = NeutralControlTint,
+                uncheckedThumbColor = Color.White,
+                uncheckedBorderColor = Color.Transparent,
+            ),
+        )
+    }
+    HorizontalDivider(Modifier.padding(start = 58.dp), color = RoomMateTheme.colors.separator, thickness = 0.5.dp)
 }
 
 @Composable
