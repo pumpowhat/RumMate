@@ -78,6 +78,34 @@ export class CreateAbsenceDto {
   note?: string | null;
 }
 
+export class UpdateMoveInDto {
+  @ApiProperty({
+    type: String,
+    format: 'date',
+    nullable: true,
+    example: '2026-11-01',
+    description:
+      'First day living in the room. null falls back to the local join date.',
+  })
+  @ValidateIf((dto: UpdateMoveInDto) => dto.moveInOn !== null)
+  @IsLocalDate()
+  moveInOn!: string | null;
+}
+
+export class MoveInResponseDto {
+  @ApiProperty({ format: 'uuid', description: 'Room membership ID' })
+  memberId!: string;
+
+  @ApiProperty({ type: String, format: 'date', nullable: true })
+  moveInOn!: string | null;
+
+  @ApiProperty({
+    format: 'date',
+    description: 'Move-in date, or the local join date when it is not set',
+  })
+  stayStart!: string;
+}
+
 export class RejectAbsenceDto {
   @ApiProperty({ maxLength: 500, example: 'Tuần đó tới lượt bạn trực' })
   @Transform(trim)

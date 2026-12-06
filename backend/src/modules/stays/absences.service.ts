@@ -75,6 +75,12 @@ export class AbsencesService {
     let id: string;
     try {
       id = await this.db.transaction(async (tx) => {
+        // Serialises with move-in date changes (StaysService.setMoveIn).
+        await tx
+          .select({ id: roomMembers.id })
+          .from(roomMembers)
+          .where(eq(roomMembers.id, member.id))
+          .for('update');
         const stayStart = (
           await this.stays.activeStayStarts(member.roomId, [member.id], tx)
         ).get(member.id);

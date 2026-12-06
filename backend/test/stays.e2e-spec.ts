@@ -36,6 +36,11 @@ describe('Stays and absences (e2e)', () => {
         .post(`${base}${path}`)
         .set('Authorization', tokens[who])
         .send(body),
+    patch: (path: string, body: object = {}) =>
+      request(app.getHttpServer())
+        .patch(`${base}${path}`)
+        .set('Authorization', tokens[who])
+        .send(body),
     get: (path: string) =>
       request(app.getHttpServer())
         .get(`${base}${path}`)
@@ -319,6 +324,53 @@ describe('Stays and absences (e2e)', () => {
     expect(body.shares.map((s: { weight: number }) => s.weight)).toEqual([
       28, 20, 15,
     ]);
+  });
+
+  it('lets a member set and clear their own move-in date', async () => {
+    const moveIn = (who: keyof typeof tokens, moveInOn: unknown) =>
+      as(who).patch('/members/me/move-in', { moveInOn });
+
+    // Chi's first pending or approved absence starts on 20 Nov.
+    const { body } = await moveIn('chi', '2026-11-18').expect(200);
+    expect(body).toEqual({
+      memberId: chi,
+      moveInOn: '2026-11-18',
+      stayStart: '2026-11-18',
+    });
+    const calendar = await as('chi').get('/stays?month=2026-11').expect(200);
+    const chiStay = calendar.body.members.find(
+      (m: { member: { id: string } }) => m.member.id === chi,
+    );
+    expect(chiStay).toMatchObject({ stayStart: '2026-11-18', presentDays: 13 });
+
+    const late = await moveIn('chi', '2026-11-21').expect(422);
+    expect(late.body.details).toEqual([
+      {
+        field: 'moveInOn',
+        message: 'moveInOn must be on or before your first absence, 2026-11-20',
+      },
+    ]);
+    await moveIn('chi', '2099-01-01').expect(422);
+    await moveIn('chi', '2026-02-30').expect(400);
+    await as('chi').patch('/members/me/move-in', {}).expect(400);
+
+    // null falls back to the join date (today), which is after An's
+    // approved 25 Nov absence, so it is refused and nothing changes.
+    const cleared = await moveIn('an', null).expect(422);
+    expect(cleared.body.message).toBe(
+      'moveInOn must be on or before your first absence, 2026-11-25',
+    );
+    const after = await as('an').get('/stays?month=2026-11').expect(200);
+    expect(after.body.members[0]).toMatchObject({
+      member: { id: an },
+      stayStart: '2026-10-01',
+    });
+
+    await request(app.getHttpServer())
+      .patch(`/api/v1/rooms/${randomUUID()}/members/me/move-in`)
+      .set('Authorization', tokens.an)
+      .send({ moveInOn: '2026-10-01' })
+      .expect(403);
   });
 
   it('validates the month and defaults to the current one', async () => {
