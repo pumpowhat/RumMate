@@ -37,7 +37,7 @@
 
 - **Dữ liệu và realtime:** PostgreSQL lưu dữ liệu quan hệ giữa phòng, thành viên, khoản chi, công nợ; dùng transaction để số dư không bị lệch khi nhiều người thao tác cùng lúc. WebSocket cho chat nhóm; scheduled job sinh kỳ thu định kỳ, xoay lịch trực, nhắc hạn. Thông báo đẩy gửi qua Firebase Cloud Messaging, chỉ làm kênh truyền tới điện thoại, không lưu dữ liệu ứng dụng.
 
-- **Lưu trữ ảnh, OCR và triển khai:** ảnh hóa đơn và minh chứng lưu trên server của nhóm (hoặc MinIO); nhận diện chữ trên hóa đơn bằng thư viện Google ML Kit Text Recognition chạy trên thiết bị; đóng gói bằng Docker, tài liệu API bằng Swagger/OpenAPI.
+- **Lưu trữ ảnh, OCR và triển khai:** ảnh hóa đơn và minh chứng lưu trên server của nhóm (hoặc MinIO); ứng dụng chỉ chụp và tải ảnh hóa đơn lên, server nhận diện chữ bằng Tesseract OCR; đóng gói bằng Docker, tài liệu API bằng Swagger/OpenAPI.
 
 - **Vai trò người dùng:**
 
@@ -95,7 +95,7 @@
 
 3) **Feature 3: Mời và duyệt thành viên.** Mời người khác vào phòng bằng mã hoặc QR, chủ phòng duyệt yêu cầu.
 
-   * **Thao tác:** Sinh mã mời và QR có hạn dùng, quét QR để gửi yêu cầu tham gia, chủ phòng duyệt hoặc từ chối, xem danh sách thành viên.
+   * **Thao tác:** Sinh mã mời và QR có hạn dùng (QR chứa liên kết mời), quét QR bằng camera điện thoại để mở ứng dụng và gửi yêu cầu tham gia, chủ phòng duyệt hoặc từ chối, xem danh sách thành viên.
 
    * **Dữ liệu:** lưu mã mời, yêu cầu tham gia và trạng thái (chờ/duyệt/từ chối).
 
@@ -257,9 +257,9 @@
 
 - Firebase Cloud Messaging – kênh gửi thông báo đẩy tới Android: https\://firebase.google.com/docs/cloud-messaging
 
-- Google ML Kit Text Recognition v2 – nhận diện chữ trên hóa đơn: https\://developers.google.com/ml-kit/vision/text-recognition/v2
+- Tesseract OCR – nhận diện chữ trên hóa đơn ở server: https\://github.com/tesseract-ocr/tesseract
 
-- ML Kit Barcode Scanning – quét mã QR mời thành viên: https\://developers.google.com/ml-kit/vision/barcode-scanning
+- Android deep links – mở ứng dụng từ mã QR mời: https\://developer.android.com/training/app-links/deep-linking
 
 - MPAndroidChart – thư viện biểu đồ cho báo cáo tài chính: https\://github.com/PhilJay/MPAndroidChart
 

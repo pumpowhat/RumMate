@@ -271,7 +271,7 @@ flowchart LR
 | **Actor** | Member (sender) |
 | **Precondition** | Signed in, active member of the room, has the `expense.create` permission |
 | **Trigger** | Taps **Upload receipt** in the chat toolbar |
-| **Main flow** | 1. Takes or picks a photo. 2. The app runs ML Kit OCR on the device. 3. The app uploads the image and the recognised text. 4. The server extracts total, date and store, suggests a category and checks for duplicates. 5. The server posts the image to the chat and creates a **draft expense** (payer = sender, room's default split). 6. The sender reviews or edits the fields and confirms. 7. The expense and its splits are saved in one transaction and balances update. 8. The room is notified and the chat card turns into an expense card. |
+| **Main flow** | 1. Takes or picks a photo. 2. The app uploads the image. 3. The server reads the text with OCR. 4. The server extracts total, date and store, suggests a category and checks for duplicates. 5. The server posts the image to the chat and creates a **draft expense** (payer = sender, room's default split). 6. The sender reviews or edits the fields and confirms. 7. The expense and its splits are saved in one transaction and balances update. 8. The room is notified and the chat card turns into an expense card. |
 | **Alternative flows** | **4a.** No text or no total found → the manual expense form opens with the photo attached. **4b.** Possible duplicate → a warning shows the matching expense. The sender can still confirm or cancel. **6a.** The sender cancels → the draft becomes `CANCELLED` and the image stays in the chat. |
 | **Postcondition** | Exactly one expense is linked to the receipt and the chat message. Each member's share is recorded. |
 
@@ -308,14 +308,12 @@ flowchart TB
         Repo["Repositories<br/>single source of truth for the UI"]
         Net["REST client"]
         WS["Socket.IO client"]
-        Cache[("Local cache")]
-        MLK["Google ML Kit<br/>Text Recognition + Barcode"]
+        Cache[("Local cache<br/>Room")]
         FCMc["FCM receiver"]
         UI --> Repo
         Repo --> Net
         Repo --> WS
         Repo --> Cache
-        UI --> MLK
     end
 
     subgraph Server["Backend: Docker"]
@@ -323,10 +321,12 @@ flowchart TB
         API["NestJS REST API<br/>JWT, Guards, ValidationPipe"]
         GW["WebSocket gateway<br/>Socket.IO, one channel per room"]
         JOBS["Scheduler<br/>@nestjs/schedule"]
+        OCR["Receipt OCR<br/>Tesseract"]
         DOM["Domain modules<br/>rooms, finance, chores, inventory..."]
         API --> DOM
         GW --> DOM
         JOBS --> DOM
+        DOM --> OCR
     end
 
     DB[("PostgreSQL")]
@@ -351,15 +351,15 @@ flowchart TB
 
 - **No BaaS for app data.** All app data lives in our PostgreSQL. Firebase is used **only** to deliver push notifications, and no app data is stored there.
 - **The server is the source of truth for money.** The client never computes final balances. It only displays what the server returns.
-- **OCR runs on the device, parsing runs on the server.** ML Kit reads the text on the phone, which is fast, free and works offline. The rules that extract fields run on the backend so they can be fixed or improved without releasing a new app version.
+- **OCR and parsing run on the server.** The app only takes the photo and uploads it, so it needs no on-device ML library and stays within the course scope. The server reads the text with Tesseract and extracts the fields with rules that can be fixed without releasing a new app version.
 - **REST for commands, WebSocket for events.** All writes go through REST, where they are validated, authorized and transactional. The gateway only broadcasts what changed.
 
 ### 5.2 Tech stack
 
 | Layer | Technology |
 | --- | --- |
-| Mobile | Kotlin + Jetpack Compose (Material 3), MVVM + Repository, AGP 9 / Gradle 9, minSdk 27 |
-| On-device ML | Google ML Kit Text Recognition v2 (receipts), ML Kit Barcode Scanning (QR invites) |
+| Mobile | Kotlin + Jetpack Compose (Material 3), Navigation Compose, MVVM (`@HiltViewModel`) + Repository, Retrofit + kotlinx.serialization, Coroutines + Flow, Hilt, DataStore, Room, Coil; AGP 9 / Gradle 9, minSdk 27. Techniques per feature: [docs/android-tech.md](docs/android-tech.md) |
+| QR invites | Deep link `roommate://join?code=…` rendered as a QR by the server, opened by the phone's camera through an `intent-filter` |
 | Charts | MPAndroidChart |
 | Backend | Node.js (LTS) + **NestJS 12** + TypeScript (ESM), Vitest, oxlint |
 | Auth | `@nestjs/jwt` + Passport (access/refresh JWT), `google-auth-library` for Google ID tokens |
@@ -368,6 +368,7 @@ flowchart TB
 | Database | PostgreSQL |
 | Realtime | `@nestjs/websockets` + Socket.IO |
 | Jobs | `@nestjs/schedule` (cron) |
+| Receipt OCR | Tesseract (Vietnamese + English) on the server |
 | Push | Firebase Cloud Messaging via `firebase-admin` |
 | File storage | MinIO (S3-compatible) or server disk |
 | API docs | Swagger / OpenAPI via `@nestjs/swagger` |
@@ -445,14 +446,10 @@ flowchart LR
     subgraph Presentation
         S["Screens"] --> VM["ViewModel<br/>UI state"]
     end
-    subgraph Domain
-        UC["Use cases<br/>optional, for complex flows"]
-    end
     subgraph Data
-        R["Repository"] --> REM["Remote<br/>REST + Socket.IO"]
-        R --> LOC["Local cache"]
+        R["Repository"] --> REM["Remote<br/>Retrofit + Socket.IO"]
+        R --> LOC["Local cache<br/>Room"]
     end
-    VM --> UC --> R
     VM --> R
 ```
 
@@ -711,7 +708,7 @@ erDiagram
 
 F1 uses the verified Google subject as the provider identity and links by email only after the server verifies the provider's email claim and the account-linking requirements. Store hashes for refresh and account action tokens. To rotate, lock the user row, check that the user is active, and verify the presented token hash. Revoke the current token with `ROTATED` and insert its successor in the same family in one transaction. If the presented token was already rotated, revoke the family's remaining live token before returning the authentication failure. Keep rotated token hashes at least as long as the family has a usable token. Logout revokes a family. Account lock and password reset revoke all user families under the same lock.
 
-Constrain the permission array to distinct, non-null keys from §7.6. The `OWNER` role grants owner-only actions. The **Treasurer** chip follows `fund.manage`. The room picker uses both active memberships and pending requests. QR is rendered from the invite code. The approval count and remaining capacity are derived from pending joins and active memberships.
+Constrain the permission array to distinct, non-null keys from §7.6. The `OWNER` role grants owner-only actions. The **Treasurer** chip follows `fund.manage`. The room picker uses both active memberships and pending requests. The server renders the QR of the deep link `roommate://join?code=…`; scanning it with the phone's camera opens the app's join screen. The approval count and remaining capacity are derived from pending joins and active memberships.
 
 #### Constraints and indexes: stays, leaving and ownership
 
@@ -1456,7 +1453,7 @@ Finding the true global minimum is NP-hard in general. The greedy approach is th
 
 ```mermaid
 flowchart TB
-    A["Photo from chat"] --> B["ML Kit on device<br/>text blocks + lines"]
+    A["Photo from chat<br/>uploaded"] --> B["Server OCR (Tesseract)<br/>text lines"]
     B --> C{"Any text?"}
     C -->|"no"| M["Manual expense form<br/>photo attached"]
     C -->|"yes"| D["Server-side rule parser"]
@@ -1603,19 +1600,16 @@ sequenceDiagram
     autonumber
     actor S as Sender
     participant App as Android app
-    participant ML as ML Kit (on device)
     participant API as NestJS API
     participant DB as PostgreSQL
     participant WS as Socket.IO
     participant FCM as FCM
 
     S->>App: Tap "Upload receipt", take photo
-    App->>ML: Recognise text
-    ML-->>App: Text blocks
     App->>API: POST /files (image)
     API-->>App: fileId
-    App->>API: POST /rooms/:id/receipts { fileId, ocrText }
-    API->>API: Parse total, date, store, guess category
+    App->>API: POST /rooms/:id/receipts { fileId }
+    API->>API: OCR (Tesseract), parse total, date, store, guess category
     API->>DB: Duplicate check (hash, total+date+store)
     API->>DB: TX: insert MESSAGE(RECEIPT) + RECEIPT_SCAN(DRAFT)
     API-->>WS: message:new → room:id (pending card)
@@ -1802,6 +1796,7 @@ RoomMate/
 │
 ├── docs/
 │   ├── proposal.md                  # project proposal (feature list)
+│   ├── android-tech.md              # Android techniques per feature (course scope)
 │   └── diagrams/
 ├── docker-compose.yml               # local PostgreSQL
 ├── CLAUDE.md
@@ -1924,6 +1919,6 @@ TZ=Asia/Ho_Chi_Minh
 - [NestJS documentation](https://docs.nestjs.com) ([WebSockets](https://docs.nestjs.com/websockets/gateways), [Task scheduling](https://docs.nestjs.com/techniques/task-scheduling), [OpenAPI](https://docs.nestjs.com/openapi/introduction))
 - [PostgreSQL documentation](https://www.postgresql.org/docs/)
 - [Firebase Cloud Messaging](https://firebase.google.com/docs/cloud-messaging)
-- [ML Kit Text Recognition v2](https://developers.google.com/ml-kit/vision/text-recognition/v2)
-- [ML Kit Barcode Scanning](https://developers.google.com/ml-kit/vision/barcode-scanning)
+- [Tesseract OCR](https://github.com/tesseract-ocr/tesseract)
+- [Android deep links](https://developer.android.com/training/app-links/deep-linking)
 - [MPAndroidChart](https://github.com/PhilJay/MPAndroidChart)
