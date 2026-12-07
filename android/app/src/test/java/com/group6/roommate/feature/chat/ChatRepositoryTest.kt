@@ -60,7 +60,7 @@ class ChatRepositoryTest {
         assertTrue(multipart.getHeader("Content-Type").orEmpty().startsWith("multipart/form-data; boundary="))
         val parts = multipart.body.readUtf8()
         assertTrue(parts.contains("name=\"roomId\"") && parts.contains("r1"))
-        assertTrue(parts.contains("name=\"file\"; filename=\"photo\"") && parts.contains("bytes"))
+        assertTrue(parts.contains("name=\"file\"; filename=\"photo.jpg\"") && parts.contains("bytes"))
         val posted = next("POST", "/api/v1/rooms/r1/messages").body.readUtf8()
         assertEquals(json.parseToJsonElement("""{"type":"IMAGE","fileIds":["f1"]}""").jsonObject, json.parseToJsonElement(posted).jsonObject)
         next("GET", "/api/v1/files/f1/url")

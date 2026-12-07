@@ -1,14 +1,8 @@
 package com.group6.roommate.feature.chat
 
-import android.content.ContentResolver
-import android.net.Uri
 import com.group6.roommate.core.network.ApiCall
 import com.group6.roommate.core.network.ApiResult
-import java.io.ByteArrayOutputStream
-import java.io.IOException
 import javax.inject.Inject
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
@@ -26,7 +20,6 @@ import retrofit2.http.Path
 import retrofit2.http.Query
 
 internal const val ChatPageSize = 20
-private const val MaxPhotoBytes = 10 * 1024 * 1024
 private const val ChunkSize = 64 * 1024
 
 @Serializable
@@ -84,24 +77,6 @@ internal interface ChatApi {
     suspend fun photoUrl(@Path("id") id: String): Response<ChatPhotoUrl>
 }
 
-internal class PhotoTooLarge : IOException()
-
-internal suspend fun readChatPhoto(resolver: ContentResolver, uri: Uri): ByteArray =
-    withContext(Dispatchers.IO) {
-        val input = resolver.openInputStream(uri) ?: throw IOException("Cannot read selected photo")
-        input.use { source ->
-            val output = ByteArrayOutputStream()
-            val chunk = ByteArray(ChunkSize)
-            while (true) {
-                val count = source.read(chunk)
-                if (count == -1) break
-                if (output.size() + count > MaxPhotoBytes) throw PhotoTooLarge()
-                output.write(chunk, 0, count)
-            }
-            output.toByteArray()
-        }
-    }
-
 internal class ChatRepository @Inject constructor(
     private val retrofit: Retrofit,
     private val call: ApiCall,
@@ -119,7 +94,7 @@ internal class ChatRepository @Inject constructor(
 
     suspend fun upload(roomId: String, bytes: ByteArray, progress: (Float) -> Unit): ApiResult<UploadedChatPhoto?> {
         val photo = object : RequestBody() {
-            override fun contentType() = "application/octet-stream".toMediaType()
+            override fun contentType() = "image/jpeg".toMediaType()
             override fun contentLength() = bytes.size.toLong()
 
             override fun writeTo(sink: BufferedSink) {
@@ -133,7 +108,7 @@ internal class ChatRepository @Inject constructor(
             }
         }
         return call {
-            api.upload(roomId.toRequestBody(), MultipartBody.Part.createFormData("file", "photo", photo))
+            api.upload(roomId.toRequestBody(), MultipartBody.Part.createFormData("file", "photo.jpg", photo))
         }
     }
 

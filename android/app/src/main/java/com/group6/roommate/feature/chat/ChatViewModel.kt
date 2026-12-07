@@ -131,7 +131,7 @@ internal class ChatViewModel @Inject constructor(
                     photo.capture?.delete()
                     pendingPhoto = PendingPhoto.Bytes(bytes)
                 }
-            } catch (_: PhotoTooLarge) {
+            } catch (_: InvalidChatPhoto) {
                 discardPhoto()
                 failPhoto(ChatSendError.InvalidPhoto)
                 return null
