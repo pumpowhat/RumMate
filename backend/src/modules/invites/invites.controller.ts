@@ -124,7 +124,7 @@ export class InviteCodesController {
   @ApiOperation({
     summary: 'Request to join a room using an invite',
     description:
-      'A request expires after seven days. An existing unexpired pending request is returned without using another invite use.',
+      'A request expires after seven days. Each new request uses one invite use, even if it is later rejected or expires. An existing unexpired pending request is returned without using another invite use.',
   })
   @ApiCreatedResponse({ type: JoinRequestResponseDto })
   @ApiBadRequestResponse({ description: 'source must be QR or CODE' })

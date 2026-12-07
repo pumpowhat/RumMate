@@ -21,7 +21,8 @@ export class CreateInviteDto {
     type: 'integer',
     minimum: 1,
     maximum: MAX_POSTGRES_INTEGER,
-    description: 'Omit for unlimited uses.',
+    description:
+      'Omit for unlimited uses. Every new join request uses one, even if it is later rejected or expires; a retry that returns the pending request does not.',
   })
   @ValidateIf((_dto, value: unknown) => value !== undefined)
   @IsInt()
@@ -60,7 +61,13 @@ export class InviteResponseDto {
   @ApiProperty({ type: String, format: 'date-time' })
   expiresAt!: Date;
 
-  @ApiProperty({ type: 'integer', minimum: 1, nullable: true })
+  @ApiProperty({
+    type: 'integer',
+    minimum: 1,
+    nullable: true,
+    description:
+      'Null for unlimited. Counts every join request made with this code, rejected and expired ones included.',
+  })
   maxUses!: number | null;
 
   @ApiProperty({ example: 'roommate://join?code=RUM-ABCD-EFGH-JKMN' })
