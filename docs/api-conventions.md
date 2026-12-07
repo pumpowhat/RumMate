@@ -103,3 +103,15 @@ A member can set one reaction per message. Repeating its emoji removes it, and
 a different emoji replaces it. Only the room owner can toggle a pin. A read
 request advances the member's cursor to the target message if it is newer than
 the current cursor.
+
+## Expenses (F12)
+
+| Route under `/api/v1` | Response |
+| --- | --- |
+| `POST /rooms/:roomId/expenses` | `201` with the expense and its splits. Needs `expense.create`. `payerMemberId` defaults to the caller and need not be in the split. The split fields follow `preview-split`. The expense, its splits and the balance changes are saved in one transaction. |
+| `GET /rooms/:roomId/expenses` | Live expenses, latest `spentOn` first, with the caller's `myShare`. Optional `category`. The cursor also encodes `spentOn`, so pass `nextCursor` back unchanged. |
+| `GET /rooms/:roomId/expenses/:id` | The expense with every member's `share` and `weight`. |
+| `PATCH /rooms/:roomId/expenses/:id` | The updated expense. Only its recorder or the owner may edit. `amount`, `splitMode` and `members` replace the split and must be sent together (`400` otherwise). Use `null` to clear `note` or `receiptFileId`. |
+| `DELETE /rooms/:roomId/expenses/:id` | `204`. Only its recorder or the owner. Hides the expense, keeps the splits and reverses the balance changes. |
+
+Every write locks the affected `member_balances` rows in `member_id` order. An inactive payer or split member, a `spentOn` after today or a `receiptFileId` from another room returns `422`. Changing the balance of a member who has left returns `409`.
