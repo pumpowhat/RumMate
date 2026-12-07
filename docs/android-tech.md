@@ -62,7 +62,7 @@ Already in the code and kept, outside the core lessons: the token refresh in `co
 | F2 Rooms | Khang | Done: room picker, create/edit form, archive `AlertDialog`. Move `RoomEditorModel` and `RoomArchiveModel` to `@HiltViewModel` |
 | F3 Invite and approve | Khang | Show the invite QR as an image from the server (Coil); it encodes `roommate://join?code=…`. Share the link or code with an `ACTION_SEND` Intent. `intent-filter` in `AndroidManifest.xml` + Navigation Compose `deepLinks` open the join screen. Manual code entry as a fallback. Join request list with approve/reject. No in-app scanner |
 | F4 Permissions | Khang | Permission matrix with `Switch`/`Checkbox`, remove member and transfer ownership behind `AlertDialog`, history list |
-| F5 Stay calendar | Nghĩa | Month grid with `LazyVerticalGrid`, `DateRangePicker` for absence requests, approve/reject |
+| F5 Stay calendar | Nghĩa | Done: month grid with `LazyVerticalGrid`, absence form in a `ModalBottomSheet` with `DateRangePicker`, move-in `DatePickerDialog`, approve/reject `AlertDialog` |
 | F6 Leave room | Nghĩa | Settlement summary from the server, successor chosen with `RadioButton`, confirm `AlertDialog` |
 | F7 Chat | Nhật | `LazyColumn(reverseLayout = true)`; send through REST; receive `message:*` events from the Socket.IO client as a `Flow` in the repository; cache recent messages in Room; photo messages through photo pick + upload; quick actions open F12, F13 and F9 |
 | F8 Announcements | Khang | List with pin and read count, form with photo, delete `AlertDialog` |

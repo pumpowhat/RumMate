@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stay_month_title">Tháng %1$d, %2$d</string>
+    <string name="stay_today">Hôm nay %1$s</string>
+    <string name="stay_previous_month">Tháng trước</string>
+    <string name="stay_next_month">Tháng sau</string>
+    <string name="stay_weekday_mon">T2</string>
+    <string name="stay_weekday_tue">T3</string>
+    <string name="stay_weekday_wed">T4</string>
+    <string name="stay_weekday_thu">T5</string>
+    <string name="stay_weekday_fri">T6</string>
+    <string name="stay_weekday_sat">T7</string>
+    <string name="stay_weekday_sun">CN</string>
+    <string name="stay_day_absences">Ngày %1$d, %2$d người vắng</string>
+    <string name="stay_legend_away">%1$s vắng</string>
+    <string name="stay_legend_requested">%1$s xin vắng</string>
+    <string name="stay_you">Bạn</string>
+
+    <string name="stay_members_heading">THÀNH VIÊN</string>
+    <string name="stay_member_days">Ở từ %1$s · %2$d ngày ở trong tháng</string>
+    <string name="stay_move_in_title">Ngày chuyển vào của bạn</string>
+    <string name="stay_move_in_edit">Sửa</string>
+    <string name="stay_move_in_saved">Đã lưu ngày chuyển vào</string>
+
+    <string name="stay_requests_heading">ĐƠN VẮNG MẶT</string>
+    <string name="stay_requests_empty">Chưa có đơn vắng mặt nào.</string>
+    <string name="stay_requests_failed">Chưa tải được danh sách đơn.</string>
+    <string name="stay_partial_failed">Một phần dữ liệu chưa tải được</string>
+    <string name="stay_request_title">%1$s · %2$s</string>
+    <string name="stay_request_range">%1$s – %2$s · %3$d ngày</string>
+    <string name="stay_request_rejected_reason">Lý do từ chối: %1$s</string>
+    <string name="stay_footer">Lịch ở dùng để chia tiền theo số ngày ở (F12) và tự bỏ qua người vắng khi xoay lịch trực (F21).</string>
+
+    <string name="stay_status_pending">Chờ duyệt</string>
+    <string name="stay_status_approved">Đã duyệt</string>
+    <string name="stay_status_rejected">Đã từ chối</string>
+    <string name="stay_status_cancelled">Đã hủy</string>
+    <string name="stay_status_expired">Hết hạn</string>
+
+    <string name="stay_reason_hometown">Về quê</string>
+    <string name="stay_reason_business_trip">Công tác</string>
+    <string name="stay_reason_travel">Du lịch</string>
+    <string name="stay_reason_other">Khác</string>
+
+    <string name="stay_approve">Duyệt</string>
+    <string name="stay_reject">Từ chối</string>
+    <string name="stay_cancel_request">Hủy đơn</string>
+    <string name="stay_approved">Đã duyệt đơn vắng</string>
+    <string name="stay_rejected">Đã từ chối đơn vắng</string>
+    <string name="stay_cancelled">Đã hủy đơn vắng</string>
+    <string name="stay_reject_title">Từ chối đơn vắng</string>
+    <string name="stay_reject_reason">Lý do từ chối</string>
+    <string name="stay_reject_reason_required">Nhập lý do từ chối</string>
+    <string name="stay_close">Đóng</string>
+    <string name="stay_ok">Chọn</string>
+
+    <string name="stay_new_absence">Đăng ký vắng</string>
+    <string name="stay_form_title">Đăng ký vắng mặt</string>
+    <string name="stay_form_reason">Lý do</string>
+    <string name="stay_form_dates">Thời gian</string>
+    <string name="stay_form_pick_dates">Chọn ngày vắng</string>
+    <string name="stay_form_range">%1$s – %2$s</string>
+    <string name="stay_form_note">Ghi chú</string>
+    <string name="stay_form_note_other">Ghi chú (bắt buộc khi chọn Khác)</string>
+    <string name="stay_form_hint">Ngày vắng sẽ được trừ khi chia tiền theo ngày ở và bỏ qua khi xoay lịch trực.</string>
+    <string name="stay_form_submit">Gửi đăng ký</string>
+    <string name="stay_form_dates_required">Chọn ngày bắt đầu và ngày kết thúc</string>
+    <string name="stay_form_note_required">Nhập ghi chú cho lý do Khác</string>
+    <string name="stay_sent">Đã gửi đơn vắng, chờ chủ phòng duyệt</string>
+    <string name="stay_recorded">Đã ghi nhận lịch vắng</string>
+
+    <string name="stay_error_overlap">Những ngày này trùng với một đơn vắng khác</string>
+    <string name="stay_error_before_move_in">Ngày vắng phải từ ngày chuyển vào của bạn trở đi</string>
+    <string name="stay_error_too_long">Một đơn vắng tối đa 366 ngày</string>
+    <string name="stay_error_move_in_after_absence">Ngày chuyển vào phải trước đơn vắng đầu tiên của bạn</string>
+    <string name="stay_error_already_handled">Đơn này đã được xử lý</string>
+    <string name="stay_error_forbidden">Bạn không có quyền làm việc này</string>
+    <string name="stay_error_network">Không kết nối được máy chủ, thử lại sau</string>
+    <string name="stay_error_generic">Có lỗi xảy ra, thử lại sau</string>
+    <string name="stay_load_failed">Không tải được lịch ở</string>
+    <string name="stay_retry">Thử lại</string>
+    <string name="stay_demo">Đăng nhập và chọn một phòng thật để xem lịch ở.</string>
+</resources>
