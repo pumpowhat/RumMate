@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -19,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
@@ -52,56 +54,65 @@ internal fun RoomPage(
     theme: ThemeControls,
     onBack: (() -> Unit)?,
     content: @Composable () -> Unit,
+    compact: Boolean = false,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     val scheme = MaterialTheme.colorScheme
     val room = LocalRoomToolbar.current
+    val titleContent: @Composable () -> Unit = {
+        Text(stringResource(title), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    val navigationIcon: @Composable () -> Unit = {
+        if (onBack == null) {
+            Surface(
+                onClick = room.onPickRoom,
+                modifier = Modifier.padding(horizontal = 8.dp),
+                shape = CircleShape,
+                color = scheme.surface,
+            ) {
+                Text(
+                    "${room.name}  ▾",
+                    Modifier.widthIn(max = if (compact) 140.dp else 220.dp).padding(horizontal = 12.dp, vertical = 7.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        } else {
+            NavBackButton(onBack)
+        }
+    }
+    val actions: @Composable RowScope.() -> Unit = {
+        val dark = theme.dark.value
+        IconButton(onClick = theme::toggle) {
+            Icon(
+                painterResource(if (dark) R.drawable.ic_nav_sun else R.drawable.ic_nav_moon),
+                contentDescription = stringResource(
+                    if (dark) R.string.nav_light_mode else R.string.nav_dark_mode,
+                ),
+                tint = scheme.primary,
+            )
+        }
+    }
+    val colors = TopAppBarDefaults.topAppBarColors(
+        containerColor = scheme.background,
+        scrolledContainerColor = scheme.surface,
+    )
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        modifier = if (compact) Modifier else Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = scheme.background,
         topBar = {
-            LargeTopAppBar(
-                title = {
-                    Text(stringResource(title), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                },
-                navigationIcon = {
-                    if (onBack == null) {
-                        Surface(
-                            onClick = room.onPickRoom,
-                            modifier = Modifier.padding(horizontal = 8.dp),
-                            shape = CircleShape,
-                            color = scheme.surface,
-                        ) {
-                            Text(
-                                "${room.name}  ▾",
-                                Modifier.widthIn(max = 220.dp).padding(horizontal = 12.dp, vertical = 7.dp),
-                                style = MaterialTheme.typography.labelLarge,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    } else {
-                        NavBackButton(onBack)
-                    }
-                },
-                actions = {
-                    val dark = theme.dark.value
-                    IconButton(onClick = theme::toggle) {
-                        Icon(
-                            painterResource(if (dark) R.drawable.ic_nav_sun else R.drawable.ic_nav_moon),
-                            contentDescription = stringResource(
-                                if (dark) R.string.nav_light_mode else R.string.nav_dark_mode,
-                            ),
-                            tint = scheme.primary,
-                        )
-                    }
-                },
-                scrollBehavior = scrollBehavior,
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = scheme.background,
-                    scrolledContainerColor = scheme.surface,
-                ),
-            )
+            if (compact) {
+                TopAppBar(titleContent, navigationIcon = navigationIcon, actions = actions, colors = colors)
+            } else {
+                LargeTopAppBar(
+                    title = titleContent,
+                    navigationIcon = navigationIcon,
+                    actions = actions,
+                    scrollBehavior = scrollBehavior,
+                    colors = colors,
+                )
+            }
         },
     ) { padding ->
         Box(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize()) {

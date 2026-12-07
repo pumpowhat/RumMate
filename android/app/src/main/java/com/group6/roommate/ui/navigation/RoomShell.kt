@@ -149,7 +149,13 @@ private fun RoomTabsHost(
             popExitTransition = { if (changesTab()) rmTabExit() else rmScreenExit(popping = true) },
         ) {
             navigation<RmRoutes.ChatTab>(startDestination = RmRoutes.Chat) {
-                roomPage<RmRoutes.Chat>(R.string.nav_chat, theme) { ChatScreen(open) }
+                roomPage<RmRoutes.Chat>(R.string.nav_chat, theme, compact = room.roomId != DEMO_ROOM_ID) {
+                    if (room.roomId == DEMO_ROOM_ID) {
+                        RoomPageColumn { FeatureLinks(open, R.string.nav_receipt to RmRoutes.Receipt) }
+                    } else {
+                        ChatScreen(room.roomId, open)
+                    }
+                }
                 roomPage<RmRoutes.Receipt>(R.string.nav_receipt, theme, back)
             }
             navigation<RmRoutes.ExpensesTab>(startDestination = RmRoutes.Expenses) {
@@ -197,9 +203,10 @@ private inline fun <reified T : RmRoutes.Feature> NavGraphBuilder.roomPage(
     @StringRes title: Int,
     theme: ThemeControls,
     noinline back: (() -> Unit)? = null,
+    compact: Boolean = false,
     noinline content: @Composable () -> Unit = {},
 ) {
-    composable<T> { RoomPage(title, theme, back, content) }
+    composable<T> { RoomPage(title, theme, back, content, compact) }
 }
 
 @Composable

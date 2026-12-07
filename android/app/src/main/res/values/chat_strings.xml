@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_empty">Chưa có tin nhắn</string>
+    <string name="chat_load_failed">Không tải được tin nhắn. Hãy kiểm tra kết nối.</string>
+    <string name="chat_history_failed">Không tải được tin nhắn cũ.</string>
+    <string name="chat_send_failed">Chưa gửi được tin nhắn. Hãy kiểm tra kết nối.</string>
+    <string name="chat_upload_failed">Chưa gửi được ảnh. Hãy kiểm tra kết nối.</string>
+    <string name="chat_invalid_photo">Ảnh phải là JPEG, PNG hoặc WebP, tối đa 10 MB</string>
+    <string name="chat_photo_unavailable">Không mở được ảnh. Hãy chọn ảnh hoặc thử chụp lại.</string>
+    <string name="chat_uploading">Đang tải ảnh lên…</string>
+    <string name="chat_input_label">Tin nhắn</string>
+    <string name="chat_hint">Nhắn tin cho cả phòng…</string>
+    <string name="chat_send">Gửi</string>
+    <string name="chat_pick_photo">Ảnh</string>
+    <string name="chat_take_photo">Chụp</string>
+    <string name="chat_receipt">Tải hóa đơn</string>
+    <string name="chat_image">Ảnh trong tin nhắn</string>
+    <string name="chat_image_failed">Không tải được ảnh</string>
+    <string name="chat_retry">Thử lại</string>
+</resources>
