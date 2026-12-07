@@ -1,15 +1,37 @@
-import { Injectable } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, asc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, lte, min, sql } from 'drizzle-orm';
+import type { RoomMembership } from '../../common/guards/access.types.js';
 import type { Database, Transaction } from '../../database/database.types.js';
 import { users } from '../../database/schema/identity.js';
 import { roomMembers } from '../../database/schema/rooms.js';
 import { absences } from '../../database/schema/stays.js';
 import type {
   CalendarAbsenceDto,
+  MoveInResponseDto,
   StayCalendarResponseDto,
 } from './dto/stays.dto.js';
-import { monthRange, presentDays, type DateRange } from './stay-days.js';
+import {
+  currentLocalDate,
+  dayNumber,
+  monthRange,
+  presentDays,
+  type DateRange,
+} from './stay-days.js';
+
+/** How far ahead a move-in date may be set. */
+export const MAX_MOVE_IN_DAYS_AHEAD = 366;
+
+function invalidMoveIn(message: string) {
+  return new UnprocessableEntityException({
+    message,
+    details: [{ field: 'moveInOn', message }],
+  });
+}
 
 /** Move-in date, or the local join date when it is not set (README §6.1). */
 export const stayStartSql = sql<string>`coalesce(${roomMembers.moveInOn}, (${roomMembers.joinedAt} at time zone 'Asia/Ho_Chi_Minh')::date)::text`;
@@ -65,6 +87,65 @@ export class StaysService {
         ),
       ]),
     );
+  }
+
+  /**
+   * Sets the caller's own move-in date, or clears it with `null` to fall
+   * back to the local join date. Pending and approved absences must stay
+   * within the stay, so the date may not be after the first of them.
+   */
+  async setMoveIn(
+    member: RoomMembership,
+    moveInOn: string | null,
+  ): Promise<MoveInResponseDto> {
+    if (
+      moveInOn !== null &&
+      dayNumber(moveInOn) - dayNumber(currentLocalDate()) >
+        MAX_MOVE_IN_DAYS_AHEAD
+    ) {
+      throw invalidMoveIn(
+        `moveInOn can be at most ${MAX_MOVE_IN_DAYS_AHEAD} days from today`,
+      );
+    }
+
+    return this.db.transaction(async (tx) => {
+      // Absence requests lock the same row, so neither change can slip
+      // past the other's date check.
+      const [locked] = await tx
+        .select({ id: roomMembers.id })
+        .from(roomMembers)
+        .where(
+          and(eq(roomMembers.id, member.id), eq(roomMembers.status, 'ACTIVE')),
+        )
+        .for('update');
+      if (!locked) throw new ForbiddenException();
+
+      const [updated] = await tx
+        .update(roomMembers)
+        .set({ moveInOn })
+        .where(eq(roomMembers.id, member.id))
+        .returning({ moveInOn: roomMembers.moveInOn, stayStart: stayStartSql });
+
+      const [{ firstAbsence }] = await tx
+        .select({ firstAbsence: min(absences.startDate) })
+        .from(absences)
+        .where(
+          and(
+            eq(absences.memberId, member.id),
+            inArray(absences.status, ['PENDING', 'APPROVED']),
+          ),
+        );
+      if (
+        firstAbsence &&
+        dayNumber(firstAbsence) < dayNumber(updated.stayStart)
+      ) {
+        throw invalidMoveIn(
+          `moveInOn must be on or before your first absence, ${firstAbsence}`,
+        );
+      }
+
+      return { memberId: member.id, ...updated };
+    });
   }
 
   /** The month calendar of the active members (`GET /rooms/:id/stays`). */

@@ -70,6 +70,16 @@ export function currentLocalMonth(now = new Date()): string {
   }).format(now);
 }
 
+/** Today in Asia/Ho_Chi_Minh, as `YYYY-MM-DD`. */
+export function currentLocalDate(now = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
+}
+
 /** Whether `value` is a real calendar date written as `YYYY-MM-DD`. */
 export function isLocalDate(value: unknown): value is string {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
