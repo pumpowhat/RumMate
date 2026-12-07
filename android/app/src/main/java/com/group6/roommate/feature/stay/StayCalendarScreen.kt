@@ -119,8 +119,14 @@ internal fun StayCalendarScreen(roomId: String, isOwner: Boolean) {
                 calendar == null && state.loading -> item(key = "loading") { RoomLoading() }
                 calendar == null -> item(key = "error") { LoadFailure(state.loadError, model::refresh) }
                 else -> {
+                    // The calendar loaded but the user or the requests did not.
+                    if (state.loadError != null && !state.loading) {
+                        item(key = "partial-error") { LoadFailure(state.loadError, model::refresh, R.string.stay_partial_failed) }
+                    }
                     item(key = "members") {
-                        MembersSection(calendar, state.myUserId, state.myStay) { pickingMoveIn = true }
+                        MembersSection(calendar, state.myUserId, state.myStay, enabled = !state.savingMoveIn) {
+                            pickingMoveIn = true
+                        }
                     }
                     item(key = "requests") {
                         RequestsSection(
@@ -152,13 +158,16 @@ internal fun StayCalendarScreen(roomId: String, isOwner: Boolean) {
                     formOpen = true
                 },
                 modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp),
-                enabled = state.calendar != null,
+                // The form needs your move-in date, the earliest day an absence may start.
+                enabled = state.myStay != null,
             )
         }
     }
 
-    if (formOpen) {
+    val myStay = state.myStay
+    if (formOpen && myStay != null) {
         AbsenceForm(
+            stayStart = LocalDate.parse(myStay.stayStart),
             submitting = state.submitting,
             error = state.formError,
             onEdit = model::clearFormError,
@@ -173,8 +182,9 @@ internal fun StayCalendarScreen(roomId: String, isOwner: Boolean) {
         }
     }
     if (pickingMoveIn) {
-        val current = state.myStay?.stayStart?.let(LocalDate::parse) ?: LocalDate.now(RoomZone)
-        DateDialog(current, onDismiss = { pickingMoveIn = false }) { date ->
+        val today = LocalDate.now(RoomZone)
+        val current = myStay?.stayStart?.let(LocalDate::parse) ?: today
+        DateDialog(current, latest = today.plusDays(MAX_MOVE_IN_DAYS_AHEAD), onDismiss = { pickingMoveIn = false }) { date ->
             pickingMoveIn = false
             model.setMoveIn(date)
         }
@@ -182,11 +192,11 @@ internal fun StayCalendarScreen(roomId: String, isOwner: Boolean) {
 }
 
 @Composable
-private fun LoadFailure(error: ApiResult<*>?, onRetry: () -> Unit) {
+private fun LoadFailure(error: ApiResult<*>?, onRetry: () -> Unit, @StringRes fallback: Int = R.string.stay_load_failed) {
     val message = when {
         error is ApiResult.NetworkError -> R.string.stay_error_network
         error is ApiResult.HttpError && error.statusCode in setOf(403, 404) -> R.string.stay_error_forbidden
-        else -> R.string.stay_load_failed
+        else -> fallback
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(message), color = MaterialTheme.colorScheme.error)
@@ -374,7 +384,13 @@ private fun SectionHeading(@StringRes text: Int) {
 }
 
 @Composable
-private fun MembersSection(calendar: StayCalendar, myUserId: String?, myStay: MemberStay?, onEditMoveIn: () -> Unit) {
+private fun MembersSection(
+    calendar: StayCalendar,
+    myUserId: String?,
+    myStay: MemberStay?,
+    enabled: Boolean,
+    onEditMoveIn: () -> Unit,
+) {
     Column {
         SectionHeading(R.string.stay_members_heading)
         RmListGroup {
@@ -399,7 +415,7 @@ private fun MembersSection(calendar: StayCalendar, myUserId: String?, myStay: Me
                     trailing = {
                         Text(stringResource(R.string.stay_move_in_edit), color = MaterialTheme.colorScheme.primary)
                     },
-                    onClick = onEditMoveIn,
+                    onClick = if (enabled) onEditMoveIn else null,
                 )
             }
         }
@@ -408,7 +424,7 @@ private fun MembersSection(calendar: StayCalendar, myUserId: String?, myStay: Me
 
 @Composable
 private fun RequestsSection(
-    requests: List<Absence>,
+    requests: List<Absence>?,
     myUserId: String?,
     isOwner: Boolean,
     busy: Set<String>,
@@ -418,9 +434,9 @@ private fun RequestsSection(
 ) {
     Column {
         SectionHeading(R.string.stay_requests_heading)
-        if (requests.isEmpty()) {
+        if (requests.isNullOrEmpty()) {
             Text(
-                stringResource(R.string.stay_requests_empty),
+                stringResource(if (requests == null) R.string.stay_requests_failed else R.string.stay_requests_empty),
                 Modifier.padding(horizontal = 4.dp),
                 color = RoomMateTheme.colors.textSecondary,
             )

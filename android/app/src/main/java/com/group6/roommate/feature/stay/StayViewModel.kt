@@ -9,6 +9,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import javax.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -28,11 +29,13 @@ internal data class StayUiState(
     /** The last load failure, shown with a retry button when nothing is loaded yet. */
     val loadError: ApiResult<*>? = null,
     val calendar: StayCalendar? = null,
-    val requests: List<Absence> = emptyList(),
+    /** The room's absence requests, or null while they have never loaded. */
+    val requests: List<Absence>? = null,
     val myUserId: String? = null,
     /** Requests with an approve, reject or cancel call in flight. */
     val busyRequests: Set<String> = emptySet(),
     val submitting: Boolean = false,
+    val savingMoveIn: Boolean = false,
     @param:StringRes val formError: Int? = null,
 ) {
     val myStay: MemberStay? get() = calendar?.members?.firstOrNull { it.member.userId == myUserId }
@@ -104,6 +107,7 @@ internal class StayViewModel @Inject constructor(private val stays: StayReposito
         val trimmed = note.trim()
         val error = when {
             start == null || end == null -> R.string.stay_form_dates_required
+            ChronoUnit.DAYS.between(start, end) + 1 > MAX_ABSENCE_DAYS -> R.string.stay_error_too_long
             reason == AbsenceReason.Other && trimmed.isEmpty() -> R.string.stay_form_note_required
             else -> null
         }
@@ -142,16 +146,15 @@ internal class StayViewModel @Inject constructor(private val stays: StayReposito
 
     fun setMoveIn(date: LocalDate) {
         val room = roomId ?: return
+        if (_state.value.savingMoveIn) return
+        _state.update { it.copy(savingMoveIn = true) }
         viewModelScope.launch {
             val result = stays.setMoveIn(room, date.toString())
+            _state.update { it.copy(savingMoveIn = false) }
             val message = when {
                 result is ApiResult.Success -> R.string.stay_move_in_saved
-                result is ApiResult.HttpError && result.statusCode == 422 ->
-                    if (result.error?.message.orEmpty().contains("first absence")) {
-                        R.string.stay_error_move_in_after_absence
-                    } else {
-                        R.string.stay_error_move_in_too_far
-                    }
+                // The picker stops dates too far ahead, so the date is after the user's first absence.
+                result is ApiResult.HttpError && result.statusCode == 422 -> R.string.stay_error_move_in_after_absence
                 else -> commonError(result)
             }
             _events.send(StayEvent.Message(message))
@@ -185,11 +188,8 @@ internal class StayViewModel @Inject constructor(private val stays: StayReposito
         if (result !is ApiResult.HttpError) return commonError(result)
         return when (result.statusCode) {
             409 -> R.string.stay_error_overlap
-            422 -> if (result.error?.message.orEmpty().startsWith("startDate")) {
-                R.string.stay_error_before_move_in
-            } else {
-                R.string.stay_error_too_long
-            }
+            // The range picker keeps endDate on or after startDate, so an endDate error is the length limit.
+            422 -> if (result.field == "startDate") R.string.stay_error_before_move_in else R.string.stay_error_too_long
             else -> commonError(result)
         }
     }

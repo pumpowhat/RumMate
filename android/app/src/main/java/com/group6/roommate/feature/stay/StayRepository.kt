@@ -7,6 +7,9 @@ import java.time.YearMonth
 import javax.inject.Inject
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.http.Body
@@ -15,6 +18,17 @@ import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.Path
 import retrofit2.http.Query
+
+/** Longest absence one request may cover (`MAX_ABSENCE_DAYS` on the server). */
+internal const val MAX_ABSENCE_DAYS = 366
+
+/** How far ahead a move-in date may be set (`MAX_MOVE_IN_DAYS_AHEAD` on the server). */
+internal const val MAX_MOVE_IN_DAYS_AHEAD = 366L
+
+/** The field of the first validation detail (`details: [{ field, message }]`), if the server sent one. */
+internal val ApiResult.HttpError.field: String?
+    get() = (((error?.details as? JsonArray)?.firstOrNull() as? JsonObject)?.get("field") as? JsonPrimitive)
+        ?.takeIf { it.isString }?.content
 
 @Serializable
 internal enum class AbsenceReason {

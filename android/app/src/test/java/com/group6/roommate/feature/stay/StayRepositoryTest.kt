@@ -21,6 +21,7 @@ import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -101,6 +102,24 @@ class StayRepositoryTest {
         // A null move-in date is sent explicitly, so the server clears it.
         val moveIn = json.parseToJsonElement(nextRequest("PATCH", "/api/v1/rooms/r1/members/me/move-in").body.readUtf8()).jsonObject
         assertEquals(JsonNull, moveIn["moveInOn"])
+    }
+
+    @Test
+    fun readsTheFieldOfAValidationError() = runBlocking<Unit> {
+        tokens.save("test-access", "test-refresh")
+        jsonResponse(
+            """{"statusCode":422,"error":"Unprocessable Entity","message":"startDate must be on or after your move-in date,
+            | 2026-12-06","details":[{"field":"startDate","message":"startDate must be on or after your move-in date, 2026-12-06"}]}"""
+                .trimMargin(),
+            422,
+        )
+        jsonResponse("""{"statusCode":409,"error":"Conflict","message":"These dates overlap another pending or approved absence"}""", 409)
+
+        val input = AbsenceInput("2026-12-01", "2026-12-02", AbsenceReason.Travel, null)
+        val invalid = stays.request("r1", input) as ApiResult.HttpError
+        assertEquals(422, invalid.statusCode)
+        assertEquals("startDate", invalid.field)
+        assertNull((stays.request("r1", input) as ApiResult.HttpError).field)
     }
 
     private fun jsonResponse(body: String, statusCode: Int = 200) {

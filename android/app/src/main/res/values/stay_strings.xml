@@ -24,6 +24,8 @@
 
     <string name="stay_requests_heading">ĐƠN VẮNG MẶT</string>
     <string name="stay_requests_empty">Chưa có đơn vắng mặt nào.</string>
+    <string name="stay_requests_failed">Chưa tải được danh sách đơn.</string>
+    <string name="stay_partial_failed">Một phần dữ liệu chưa tải được</string>
     <string name="stay_request_title">%1$s · %2$s</string>
     <string name="stay_request_range">%1$s – %2$s · %3$d ngày</string>
     <string name="stay_request_rejected_reason">Lý do từ chối: %1$s</string>
@@ -71,7 +73,6 @@
     <string name="stay_error_before_move_in">Ngày vắng phải từ ngày chuyển vào của bạn trở đi</string>
     <string name="stay_error_too_long">Một đơn vắng tối đa 366 ngày</string>
     <string name="stay_error_move_in_after_absence">Ngày chuyển vào phải trước đơn vắng đầu tiên của bạn</string>
-    <string name="stay_error_move_in_too_far">Ngày chuyển vào tối đa 1 năm kể từ hôm nay</string>
     <string name="stay_error_already_handled">Đơn này đã được xử lý</string>
     <string name="stay_error_forbidden">Bạn không có quyền làm việc này</string>
     <string name="stay_error_network">Không kết nối được máy chủ, thử lại sau</string>

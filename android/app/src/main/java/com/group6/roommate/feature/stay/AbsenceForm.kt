@@ -13,6 +13,7 @@ import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,10 +47,19 @@ private fun LocalDate.toPickerMillis(): Long = toEpochDay() * MillisPerDay
 
 private fun Long.toLocalDate(): LocalDate = LocalDate.ofEpochDay(Math.floorDiv(this, MillisPerDay))
 
-/** The "Đăng ký vắng mặt" sheet: reason, dates and an optional note. */
+/** Lets the pickers offer only the days in [range], so the server limits are met before sending. */
+@OptIn(ExperimentalMaterial3Api::class)
+private class DaysIn(private val range: ClosedRange<LocalDate>) : SelectableDates {
+    override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis.toLocalDate() in range
+
+    override fun isSelectableYear(year: Int) = year in range.start.year..range.endInclusive.year
+}
+
+/** The "Đăng ký vắng mặt" sheet: reason, dates and an optional note; no day before [stayStart] can be picked. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AbsenceForm(
+    stayStart: LocalDate,
     submitting: Boolean,
     error: Int?,
     onEdit: () -> Unit,
@@ -133,7 +143,7 @@ internal fun AbsenceForm(
     }
 
     if (picking) {
-        RangeDialog(start, end, onDismiss = { picking = false }) { from, to ->
+        RangeDialog(start, end, stayStart, onDismiss = { picking = false }) { from, to ->
             start = from
             end = to
             picking = false
@@ -149,10 +159,17 @@ private fun FormLabel(text: Int) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RangeDialog(start: Long?, end: Long?, onDismiss: () -> Unit, onPick: (Long, Long) -> Unit) {
+private fun RangeDialog(
+    start: Long?,
+    end: Long?,
+    earliest: LocalDate,
+    onDismiss: () -> Unit,
+    onPick: (Long, Long) -> Unit,
+) {
     val state = rememberDateRangePickerState(
         initialSelectedStartDateMillis = start,
         initialSelectedEndDateMillis = end,
+        selectableDates = DaysIn(earliest..LocalDate.MAX),
     )
     DatePickerDialog(
         onDismissRequest = onDismiss,
@@ -198,11 +215,14 @@ private fun RangeDialog(start: Long?, end: Long?, onDismiss: () -> Unit, onPick:
     }
 }
 
-/** Picks one date, starting at [initial]. */
+/** Picks one date on or before [latest], starting at [initial]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun DateDialog(initial: LocalDate, onDismiss: () -> Unit, onPick: (LocalDate) -> Unit) {
-    val state = rememberDatePickerState(initialSelectedDateMillis = initial.toPickerMillis())
+internal fun DateDialog(initial: LocalDate, latest: LocalDate, onDismiss: () -> Unit, onPick: (LocalDate) -> Unit) {
+    val state = rememberDatePickerState(
+        initialSelectedDateMillis = initial.toPickerMillis(),
+        selectableDates = DaysIn(LocalDate.MIN..latest),
+    )
     DatePickerDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
