@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="invite_join_title">Tham gia phòng</string>
+    <string name="invite_join_subtitle">Nhập mã mời bạn nhận được để gửi yêu cầu tham gia.</string>
+    <string name="invite_code_label">Mã mời</string>
+    <string name="invite_code_hint">RUM-XXXX-XXXX-XXXX</string>
+    <string name="invite_send_request">Gửi yêu cầu</string>
+    <string name="invite_request_sent">Đã gửi yêu cầu, chờ chủ phòng duyệt</string>
+    <string name="invite_return_to_picker">Về Chọn phòng</string>
+    <string name="invite_refresh_rooms">Làm mới danh sách phòng</string>
+    <string name="invite_qr_description">Mã QR mời vào phòng</string>
+    <string name="invite_card_title">Mã mời phòng</string>
+    <string name="invite_expiry_hours">Hết hạn sau %1$d giờ %2$d phút</string>
+    <string name="invite_expiry_mins">Hết hạn sau %1$d phút</string>
+    <string name="invite_expired_badge">Mã mời đã hết hạn</string>
+    <string name="invite_unlimited">Dùng được nhiều lần</string>
+    <string name="invite_max_uses">Tối đa %1$d lượt dùng</string>
+    <string name="invite_share">Chia sẻ</string>
+    <string name="invite_share_text">Mã mời RumMate: %1$s\n%2$s</string>
+    <string name="invite_copy">Sao chép</string>
+    <string name="invite_refresh_code">Làm mới mã</string>
+    <string name="invite_pending_header">CHỜ DUYỆT</string>
+    <string name="invite_empty_queue">Không có yêu cầu chờ duyệt.</string>
+    <string name="invite_source_qr">Quét QR</string>
+    <string name="invite_source_code">Nhập mã</string>
+    <string name="invite_approve">Duyệt</string>
+    <string name="invite_reject">Từ chối</string>
+    <string name="invite_reject_title">Từ chối yêu cầu</string>
+    <string name="invite_reject_reason">Lý do từ chối</string>
+    <string name="invite_reason_required">Nhập lý do từ chối.</string>
+    <string name="invite_load_more">Xem thêm</string>
+    <string name="invite_qr_failed">Không tải được mã QR.</string>
+    <string name="invite_not_found">Mã mời không tồn tại</string>
+    <string name="invite_already_member">Bạn đã ở trong phòng này</string>
+    <string name="invite_room_full">Phòng đã đủ người</string>
+    <string name="invite_forbidden">Bạn không có quyền thực hiện thao tác này.</string>
+    <string name="invite_request_resolved">Yêu cầu này không còn chờ duyệt.</string>
+    <string name="invite_network_error">Mất kết nối. Vui lòng thử lại.</string>
+    <string name="invite_error">Thao tác chưa thành công. Vui lòng thử lại.</string>
+</resources>

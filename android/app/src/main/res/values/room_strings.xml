@@ -9,7 +9,6 @@
     <string name="room_create_owner">Bạn là chủ phòng</string>
     <string name="room_scan_qr">Quét mã QR</string>
     <string name="room_invite_code">hoặc nhập mã mời</string>
-    <string name="room_invite_coming_soon">Tính năng sẽ có sớm</string>
     <string name="room_name">Tên phòng</string>
     <string name="room_name_example">Ví dụ: Phòng 302</string>
     <string name="room_name_required">Nhập tên phòng.</string>

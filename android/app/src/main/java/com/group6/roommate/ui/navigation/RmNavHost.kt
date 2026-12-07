@@ -35,6 +35,7 @@ import com.group6.roommate.R
 import com.group6.roommate.core.preferences.ThemeMode
 import com.group6.roommate.feature.auth.AuthRepository
 import com.group6.roommate.feature.auth.AuthScreen
+import com.group6.roommate.feature.invite.JoinRoomForm
 import com.group6.roommate.feature.room.RoomEditor
 import com.group6.roommate.feature.room.RoomPicker
 import com.group6.roommate.feature.room.RoomRole
@@ -157,15 +158,24 @@ private fun RoomNavigation(
                 RoomPicker(
                     rooms = if (signedIn) rooms.get() else null,
                     onCreate = { nav.navigate(RmRoutes.CreateRoom) { launchSingleTop = true } },
+                    onJoin = { nav.navigate(RmRoutes.JoinRoom) { launchSingleTop = true } },
                     onChoose = { openRoom(it.id, it.name, it.role == RoomRole.Owner) },
                     onDemoRoom = if (BuildConfig.DEBUG && !signedIn) ({ openRoom(DEMO_ROOM_ID, demoName, false) }) else null,
                 )
             }
         }
+        composable<RmRoutes.JoinRoom> {
+            if (signedIn) {
+                val back: () -> Unit = { nav.popBackStack() }
+                EntryScreen(R.string.invite_join_title, onBack = back) {
+                    JoinRoomForm(onFinished = back)
+                }
+            }
+        }
         composable<RmRoutes.CreateRoom> {
             if (signedIn) {
                 EntryScreen(R.string.room_create, onBack = { nav.popBackStack() }) {
-                    RoomEditor(rooms.get(), room = null) { openRoom(it.id, it.name, true) }
+                    RoomEditor(room = null) { openRoom(it.id, it.name, true) }
                 }
             }
         }
