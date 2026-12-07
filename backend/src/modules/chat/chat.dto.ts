@@ -46,9 +46,10 @@ export class SendMessageDto {
   @IsIn(sendableTypes)
   type: (typeof sendableTypes)[number];
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ maxLength: 2000 })
   @IsOptional()
   @IsString()
+  @MaxLength(2000)
   content?: string;
 
   @ApiPropertyOptional({

@@ -12,6 +12,7 @@ import { eq } from 'drizzle-orm';
 import {
   createHash,
   createHmac,
+  hkdfSync,
   randomUUID,
   timingSafeEqual,
 } from 'node:crypto';
@@ -29,7 +30,7 @@ const linkLifetimeMs = 5 * 60 * 1000;
 @Injectable()
 export class FilesService {
   private readonly logger = new Logger(FilesService.name);
-  private readonly signingSecret: string;
+  private readonly signingKey: Buffer;
 
   constructor(
     @InjectDrizzle() private readonly db: Database,
@@ -38,7 +39,10 @@ export class FilesService {
     private readonly membership: RoomMembershipReader,
     @Inject(ConfigService) config: ConfigService<EnvironmentVariables, true>,
   ) {
-    this.signingSecret = config.get('JWT_ACCESS_SECRET', { infer: true });
+    this.signingKey = fileUrlKey(
+      config.get('FILE_URL_SECRET', { infer: true }),
+      config.get('JWT_ACCESS_SECRET', { infer: true }),
+    );
   }
 
   async upload(
@@ -107,7 +111,7 @@ export class FilesService {
   }
 
   private sign(id: string, expires: number) {
-    return createHmac('sha256', this.signingSecret)
+    return createHmac('sha256', this.signingKey)
       .update(`rummate:file-download:v1:${id}:${expires}`)
       .digest();
   }
@@ -123,4 +127,19 @@ export class FilesService {
       throw new ForbiddenException('Active room membership is required');
     }
   }
+}
+
+/**
+ * The key for file links: FILE_URL_SECRET when set, otherwise a separate key
+ * derived from the access-token secret with HKDF, so a file link signature
+ * can never be confused with or help forge an access token.
+ */
+export function fileUrlKey(
+  fileUrlSecret: string | undefined,
+  accessSecret: string,
+): Buffer {
+  if (fileUrlSecret) return Buffer.from(fileUrlSecret);
+  return Buffer.from(
+    hkdfSync('sha256', accessSecret, '', 'rummate:file-url-key:v1', 32),
+  );
 }

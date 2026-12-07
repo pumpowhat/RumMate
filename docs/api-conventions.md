@@ -79,13 +79,15 @@ Upload an image using `POST /files` with multipart `file` and optional `roomId`.
 Supply the room ID for a chat attachment. JPEG, PNG and WebP images up to 10 MB
 are accepted. The response contains `id`, `mimeType` and `sizeBytes`. Files are
 stored under `FILE_STORAGE_DIR` (default `./storage`). Use a persistent volume
-for deployments.
+for deployments. A daily job (03:30 local time) deletes uploads that are more
+than a day old and not referenced by any row, so attach an upload within a day.
 
 Request `GET /files/:id/url` with an access token. An active room member can
 request a link for a room file. Only the uploader can request one for a personal
 file. Resolve the returned `url` against the API origin, then fetch it directly
 before `expiresAt` (five minutes after issue). The link grants short-lived access
-to anyone holding it.
+to anyone holding it. Links are signed with `FILE_URL_SECRET`, or with a key
+derived from `JWT_ACCESS_SECRET` when it is not set.
 
 `GET /rooms/:roomId/messages` returns a JSON array, newest first. The default
 `limit` is 20 and the maximum is 50. For older messages, pass the last returned
@@ -95,8 +97,8 @@ response includes sender details, `isMine` for the requesting member, ordered
 
 Send `{ "type": "TEXT", "content": "Hello" }` or
 `{ "type": "IMAGE", "fileIds": ["<uploaded file ID>"] }` to
-`POST /rooms/:roomId/messages`. An image message accepts up to ten distinct
-files and an optional caption. Either type accepts `replyToMessageId`. Message
+`POST /rooms/:roomId/messages`. `content` holds at most 2,000 characters. An
+image message accepts up to ten distinct files and an optional caption. Either type accepts `replyToMessageId`. Message
 and file references must be in the same room.
 
 A member can set one reaction per message. Repeating its emoji removes it, and

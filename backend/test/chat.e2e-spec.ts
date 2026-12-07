@@ -3,7 +3,7 @@ import { getDrizzleToken } from '@nestjs/drizzle';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { access, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { eq, inArray } from 'drizzle-orm';
@@ -11,6 +11,7 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { configureApp } from '../src/app.setup.js';
 import type { Database } from '../src/database/database.types.js';
+import { FilesCleanupService } from '../src/modules/files/files-cleanup.service.js';
 import {
   chatReadStates,
   files,
@@ -284,6 +285,16 @@ describe('Chat and image files (PostgreSQL e2e)', () => {
     await http()
       .post(path)
       .set(bearer(owner))
+      .send({ type: 'TEXT', content: 'a'.repeat(2001) })
+      .expect(400);
+    await http()
+      .post(path)
+      .set(bearer(owner))
+      .send({ type: 'TEXT', content: 'a'.repeat(2000) })
+      .expect(201);
+    await http()
+      .post(path)
+      .set(bearer(owner))
       .send({ type: 'IMAGE', fileIds: [] })
       .expect(400);
     await http()
@@ -359,5 +370,39 @@ describe('Chat and image files (PostgreSQL e2e)', () => {
       .from(chatReadStates)
       .where(eq(chatReadStates.roomId, roomId));
     expect(state.lastReadMessageId).toBe(newer);
+  });
+
+  it('deletes unused uploads after a day and keeps attached or recent ones', async () => {
+    const uploadPng = async () =>
+      (
+        (await upload(owner, roomId).attach('file', png, 'p.png').expect(201))
+          .body as { id: string }
+      ).id;
+    const [unused, attached, recent] = [
+      await uploadPng(),
+      await uploadPng(),
+      await uploadPng(),
+    ];
+    await http()
+      .post(`/api/v1/rooms/${roomId}/messages`)
+      .auth(token(owner), { type: 'bearer' })
+      .send({ type: 'IMAGE', fileIds: [attached] })
+      .expect(201);
+    const dayAgo = new Date(Date.now() - 25 * 60 * 60 * 1000);
+    await db
+      .update(files)
+      .set({ createdAt: dayAgo })
+      .where(inArray(files.id, [unused, attached]));
+
+    await app.get(FilesCleanupService).deleteUnused();
+
+    const left = await db
+      .select({ id: files.id })
+      .from(files)
+      .where(inArray(files.id, [unused, attached, recent]));
+    expect(left.map((f) => f.id).sort()).toEqual([attached, recent].sort());
+    await expect(access(join(dir, unused))).rejects.toThrow();
+    await expect(access(join(dir, attached))).resolves.toBeUndefined();
+    await link(member, attached).expect(200);
   });
 });
