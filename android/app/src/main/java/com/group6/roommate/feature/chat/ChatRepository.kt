@@ -2,6 +2,9 @@ package com.group6.roommate.feature.chat
 
 import com.group6.roommate.core.network.ApiCall
 import com.group6.roommate.core.network.ApiResult
+import java.time.Duration
+import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import kotlinx.serialization.Serializable
 import okhttp3.MediaType.Companion.toMediaType
@@ -20,6 +23,7 @@ import retrofit2.http.Path
 import retrofit2.http.Query
 
 internal const val ChatPageSize = 20
+private val PhotoUrlMargin = Duration.ofSeconds(30)
 private const val ChunkSize = 64 * 1024
 
 @Serializable
@@ -50,7 +54,7 @@ internal data class NewChatMessage(
 internal data class UploadedChatPhoto(val id: String)
 
 @Serializable
-internal data class ChatPhotoUrl(val url: String)
+internal data class ChatPhotoUrl(val url: String, val expiresAt: String? = null)
 
 internal interface ChatApi {
     @GET("rooms/{roomId}/messages")
@@ -82,6 +86,7 @@ internal class ChatRepository @Inject constructor(
     private val call: ApiCall,
 ) {
     private val api = retrofit.create(ChatApi::class.java)
+    private val photoUrls = ConcurrentHashMap<String, Pair<String, Instant>>()
 
     suspend fun messages(roomId: String, before: String? = null) =
         call { api.messages(roomId, before, ChatPageSize) }
@@ -112,9 +117,19 @@ internal class ChatRepository @Inject constructor(
         }
     }
 
-    suspend fun photoUrl(id: String): String? {
+    /**
+     * A signed link for a photo. Reuses the last link while it has more than
+     * [PhotoUrlMargin] left, so a photo scrolled back into view does not ask
+     * the server again.
+     */
+    suspend fun photoUrl(id: String, now: () -> Instant = Instant::now): String? {
+        photoUrls[id]?.let { (url, expiresAt) -> if (now().plus(PhotoUrlMargin) < expiresAt) return url }
         val response = call { api.photoUrl(id) }
-        val path = (response as? ApiResult.Success)?.value?.url ?: return null
-        return retrofit.baseUrl().resolve(path)?.toString()
+        val photo = (response as? ApiResult.Success)?.value ?: return null
+        val url = retrofit.baseUrl().resolve(photo.url)?.toString() ?: return null
+        val expiresAt = photo.expiresAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
+        if (expiresAt != null) photoUrls[id] = url to expiresAt
+        return url
     }
+
 }

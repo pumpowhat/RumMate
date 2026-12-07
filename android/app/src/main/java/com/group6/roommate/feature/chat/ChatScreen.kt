@@ -61,7 +61,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import coil.compose.AsyncImage
-import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.group6.roommate.R
 import com.group6.roommate.ui.navigation.RmRoutes
@@ -368,7 +367,9 @@ private fun ChatPhoto(id: String, fetchUrl: suspend (String) -> String?, modifie
             if (image != null) {
                 AsyncImage(
                     model = remember(image) {
-                        ImageRequest.Builder(context).data(image).diskCachePolicy(CachePolicy.DISABLED).build()
+                        // Signed links change on every fetch, so cache by file ID instead:
+                        // scrolling back to a photo then reuses it without a download.
+                        ImageRequest.Builder(context).data(image).memoryCacheKey(id).diskCacheKey(id).build()
                     },
                     contentDescription = stringResource(R.string.chat_image),
                     contentScale = ContentScale.Crop,

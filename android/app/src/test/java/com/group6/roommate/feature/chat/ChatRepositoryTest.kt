@@ -2,6 +2,7 @@ package com.group6.roommate.feature.chat
 
 import com.group6.roommate.core.network.ApiCall
 import com.group6.roommate.core.network.ApiResult
+import java.time.Instant
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -75,5 +76,19 @@ class ChatRepositoryTest {
         assertEquals(method, request.method)
         assertEquals(path, request.path)
         return request
+    }
+
+    @Test
+    fun reusesAPhotoLinkUntilItIsAboutToExpire() = runBlocking<Unit> {
+        response("""{"url":"/api/v1/files/f1/content?signature=a","expiresAt":"2026-12-07T09:05:00Z"}""")
+        response("""{"url":"/api/v1/files/f1/content?signature=b","expiresAt":"2026-12-07T09:10:00Z"}""")
+        val early = { Instant.parse("2026-12-07T09:00:00Z") }
+        val late = { Instant.parse("2026-12-07T09:04:45Z") }
+
+        val first = chat.photoUrl("f1", early)
+        assertEquals(first, chat.photoUrl("f1", early))
+        assertEquals(1, server.requestCount)
+        assertTrue(checkNotNull(chat.photoUrl("f1", late)).endsWith("signature=b"))
+        assertEquals(2, server.requestCount)
     }
 }
