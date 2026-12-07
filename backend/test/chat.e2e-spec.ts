@@ -1,0 +1,363 @@
+import type { INestApplication } from '@nestjs/common';
+import { getDrizzleToken } from '@nestjs/drizzle';
+import { JwtService } from '@nestjs/jwt';
+import { Test } from '@nestjs/testing';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { eq, inArray } from 'drizzle-orm';
+import request from 'supertest';
+import type { App } from 'supertest/types.js';
+import { configureApp } from '../src/app.setup.js';
+import type { Database } from '../src/database/database.types.js';
+import {
+  chatReadStates,
+  files,
+  messageAttachments,
+  messageReactions,
+  messages,
+  memberBalances,
+  roomFunds,
+  roomMembers,
+  rooms,
+  users,
+} from '../src/database/schema/index.js';
+
+const png = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jvZkAAAAASUVORK5CYII=',
+  'base64',
+);
+const invalidImage = 'Only JPEG, PNG or WebP images up to 10 MB';
+const filesPath = '/api/v1/files';
+
+describe('Chat and image files (PostgreSQL e2e)', () => {
+  let app: INestApplication<App>;
+  let db: Database;
+  let jwt: JwtService;
+  let dir: string;
+  let roomId: string;
+  let otherRoomId: string;
+  const owner = randomUUID();
+  const member = randomUUID();
+  const outsider = randomUUID();
+  const people = [owner, member, outsider];
+  const http = () => request(app.getHttpServer());
+  const token = (sub: string) => jwt.sign({ sub, role: 'USER' });
+  const upload = (user: string, room?: string) => {
+    const req = http().post(filesPath).auth(token(user), { type: 'bearer' });
+    return room ? req.field('roomId', room) : req;
+  };
+  const link = (user: string, id: string) =>
+    http().get(`${filesPath}/${id}/url`).auth(token(user), { type: 'bearer' });
+
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'rummate-files-e2e-'));
+    vi.stubEnv('FILE_STORAGE_DIR', dir);
+    vi.stubEnv('JWT_ACCESS_SECRET', 'files-e2e-only-secret');
+    const { AppModule } = await import('../src/app.module.js');
+    const module = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+    app = module.createNestApplication();
+    configureApp(app);
+    await app.init();
+    db = app.get<Database>(getDrizzleToken());
+    jwt = app.get(JwtService);
+    await db.insert(users).values(
+      people.map((id) => ({
+        id,
+        email: `${id}@example.com`,
+        displayName: 'Tester',
+        passwordHash: 'unused',
+      })),
+    );
+    const room = await http()
+      .post('/api/v1/rooms')
+      .auth(token(owner), { type: 'bearer' })
+      .send({ name: 'Room files', maxMembers: 4 })
+      .expect(201);
+    roomId = (room.body as { id: string }).id;
+    await db.insert(roomMembers).values({ roomId, userId: member });
+    const otherRoom = await http()
+      .post('/api/v1/rooms')
+      .auth(token(owner), { type: 'bearer' })
+      .send({ name: 'Other room', maxMembers: 4 })
+      .expect(201);
+    otherRoomId = (otherRoom.body as { id: string }).id;
+  });
+
+  afterAll(async () => {
+    try {
+      if (db)
+        await db.transaction(async (tx) => {
+          const roomIds = [roomId, otherRoomId].filter(Boolean);
+          if (roomIds.length > 0) {
+            await tx
+              .delete(chatReadStates)
+              .where(inArray(chatReadStates.roomId, roomIds));
+            await tx
+              .delete(messageReactions)
+              .where(inArray(messageReactions.roomId, roomIds));
+            await tx
+              .delete(messageAttachments)
+              .where(inArray(messageAttachments.roomId, roomIds));
+            await tx.delete(messages).where(inArray(messages.roomId, roomIds));
+          }
+          await tx.delete(files).where(inArray(files.uploaderUserId, people));
+          if (roomIds.length > 0) {
+            await tx
+              .delete(roomFunds)
+              .where(inArray(roomFunds.roomId, roomIds));
+            await tx
+              .delete(memberBalances)
+              .where(inArray(memberBalances.roomId, roomIds));
+            await tx
+              .delete(roomMembers)
+              .where(inArray(roomMembers.roomId, roomIds));
+            await tx.delete(rooms).where(inArray(rooms.id, roomIds));
+          }
+          await tx.delete(users).where(inArray(users.id, people));
+        });
+    } finally {
+      await app?.close();
+      await rm(dir, { force: true, recursive: true });
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('stores a room image and serves bytes from a signed link issued to a member', async () => {
+    const uploaded = await upload(owner, roomId)
+      .attach('file', png, 'misnamed.txt')
+      .expect(201);
+    const file = uploaded.body as { id: string };
+    expect(uploaded.body).toEqual({
+      id: expect.any(String),
+      mimeType: 'image/png',
+      sizeBytes: png.length,
+    });
+    const [row] = await db.select().from(files).where(eq(files.id, file.id));
+    expect(row).toMatchObject({
+      roomId,
+      uploaderUserId: owner,
+      sha256: createHash('sha256').update(png).digest('hex'),
+    });
+    await link(outsider, file.id).expect(403);
+    const granted = await link(member, file.id).expect(200);
+    const signed = granted.body as { url: string; expiresAt: string };
+    expect(Date.parse(signed.expiresAt)).toBeGreaterThan(Date.now());
+    const served = await http()
+      .get(signed.url)
+      .expect('Content-Type', 'image/png')
+      .expect('X-Content-Type-Options', 'nosniff')
+      .expect(200);
+    expect(served.body).toEqual(png);
+    await http().get(`${signed.url}0`).expect(403);
+    const now = vi
+      .spyOn(Date, 'now')
+      .mockReturnValue(Date.parse(signed.expiresAt));
+    try {
+      await http().get(signed.url).expect(403);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it('rejects outsiders on upload and keeps personal files private', async () => {
+    await upload(outsider, roomId).attach('file', png, 'photo.png').expect(403);
+    const personal = await upload(owner)
+      .attach('file', png, 'photo.png')
+      .expect(201);
+    const { id } = personal.body as { id: string };
+    await link(member, id).expect(403);
+    await link(owner, id).expect(200);
+  });
+
+  it('returns the same 400 for invalid content and oversized images', async () => {
+    const wrong = await upload(owner)
+      .attach('file', Buffer.from('plain text'), {
+        filename: 'bad.png',
+        contentType: 'image/png',
+      })
+      .expect(400);
+    const big = Buffer.alloc(10 * 1024 * 1024 + 1);
+    png.copy(big);
+    const oversized = await upload(owner)
+      .attach('file', big, 'large.png')
+      .expect(400);
+    expect(wrong.body).toMatchObject({ message: invalidImage });
+    expect(oversized.body).toMatchObject({ message: invalidImage });
+  });
+
+  const chatPath = (id: string) => `/api/v1/rooms/${id}/messages`;
+  const bearer = (user: string) => ({ Authorization: `Bearer ${token(user)}` });
+
+  it('creates and pages text and image messages, newest first', async () => {
+    const path = chatPath(roomId);
+    await http().get(path).set(bearer(member)).expect(200, []);
+    const text = await http()
+      .post(path)
+      .set(bearer(owner))
+      .send({ type: 'TEXT', content: '  Xin chào  ' })
+      .expect(201);
+    const textId = (text.body as { id: string }).id;
+    expect(text.body).toMatchObject({
+      content: 'Xin chào',
+      attachments: [],
+      replyTo: null,
+      reactions: [],
+      pin: null,
+      isMine: true,
+      sender: { userId: owner, displayName: 'Tester' },
+    });
+    const [first, second] = await Promise.all([
+      upload(member, roomId).attach('file', png, 'first.png').expect(201),
+      upload(member, roomId).attach('file', png, 'second.png').expect(201),
+    ]);
+    const fileIds = [second, first].map(
+      ({ body }) => (body as { id: string }).id,
+    );
+    const image = await http()
+      .post(path)
+      .set(bearer(member))
+      .send({ type: 'IMAGE', fileIds, replyToMessageId: textId })
+      .expect(201);
+    const imageId = (image.body as { id: string }).id;
+    expect(image.body).toMatchObject({
+      type: 'IMAGE',
+      attachments: fileIds.map((fileId) => ({ fileId })),
+      replyTo: { id: textId, type: 'TEXT', content: 'Xin chào' },
+    });
+    const firstPage = await http()
+      .get(path)
+      .query({ limit: 1 })
+      .set(bearer(owner))
+      .expect(200);
+    expect(firstPage.body).toMatchObject([{ id: imageId, isMine: false }]);
+    const secondPage = await http()
+      .get(path)
+      .query({ before: imageId })
+      .set(bearer(owner))
+      .expect(200);
+    expect(secondPage.body).toMatchObject([{ id: textId, isMine: true }]);
+    await http()
+      .get(path)
+      .query({ before: textId })
+      .set(bearer(owner))
+      .expect(200, []);
+  });
+
+  it('rejects invalid chat requests and references outside the room', async () => {
+    const path = chatPath(roomId);
+    const other = await http()
+      .post(chatPath(otherRoomId))
+      .set(bearer(owner))
+      .send({ type: 'TEXT', content: 'Other room' })
+      .expect(201);
+    const replyToMessageId = (other.body as { id: string }).id;
+    const uploadElsewhere = await upload(owner, otherRoomId)
+      .attach('file', png, 'other.png')
+      .expect(201);
+    const foreignFileId = (uploadElsewhere.body as { id: string }).id;
+    await http().get(path).set(bearer(outsider)).expect(403);
+    await http()
+      .post(path)
+      .set(bearer(outsider))
+      .send({ type: 'TEXT', content: 'Hello' })
+      .expect(403);
+    await http()
+      .get(path)
+      .query({ before: 'invalid' })
+      .set(bearer(owner))
+      .expect(400);
+    await http()
+      .get(path)
+      .query({ before: replyToMessageId })
+      .set(bearer(owner))
+      .expect(400);
+    await http().get(path).query({ limit: 51 }).set(bearer(owner)).expect(400);
+    await http()
+      .post(path)
+      .set(bearer(owner))
+      .send({ type: 'TEXT', content: '  	 ' })
+      .expect(400);
+    await http()
+      .post(path)
+      .set(bearer(owner))
+      .send({ type: 'IMAGE', fileIds: [] })
+      .expect(400);
+    await http()
+      .post(path)
+      .set(bearer(owner))
+      .send({
+        type: 'IMAGE',
+        fileIds: Array.from({ length: 11 }, () => randomUUID()),
+      })
+      .expect(400);
+    await http()
+      .post(path)
+      .set(bearer(owner))
+      .send({ type: 'IMAGE', fileIds: [foreignFileId] })
+      .expect(422);
+    await http()
+      .post(path)
+      .set(bearer(owner))
+      .send({ type: 'TEXT', content: 'Reply', replyToMessageId })
+      .expect(422);
+  });
+
+  it('toggles reactions and owner pins and advances the read cursor atomically', async () => {
+    const path = chatPath(roomId);
+    const send = (content: string) =>
+      http()
+        .post(path)
+        .set(bearer(owner))
+        .send({ type: 'TEXT', content })
+        .expect(201);
+    const older = ((await send('Older')).body as { id: string }).id;
+    const newer = ((await send('Newer')).body as { id: string }).id;
+    await db
+      .update(messages)
+      .set({ createdAt: new Date() })
+      .where(eq(messages.id, newer));
+    const messagePath = `/api/v1/messages/${newer}`;
+    const react = (user: string, emoji: string) =>
+      http().post(`${messagePath}/reactions`).set(bearer(user)).send({ emoji });
+    const pin = (user: string) =>
+      http().post(`${messagePath}/pin`).set(bearer(user));
+    await react(outsider, '👍').expect(403);
+    await react(member, '👍').expect(200);
+    await react(member, '❤️').expect(200);
+    await pin(member).expect(403);
+    await pin(owner).expect(200);
+    const pinned = await http().get(path).set(bearer(owner)).expect(200);
+    expect(
+      (pinned.body as unknown[]).find(
+        (row) => (row as { id: string }).id === newer,
+      ),
+    ).toMatchObject({
+      pin: { pinnedAt: expect.any(String) },
+      reactions: [{ emoji: '❤️' }],
+    });
+    await react(member, '❤️').expect(200);
+    await pin(owner).expect(200);
+    const unpinned = await http().get(path).set(bearer(owner)).expect(200);
+    expect(
+      (unpinned.body as unknown[]).find(
+        (row) => (row as { id: string }).id === newer,
+      ),
+    ).toMatchObject({ pin: null, reactions: [] });
+    const read = (lastReadMessageId: string) =>
+      http()
+        .post(`${path}/read`)
+        .set(bearer(member))
+        .send({ lastReadMessageId });
+    await Promise.all([read(older).expect(200), read(newer).expect(200)]);
+    await read(older).expect(200);
+    const [state] = await db
+      .select()
+      .from(chatReadStates)
+      .where(eq(chatReadStates.roomId, roomId));
+    expect(state.lastReadMessageId).toBe(newer);
+  });
+});
