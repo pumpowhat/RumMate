@@ -39,6 +39,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import coil.ImageLoader
@@ -150,6 +152,7 @@ private fun InviteCard(
                 if (seconds > 0) "$expiryText · $uses" else expiryText,
                 color = if (seconds > 0) RoomMateTheme.colors.textSecondary else MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center,
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 RmButton(
@@ -330,7 +333,12 @@ internal fun JoinRoomForm(onFinished: () -> Unit, model: JoinRoomViewModel = hil
             grouped = true,
             placeholder = stringResource(R.string.invite_code_hint),
             containerColor = MaterialTheme.colorScheme.surface,
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Done),
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.Characters,
+                autoCorrectEnabled = false,
+                keyboardType = KeyboardType.Ascii,
+                imeAction = ImeAction.Done,
+            ),
             keyboardActions = KeyboardActions(onDone = { submit() }),
         )
     }
