@@ -51,6 +51,7 @@ import com.group6.roommate.feature.expense.ExpensesScreen
 import com.group6.roommate.feature.home.HomeScreen
 import com.group6.roommate.feature.room.RoomScreen
 import com.group6.roommate.feature.room.RoomsRepository
+import com.group6.roommate.feature.stay.StayCalendarScreen
 import com.group6.roommate.ui.theme.RoomMateTheme
 import com.group6.roommate.ui.theme.rmScreenEnter
 import com.group6.roommate.ui.theme.rmScreenExit
@@ -180,7 +181,9 @@ private fun RoomTabsHost(
                 }
                 roomPage<RmRoutes.Invite>(R.string.nav_invite, theme, back)
                 roomPage<RmRoutes.MemberPermissions>(R.string.nav_member_permissions, theme, back)
-                roomPage<RmRoutes.StayCalendar>(R.string.nav_stay_calendar, theme, back)
+                roomPage<RmRoutes.StayCalendar>(R.string.nav_stay_calendar, theme, back) {
+                    StayCalendarScreen(room.roomId, isOwner = room.canManage)
+                }
                 roomPage<RmRoutes.LeaveRoom>(R.string.nav_leave_room, theme, back)
             }
         }
