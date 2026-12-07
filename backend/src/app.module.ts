@@ -1,6 +1,7 @@
 import { Module, ValidationPipe } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_FILTER, APP_PIPE } from '@nestjs/core';
+import { ScheduleModule } from '@nestjs/schedule';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter.js';
@@ -8,7 +9,9 @@ import { validationException } from './common/pipes/validation-errors.js';
 import { validateEnv } from './config/env.validation.js';
 import { DatabaseModule } from './database/database.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
+import { ChatModule } from './modules/chat/chat.module.js';
 import { ExpensesModule } from './modules/expenses/expenses.module.js';
+import { FilesModule } from './modules/files/files.module.js';
 import { InvitesModule } from './modules/invites/invites.module.js';
 import { RoomsModule } from './modules/rooms/rooms.module.js';
 import { StaysModule } from './modules/stays/stays.module.js';
@@ -20,12 +23,15 @@ import { StaysModule } from './modules/stays/stays.module.js';
       cache: true,
       validate: validateEnv,
     }),
+    ScheduleModule.forRoot(),
     DatabaseModule,
     AuthModule,
     RoomsModule,
     InvitesModule,
     StaysModule,
     ExpensesModule,
+    FilesModule,
+    ChatModule,
   ],
   controllers: [AppController],
   providers: [

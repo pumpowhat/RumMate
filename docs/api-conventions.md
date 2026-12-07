@@ -73,6 +73,39 @@ The provider in `modules/members` reads `room_members` by `(roomId, userId)` usi
 | `DELETE /rooms/:roomId` | `204` after archiving the room. Only the owner may archive. Another active member or an unsettled owner or fund balance returns `409`. |
 | `GET /rooms/:roomId/members` | Active room members with their display names, avatars, roles, permission grants and join timestamps. |
 
+## Chat and image uploads
+
+Upload an image using `POST /files` with multipart `file` and optional `roomId`.
+Supply the room ID for a chat attachment. JPEG, PNG and WebP images up to 10 MB
+are accepted. The response contains `id`, `mimeType` and `sizeBytes`. Files are
+stored under `FILE_STORAGE_DIR` (default `./storage`). Use a persistent volume
+for deployments. A daily job (03:30 local time) deletes uploads that are more
+than a day old and not referenced by any row, so attach an upload within a day.
+
+Request `GET /files/:id/url` with an access token. An active room member can
+request a link for a room file. Only the uploader can request one for a personal
+file. Resolve the returned `url` against the API origin, then fetch it directly
+before `expiresAt` (five minutes after issue). The link grants short-lived access
+to anyone holding it. Links are signed with `FILE_URL_SECRET`, or with a key
+derived from `JWT_ACCESS_SECRET` when it is not set.
+
+`GET /rooms/:roomId/messages` returns a JSON array, newest first. The default
+`limit` is 20 and the maximum is 50. For older messages, pass the last returned
+message ID as `before`. An empty array means there are no more messages. The
+response includes sender details, `isMine` for the requesting member, ordered
+`attachments`, `replyTo`, `reactions` and `pin`.
+
+Send `{ "type": "TEXT", "content": "Hello" }` or
+`{ "type": "IMAGE", "fileIds": ["<uploaded file ID>"] }` to
+`POST /rooms/:roomId/messages`. `content` holds at most 2,000 characters. An
+image message accepts up to ten distinct files and an optional caption. Either type accepts `replyToMessageId`. Message
+and file references must be in the same room.
+
+A member can set one reaction per message. Repeating its emoji removes it, and
+a different emoji replaces it. Only the room owner can toggle a pin. A read
+request advances the member's cursor to the target message if it is newer than
+the current cursor.
+
 ## Expenses (F12)
 
 | Route under `/api/v1` | Response |
