@@ -59,6 +59,19 @@ export class EnvironmentVariables {
   @Matches(/^\S*$/, { message: 'GOOGLE_CLIENT_ID must not contain whitespace' })
   GOOGLE_CLIENT_ID?: string;
 
+  @IsString()
+  @Matches(/\S/, { message: 'FILE_STORAGE_DIR must not be empty' })
+  FILE_STORAGE_DIR = './storage';
+
+  /**
+   * Signs file download links. When unset, a key derived from
+   * JWT_ACCESS_SECRET is used, so the two never share key material.
+   */
+  @IsOptional()
+  @IsString()
+  @Matches(/\S/, { message: 'FILE_URL_SECRET must not be empty' })
+  FILE_URL_SECRET?: string;
+
   @IsOptional()
   @IsString()
   TZ?: string;
