@@ -11,17 +11,14 @@ flowchart LR
     C --> P["Open PR<br/>fill in template"]
     P --> CI{"CI + PR rules<br/>green?"}
     CI -->|"no"| C
-    CI -->|"yes"| R{"1 teammate<br/>approves?"}
-    R -->|"changes requested"| C
-    R -->|"yes"| M["Squash merge<br/>branch auto-deleted"]
+    CI -->|"yes"| M["Repo owner squash merges<br/>branch auto-deleted"]
 ```
 
 ## 1. Rules for `main`
 
 - 🔒 Nobody pushes to `main` directly. Every change goes through a pull request.
 - 🔒 No force-push to `main` and no deleting it.
-- 🔒 A PR needs **1 approval from a teammate**. You cannot approve your own PR.
-- 🔒 New commits pushed after an approval dismiss it, so the reviewer looks again.
+- No approval is required. The repo owner merges every PR once its checks are green.
 - 🔒 All review conversations must be resolved before merging.
 - 🔒 Required checks: **CI passed** and **PR rules**.
 - 🔒 The branch must be up to date with `main`. Use the **Update branch** button on the PR.
@@ -94,11 +91,11 @@ cd android && ./gradlew assembleDebug testDebugUnitTest lintDebug
 
 ## 6. Reviewing
 
-- The author picks a reviewer. As a guide, ask someone who knows the area (Android or backend).
-- Try to review within **24 hours**. If you cannot, say so on the PR.
+- Reviews are optional: GitHub does not require an approval. Ask a teammate who knows the area (Android or backend) when you want a second look.
+- If you are asked to review, try to do it within **24 hours**. If you cannot, say so on the PR.
 - Check correctness first: business rules (splits add up, transactions around balances, permission checks), then readability and tests.
 - Use **Request changes** only for real problems. Mark small style comments as `nit:`.
-- The author resolves each conversation once it is addressed. The reviewer re-approves after new commits.
+- The author resolves each conversation once it is addressed.
 
 ## 7. Issues
 

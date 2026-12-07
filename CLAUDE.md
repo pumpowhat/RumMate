@@ -44,7 +44,7 @@ The Android app is graded against the CSC13009 course (core lessons plus at leas
 
 - Language: code, identifiers, commits and docs in English; UI strings may be Vietnamese.
 - Workflow (full rules in `CONTRIBUTING.md`): `main` is protected, so never commit or push to it. Branch as `<type>/<kebab-name>` with type one of `feat|fix|refactor|docs|test|chore|ci`, then open a PR.
-- PRs: squash-merged, title = imperative summary; the description must fill the template's **What**, **Why** and **How was it tested?** (at least one ticked box), which the `PR rules` check enforces. Required checks: `CI passed` and `PR rules`, plus 1 teammate approval.
+- PRs: squash-merged, title = imperative summary; the description must fill the template's **What**, **Why** and **How was it tested?** (at least one ticked box), which the `PR rules` check enforces. Required checks: `CI passed` and `PR rules`; no approval is required, and the repo owner merges every PR.
 - Commits: short imperative subject (e.g. `Add expense split service`).
 - Never commit secrets (`.env`, keystores, `google-services.json` with real keys, `backend/.env*` except `.env.example`).
 
