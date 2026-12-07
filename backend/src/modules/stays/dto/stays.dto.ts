@@ -32,7 +32,7 @@ const trimToNull = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() || null : value;
 
 /** A real calendar date written as `YYYY-MM-DD` (local, Asia/Ho_Chi_Minh). */
-function IsLocalDate(options?: ValidationOptions) {
+export function IsLocalDate(options?: ValidationOptions) {
   return ValidateBy(
     {
       name: 'isLocalDate',
