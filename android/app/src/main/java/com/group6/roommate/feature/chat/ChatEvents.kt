@@ -1,0 +1,129 @@
+package com.group6.roommate.feature.chat
+
+import io.socket.client.AckWithTimeout
+import io.socket.client.IO
+import io.socket.client.Socket
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl
+import org.json.JSONObject
+
+internal sealed interface ChatEvent {
+    data object Joined : ChatEvent
+    data class Disconnected(val refreshToken: Boolean = false, val forbidden: Boolean = false) : ChatEvent
+    data class NewMessage(val message: ChatMessage) : ChatEvent
+
+    @Serializable
+    data class Reaction(
+        val roomId: String,
+        val messageId: String,
+        val memberId: String,
+        val reaction: ChatReaction? = null,
+    ) : ChatEvent
+
+    @Serializable
+    data class Pin(
+        val roomId: String,
+        val messageId: String,
+        val pin: ChatPin? = null,
+        val pinnedMessage: PinnedChatMessage? = null,
+    ) : ChatEvent
+
+    @Serializable
+    data class Read(val roomId: String, val reader: ChatReader) : ChatEvent
+}
+
+internal fun List<ChatMessage>.withMessage(message: ChatMessage): List<ChatMessage> {
+    if (any { it.id == message.id }) return this
+    return (this + message).sortedWith(compareByDescending<ChatMessage> { it.createdAt }.thenByDescending { it.id })
+}
+
+internal fun ChatState.applyEvent(event: ChatEvent): ChatState = when (event) {
+    is ChatEvent.NewMessage -> {
+        val sender = event.message.sender?.memberId
+        copy(messages = messages.withMessage(event.message.copy(isMine = sender != null && sender == room?.memberId)))
+    }
+    is ChatEvent.Reaction -> copy(messages = messages.map { message ->
+        if (message.id != event.messageId) message
+        else {
+            val otherReactions = message.reactions.filterNot { it.memberId == event.memberId }
+            message.copy(reactions = otherReactions + listOfNotNull(event.reaction))
+        }
+    })
+    is ChatEvent.Pin -> copy(
+        messages = messages.map { if (it.id == event.messageId) it.copy(pin = event.pin) else it },
+        room = room?.copy(pinnedMessage = event.pinnedMessage),
+    )
+    is ChatEvent.Read -> {
+        val previous = room?.readers?.find { it.memberId == event.reader.memberId }
+        if (previous != null && previous.updatedAt > event.reader.updatedAt) this
+        else copy(room = room?.copy(readers = room.readers.filterNot { it.memberId == event.reader.memberId } + event.reader))
+    }
+    ChatEvent.Joined, is ChatEvent.Disconnected -> this
+}
+
+internal fun chatEvents(url: HttpUrl, roomId: String, token: String, json: Json): Flow<ChatEvent> = callbackFlow {
+    val options = IO.Options.builder()
+        .setForceNew(true)
+        .setReconnection(false)
+        .setTimeout(8_000)
+        .setAuth(mapOf("token" to token))
+        .build()
+    val socket = IO.socket(url.toUri(), options)
+    fun disconnected(refreshToken: Boolean = false, forbidden: Boolean = false) {
+        trySend(ChatEvent.Disconnected(refreshToken, forbidden))
+        close()
+    }
+    fun event(name: String, decode: (String) -> ChatEvent?) {
+        socket.on(name) { args ->
+            val payload = args.firstOrNull() as? JSONObject ?: return@on
+            val change = try {
+                decode(payload.toString())
+            } catch (_: SerializationException) {
+                disconnected()
+                null
+            }
+            if (change != null && trySend(change).isFailure) close()
+        }
+    }
+
+    socket.on(Socket.EVENT_CONNECT) {
+        val body = JSONObject().put("roomId", roomId)
+        socket.emit("room:join", arrayOf<Any>(body), object : AckWithTimeout(5_000) {
+            override fun onTimeout() = disconnected()
+
+            override fun onSuccess(vararg args: Any?) {
+                val ack = args.firstOrNull() as? JSONObject
+                if (ack?.optBoolean("ok") == true) {
+                    if (trySend(ChatEvent.Joined).isFailure) close()
+                } else {
+                    val error = ack?.optString("error")
+                    disconnected(refreshToken = error == "Unauthorized", forbidden = error == "Not a member of this room")
+                }
+            }
+        })
+    }
+    socket.on(Socket.EVENT_CONNECT_ERROR) { args ->
+        val error = args.firstOrNull()
+        val message = (error as? JSONObject)?.optString("message") ?: (error as? Throwable)?.message
+        disconnected(refreshToken = message == "Unauthorized")
+    }
+    socket.on(Socket.EVENT_DISCONNECT) { args ->
+        disconnected(refreshToken = args.firstOrNull() == "io server disconnect")
+    }
+    event("message:new") {
+        json.decodeFromString<ChatMessage>(it).takeIf { message -> message.roomId == roomId }?.let(ChatEvent::NewMessage)
+    }
+    event("message:reaction") { json.decodeFromString<ChatEvent.Reaction>(it).takeIf { it.roomId == roomId } }
+    event("message:pin") { json.decodeFromString<ChatEvent.Pin>(it).takeIf { it.roomId == roomId } }
+    event("message:read") { json.decodeFromString<ChatEvent.Read>(it).takeIf { it.roomId == roomId } }
+    socket.connect()
+    awaitClose {
+        socket.off()
+        socket.disconnect()
+    }
+}

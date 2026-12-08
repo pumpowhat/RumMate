@@ -75,10 +75,23 @@ internal interface RoomsApi {
     suspend fun archive(@Path("roomId") roomId: String): Response<Unit>
 }
 
-internal class RoomsRepository @Inject constructor(retrofit: Retrofit, private val apiCall: ApiCall) {
+internal class RoomsRepository @Inject constructor(
+    retrofit: Retrofit,
+    private val apiCall: ApiCall,
+    private val directory: RoomDirectoryCache,
+) {
     private val api = retrofit.create(RoomsApi::class.java)
 
-    suspend fun list(): ApiResult<List<RoomSummary>> = required { api.list() }
+    suspend fun list(): ApiResult<List<RoomSummary>> {
+        val session = directory.sessionId()
+        val result = required { api.list() }
+        if (session == null || session != directory.sessionId()) return result
+        if (result is ApiResult.Success) directory.update(session) { result.value }
+        if (result is ApiResult.NetworkError) {
+            directory.rooms(session)?.let { return ApiResult.Success(it) }
+        }
+        return result
+    }
 
     suspend fun overview(roomId: String): ApiResult<RoomOverview> {
         val room = when (val result = required { api.get(roomId) }) {
@@ -93,10 +106,25 @@ internal class RoomsRepository @Inject constructor(retrofit: Retrofit, private v
         }
     }
 
-    suspend fun save(roomId: String?, input: RoomInput): ApiResult<SavedRoom> =
-        required { if (roomId == null) api.create(input) else api.update(roomId, input) }
+    suspend fun save(roomId: String?, input: RoomInput): ApiResult<SavedRoom> {
+        val session = directory.sessionId()
+        val result = required { if (roomId == null) api.create(input) else api.update(roomId, input) }
+        if (session != null && result is ApiResult.Success) directory.update(session) { rooms ->
+            val saved = result.value
+            if (roomId == null) listOf(RoomSummary(saved.id, saved.name, RoomRole.Owner, 1, input.maxMembers)) + rooms
+            else rooms.map { if (it.id == roomId) it.copy(name = saved.name, maxMembers = input.maxMembers) else it }
+        }
+        return result
+    }
 
-    suspend fun archive(roomId: String): ApiResult<Unit?> = apiCall { api.archive(roomId) }
+    suspend fun archive(roomId: String): ApiResult<Unit?> {
+        val session = directory.sessionId()
+        val result = apiCall { api.archive(roomId) }
+        if (session != null && result is ApiResult.Success) directory.update(session) { rooms ->
+            rooms.filterNot { it.id == roomId }
+        }
+        return result
+    }
 
     private suspend fun <T : Any> required(call: suspend () -> Response<T>): ApiResult<T> =
         when (val result = apiCall(call)) {

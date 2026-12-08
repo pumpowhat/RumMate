@@ -19,6 +19,7 @@ import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -34,7 +35,12 @@ class RoomsRepositoryTest {
             folder.root.resolve("test-room-session.preferences_pb")
         })
     }
-    private val rooms by lazy { RoomsRepository(createApiRetrofit(server.url("/api/v1/"), tokens, json), ApiCall(json)) }
+    private val rooms by lazy {
+        val directory = RoomDirectoryCache(PreferenceDataStoreFactory.create(scope = storageScope) {
+            folder.root.resolve("test-room-directory.preferences_pb")
+        }, tokens, json)
+        RoomsRepository(createApiRetrofit(server.url("/api/v1/"), tokens, json), ApiCall(json), directory)
+    }
 
     @After
     fun stopStorage() = storageScope.cancel()
@@ -84,6 +90,19 @@ class RoomsRepositoryTest {
         assertEquals(JsonNull, editJson["address"])
         nextRequest("DELETE", "/api/v1/rooms/r1")
         nextRequest("DELETE", "/api/v1/rooms/r1")
+    }
+
+    @Test
+    fun fallsBackToTheCachedRoomsOnlyForTheCurrentSession() = runBlocking<Unit> {
+        tokens.save("test-access", "test-refresh")
+        jsonResponse("""[{"id":"r1","name":"Phòng 302","role":"MEMBER","memberCount":2,"maxMembers":4}]""")
+        val online = rooms.list()
+        assertTrue(online is ApiResult.Success)
+
+        server.shutdown()
+        assertEquals(online, rooms.list())
+        tokens.save("another-access", "another-refresh")
+        assertTrue(rooms.list() is ApiResult.NetworkError)
     }
 
     private fun jsonResponse(body: String, statusCode: Int = 200) {
