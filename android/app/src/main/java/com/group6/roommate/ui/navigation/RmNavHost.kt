@@ -1,6 +1,5 @@
 package com.group6.roommate.ui.navigation
 
-import android.content.Intent
 import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +32,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navDeepLink
+import androidx.navigation.navOptions
 import androidx.navigation.toRoute
 import com.group6.roommate.BuildConfig
 import com.group6.roommate.R
@@ -206,7 +206,11 @@ private fun RoomNavigation(
     // A signed-out user keeps the link until sign-in recreates this graph with signedIn = true.
     if (signedIn && inviteLink != null) {
         LaunchedEffect(inviteLink) {
-            nav.handleDeepLink(Intent(Intent.ACTION_VIEW, inviteLink))
+            // navigate(Uri) stacks the join screen on the current one, so Back returns there;
+            // handleDeepLink would clear the back stack and Back would close the app.
+            if (nav.graph.hasDeepLink(inviteLink)) {
+                nav.navigate(inviteLink, navOptions { launchSingleTop = true })
+            }
             onInviteLinkHandled()
         }
     }
