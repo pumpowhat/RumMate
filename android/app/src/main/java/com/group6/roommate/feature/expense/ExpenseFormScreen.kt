@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -19,6 +21,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -105,19 +109,24 @@ private fun ExpenseForm(state: ExpenseFormState, model: ExpenseFormViewModel) {
             Modifier.fillMaxWidth(),
             enabled = enabled,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            containerColor = MaterialTheme.colorScheme.surface,
             trailingContent = { Text("₫", color = RoomMateTheme.colors.textSecondary) },
         )
         state.amount?.let {
             Text(formatVnd(it), color = RoomMateTheme.colors.textSecondary, style = MaterialTheme.typography.bodySmall)
         }
+        // Save sits at the bottom of a long form, so a missing title scrolls back up to its error.
+        val titleView = remember { BringIntoViewRequester() }
+        LaunchedEffect(state.titleMissing) { if (state.titleMissing) titleView.bringIntoView() }
         RmTextField(
             state.title,
             model::setTitle,
             stringResource(R.string.expense_title),
-            Modifier.fillMaxWidth(),
+            Modifier.fillMaxWidth().bringIntoViewRequester(titleView),
             error = if (state.titleMissing) stringResource(R.string.expense_title_required) else null,
             enabled = enabled,
             placeholder = stringResource(R.string.expense_title_hint),
+            containerColor = MaterialTheme.colorScheme.surface,
         )
         PayerPicker(state, enabled, model::setPayer)
 
@@ -129,6 +138,11 @@ private fun ExpenseForm(state: ExpenseFormState, model: ExpenseFormViewModel) {
                     onClick = { model.setCategory(category) },
                     label = { Text(stringResource(category.label)) },
                     enabled = enabled,
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                    ),
                 )
             }
         }
@@ -136,7 +150,14 @@ private fun ExpenseForm(state: ExpenseFormState, model: ExpenseFormViewModel) {
         FieldLabel(R.string.expense_spent_on)
         FieldButton(state.spentOn.format(expenseDate), enabled) { pickingDate = true }
 
-        RmTextField(state.note, model::setNote, stringResource(R.string.expense_note), Modifier.fillMaxWidth(), enabled = enabled)
+        RmTextField(
+            state.note,
+            model::setNote,
+            stringResource(R.string.expense_note),
+            Modifier.fillMaxWidth(),
+            enabled = enabled,
+            containerColor = MaterialTheme.colorScheme.surface,
+        )
 
         ExpenseSectionLabel(R.string.expense_split)
         RmSegmented(
@@ -146,14 +167,15 @@ private fun ExpenseForm(state: ExpenseFormState, model: ExpenseFormViewModel) {
         )
         Text(stringResource(state.draft.mode.hint), color = RoomMateTheme.colors.textSecondary, style = MaterialTheme.typography.bodySmall)
         if (state.draft.mode == SplitMode.Days) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // The range gets its own line: squeezed between the buttons it broke inside a date.
+            Text(
+                stringResource(R.string.expense_days_range, state.draft.stayFrom.format(expenseDate), state.draft.stayTo.format(expenseDate)),
+                Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton({ model.shiftMonth(-1) }, enabled = enabled) { Text(stringResource(R.string.expense_prev_month)) }
-                Text(
-                    stringResource(R.string.expense_days_range, state.draft.stayFrom.format(expenseDate), state.draft.stayTo.format(expenseDate)),
-                    Modifier.weight(1f),
-                    textAlign = TextAlign.Center,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
                 TextButton({ model.shiftMonth(1) }, enabled = enabled) { Text(stringResource(R.string.expense_next_month)) }
             }
         }
@@ -199,7 +221,8 @@ private fun FieldButton(text: String, enabled: Boolean, onClick: () -> Unit) {
         enabled = enabled,
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.small,
-        color = RoomMateTheme.colors.input,
+        // White on the grey page, like the text fields above it.
+        color = MaterialTheme.colorScheme.surface,
     ) {
         Text(text, Modifier.padding(horizontal = 14.dp, vertical = 13.dp), style = MaterialTheme.typography.bodyLarge)
     }
@@ -236,46 +259,57 @@ private fun SplitRow(state: ExpenseFormState, member: ExpenseRoomMember, enabled
     val mode = state.draft.mode
     val share = state.shares[member.id]
     val name = memberName(state, member)
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        if (mode == SplitMode.Equal || mode == SplitMode.Days) {
-            val label = stringResource(R.string.expense_include, member.displayName)
-            Checkbox(
-                checked = member.id in state.draft.included,
-                onCheckedChange = { model.toggleMember(member.id) },
-                enabled = enabled,
-                modifier = Modifier.semantics { contentDescription = label },
-            )
-        }
-        RoomInitial(member.displayName)
-        Column(Modifier.weight(1f)) {
-            Text(name, style = MaterialTheme.typography.bodyLarge)
-            val days = share?.weight?.toInt()
-            if (mode == SplitMode.Days && days != null) {
-                Text(stringResource(R.string.expense_member_days, days), color = RoomMateTheme.colors.textSecondary, style = MaterialTheme.typography.bodySmall)
+    // The VND input is too wide to share a line with the name on a phone, so it goes below.
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (mode == SplitMode.Equal || mode == SplitMode.Days) {
+                val label = stringResource(R.string.expense_include, member.displayName)
+                Checkbox(
+                    checked = member.id in state.draft.included,
+                    onCheckedChange = { model.toggleMember(member.id) },
+                    enabled = enabled,
+                    modifier = Modifier.semantics { contentDescription = label },
+                )
             }
-            Text(
-                share?.let { formatVnd(it.share) } ?: "—",
-                color = RoomMateTheme.colors.textSecondary,
-                style = MaterialTheme.typography.bodySmall,
-            )
+            RoomInitial(member.displayName)
+            Column(Modifier.weight(1f)) {
+                Text(name, style = MaterialTheme.typography.bodyLarge)
+                val days = share?.weight?.toInt()
+                if (mode == SplitMode.Days && days != null) {
+                    Text(stringResource(R.string.expense_member_days, days), color = RoomMateTheme.colors.textSecondary, style = MaterialTheme.typography.bodySmall)
+                }
+                Text(
+                    share?.let { formatVnd(it.share) } ?: "—",
+                    color = RoomMateTheme.colors.textSecondary,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            if (mode == SplitMode.Percent) MemberStepper(state, member, enabled, model)
         }
-        if (mode == SplitMode.Percent || mode == SplitMode.Fixed) {
-            val percent = mode == SplitMode.Percent
-            Stepper(
-                value = (if (percent) state.draft.percents[member.id] else state.draft.fixed[member.id]).orEmpty(),
-                suffix = if (percent) "%" else "₫",
-                wide = !percent,
-                enabled = enabled,
-                name = member.displayName,
-                onChange = { if (percent) model.setPercent(member.id, it) else model.setFixed(member.id, it) },
-                onStep = { up -> model.step(member.id, up) },
-            )
+        if (mode == SplitMode.Fixed) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                MemberStepper(state, member, enabled, model)
+            }
         }
     }
+}
+
+@Composable
+private fun MemberStepper(state: ExpenseFormState, member: ExpenseRoomMember, enabled: Boolean, model: ExpenseFormViewModel) {
+    val percent = state.draft.mode == SplitMode.Percent
+    Stepper(
+        value = (if (percent) state.draft.percents[member.id] else state.draft.fixed[member.id]).orEmpty(),
+        suffix = if (percent) "%" else "₫",
+        wide = !percent,
+        enabled = enabled,
+        name = member.displayName,
+        onChange = { if (percent) model.setPercent(member.id, it) else model.setFixed(member.id, it) },
+        onStep = { up -> model.step(member.id, up) },
+    )
 }
 
 /** The design's −/+ control, with the number in between still typable. */

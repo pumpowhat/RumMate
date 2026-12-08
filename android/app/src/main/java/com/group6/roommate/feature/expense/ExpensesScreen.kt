@@ -2,8 +2,11 @@ package com.group6.roommate.feature.expense
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,12 +39,13 @@ internal fun ExpensesScreen(roomId: String, open: (RmRoutes.Feature) -> Unit, mo
 
     RoomPageColumn {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                RmButton(stringResource(R.string.expense_add), { open(RmRoutes.NewExpense) }, Modifier.weight(1f))
+            // Equal heights even when the longer label wraps at large font sizes.
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                RmButton(stringResource(R.string.expense_add), { open(RmRoutes.NewExpense) }, Modifier.weight(1f).fillMaxHeight())
                 RmButton(
                     stringResource(R.string.expense_settle),
                     { open(RmRoutes.SettleUp) },
-                    Modifier.weight(1f),
+                    Modifier.weight(1f).fillMaxHeight(),
                     variant = RmButtonVariant.Secondary,
                 )
             }
@@ -97,6 +101,12 @@ internal fun ExpensesScreen(roomId: String, open: (RmRoutes.Feature) -> Unit, mo
 
 @Composable
 private fun ExpenseRow(expense: ExpenseSummary, showDivider: Boolean, onClick: () -> Unit) {
+    val share = if (expense.myShare > 0) {
+        stringResource(R.string.expense_my_share, formatVnd(expense.myShare))
+    } else {
+        stringResource(R.string.expense_not_in_split)
+    }
+    // Only the amount sits on the right, so the title keeps the row's width on narrow phones.
     RmListRow(
         title = expense.title,
         subtitle = stringResource(
@@ -104,22 +114,9 @@ private fun ExpenseRow(expense: ExpenseSummary, showDivider: Boolean, onClick: (
             expense.payer.displayName,
             expense.spentOn.shortDate(),
             stringResource(expense.splitMode.longLabel),
-        ),
+        ) + "\n" + share,
         leading = { CategoryBadge(expense.category) },
-        trailing = {
-            Column(horizontalAlignment = Alignment.End) {
-                Text(formatVnd(expense.amount), style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    if (expense.myShare > 0) {
-                        stringResource(R.string.expense_my_share, formatVnd(expense.myShare))
-                    } else {
-                        stringResource(R.string.expense_not_in_split)
-                    },
-                    color = RoomMateTheme.colors.textSecondary,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-        },
+        trailing = { Text(formatVnd(expense.amount), style = MaterialTheme.typography.bodyLarge) },
         onClick = onClick,
         showDivider = showDivider,
     )

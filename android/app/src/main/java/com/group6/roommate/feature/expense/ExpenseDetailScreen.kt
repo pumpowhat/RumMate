@@ -3,8 +3,11 @@ package com.group6.roommate.feature.expense
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -82,18 +85,18 @@ internal fun ExpenseDetailScreen(
                 }
                 state.deleteError?.let { ExpenseErrorText(it) }
                 if (state.canChange) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         RmButton(
                             stringResource(R.string.expense_edit),
                             onEdit,
-                            Modifier.weight(1f),
+                            Modifier.weight(1f).fillMaxHeight(),
                             variant = RmButtonVariant.Secondary,
                             enabled = !state.deleting,
                         )
                         RmButton(
                             stringResource(R.string.expense_delete),
                             { confirming = true },
-                            Modifier.weight(1f),
+                            Modifier.weight(1f).fillMaxHeight(),
                             variant = RmButtonVariant.Destructive,
                             loading = state.deleting,
                         )
