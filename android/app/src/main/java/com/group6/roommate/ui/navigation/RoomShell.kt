@@ -20,6 +20,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +53,8 @@ import com.group6.roommate.feature.expense.ExpenseDetailScreen
 import com.group6.roommate.feature.expense.ExpenseFormScreen
 import com.group6.roommate.feature.expense.ExpensesScreen
 import com.group6.roommate.feature.home.HomeScreen
+import com.group6.roommate.feature.room.MemberPermissionsScreen
+import com.group6.roommate.feature.room.RoomRole
 import com.group6.roommate.feature.room.RoomScreen
 import com.group6.roommate.feature.room.RoomsRepository
 import com.group6.roommate.feature.stay.StayCalendarScreen
@@ -107,8 +110,9 @@ internal fun RoomShell(
     // Switching rooms starts from a fresh back stack, so no screen of the old room survives.
     key(room.roomId) {
         var roomName by rememberSaveable { mutableStateOf(room.roomName) }
+        val canManage = rememberSaveable { mutableStateOf(room.canManage) }
         CompositionLocalProvider(LocalRoomToolbar provides RoomToolbar(roomName, onPickRoom)) {
-            RoomTabsHost(room, theme, badges, rooms, { roomName = it }, onPickRoom)
+            RoomTabsHost(room, theme, badges, rooms, canManage, { roomName = it }, onPickRoom)
         }
     }
 }
@@ -119,6 +123,7 @@ private fun RoomTabsHost(
     theme: ThemeControls,
     badges: RoomBadges,
     rooms: RoomsRepository?,
+    canManage: MutableState<Boolean>,
     onNameChanged: (String) -> Unit,
     onArchived: () -> Unit,
 ) {
@@ -214,14 +219,22 @@ private fun RoomTabsHost(
             navigation<RmRoutes.RoomTab>(startDestination = RmRoutes.Room) {
                 roomPage<RmRoutes.Room>(R.string.nav_room, theme) {
                     RoomScreen(
-                        rooms, room.roomId, room.canManage, onNameChanged, onArchived,
+                        rooms, room.roomId, canManage.value, onNameChanged, onArchived,
                         open, theme.mode.value, theme::setMode,
                     )
                 }
                 roomPage<RmRoutes.Invite>(R.string.nav_invite, theme, back)
-                roomPage<RmRoutes.MemberPermissions>(R.string.nav_member_permissions, theme, back)
+                roomPage<RmRoutes.MemberPermissions>(R.string.nav_member_permissions, theme, back, compact = true) {
+                    if (room.roomId != DEMO_ROOM_ID) {
+                        MemberPermissionsScreen(
+                            room.roomId,
+                            onRoleChanged = { canManage.value = it == RoomRole.Owner },
+                            onOwnershipTransferred = back,
+                        )
+                    }
+                }
                 roomPage<RmRoutes.StayCalendar>(R.string.nav_stay_calendar, theme, back) {
-                    StayCalendarScreen(room.roomId, isOwner = room.canManage)
+                    StayCalendarScreen(room.roomId, isOwner = canManage.value)
                 }
                 roomPage<RmRoutes.LeaveRoom>(R.string.nav_leave_room, theme, back)
             }

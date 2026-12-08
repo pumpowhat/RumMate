@@ -170,7 +170,7 @@ private fun RoomSwitchRow(
 }
 
 @Composable
-private fun RoomSettingIcon(@DrawableRes icon: Int, background: Color) {
+internal fun RoomSettingIcon(@DrawableRes icon: Int, background: Color) {
     Surface(shape = RoundedCornerShape(8.dp), color = background, contentColor = Color.White) {
         Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
             Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(17.dp))
@@ -178,7 +178,7 @@ private fun RoomSettingIcon(@DrawableRes icon: Int, background: Color) {
     }
 }
 
-private val joinedDateFormat = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+internal val joinedDateFormat = DateTimeFormatter.ofPattern("dd/MM/yyyy")
     .withZone(ZoneId.of("Asia/Ho_Chi_Minh"))
 
 @Composable
