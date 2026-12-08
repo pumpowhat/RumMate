@@ -172,7 +172,9 @@ internal class MemberPermissionsViewModel @Inject constructor(private val rooms:
 
     private fun editableMember(): RoomMember? {
         val current = state.value
-        return current.selected?.takeIf { current.canEditSelection && !current.loading && !current.saving }
+        return current.selected?.takeIf {
+            current.canEditSelection && !current.loading && !current.saving && current.loadError == null
+        }
     }
 
     private fun selection(members: List<RoomMember>, selectedId: String?): String? =

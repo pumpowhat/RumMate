@@ -224,7 +224,7 @@ private fun RoomTabsHost(
                     )
                 }
                 roomPage<RmRoutes.Invite>(R.string.nav_invite, theme, back)
-                roomPage<RmRoutes.MemberPermissions>(R.string.nav_member_permissions, theme, back, compact = true) {
+                roomPage<RmRoutes.MemberPermissions>(R.string.permission_screen_title, theme, back, compact = true) {
                     if (room.roomId != DEMO_ROOM_ID) {
                         MemberPermissionsScreen(
                             room.roomId,

@@ -85,7 +85,6 @@ internal fun MemberPermissionsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                PermissionHeading(stringResource(R.string.permission_members_heading))
                 MemberRoster(state.members, selected.id, enabled = !state.saving, onSelect = model::select)
             }
             item(selected.id) {
@@ -167,7 +166,7 @@ internal fun MemberPermissionsScreen(
         }
     }
 
-    if (selected != null && state.canEditSelection && !state.loading && !state.transferred) {
+    if (selected != null && state.canEditSelection && state.loadError == null && !state.loading && !state.saving) {
         confirmation?.let { action ->
             PermissionConfirmation(
                 action,

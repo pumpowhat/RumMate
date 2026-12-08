@@ -1,5 +1,5 @@
 <resources>
-    <string name="permission_members_heading">Thành viên</string>
+    <string name="permission_screen_title">Thành viên</string>
     <string name="permission_member_role">Thành viên</string>
     <string name="permission_no_members">Chưa có thành viên.</string>
     <string name="permission_of_member">Quyền của %1$s</string>
