@@ -9,11 +9,14 @@ import { join } from 'node:path';
 import { eq, inArray } from 'drizzle-orm';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
+import { io, type Socket } from 'socket.io-client';
 import { configureApp } from '../src/app.setup.js';
 import type { Database } from '../src/database/database.types.js';
 import { FilesCleanupService } from '../src/modules/files/files-cleanup.service.js';
 import {
   chatReadStates,
+  expenses,
+  expenseSplits,
   files,
   messageAttachments,
   messageReactions,
@@ -32,6 +35,19 @@ const png = Buffer.from(
 const invalidImage = 'Only JPEG, PNG or WebP images up to 10 MB';
 const filesPath = '/api/v1/files';
 
+function nextEvent(socket: Socket, event: string) {
+  return new Promise<unknown>((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error(`Missing ${event}`)),
+      2_000,
+    );
+    socket.once(event, (payload: unknown) => {
+      clearTimeout(timer);
+      resolve(payload);
+    });
+  });
+}
+
 describe('Chat and image files (PostgreSQL e2e)', () => {
   let app: INestApplication<App>;
   let db: Database;
@@ -43,6 +59,7 @@ describe('Chat and image files (PostgreSQL e2e)', () => {
   const member = randomUUID();
   const outsider = randomUUID();
   const people = [owner, member, outsider];
+  const sockets: Socket[] = [];
   const http = () => request(app.getHttpServer());
   const token = (sub: string) => jwt.sign({ sub, role: 'USER' });
   const upload = (user: string, room?: string) => {
@@ -62,7 +79,7 @@ describe('Chat and image files (PostgreSQL e2e)', () => {
     }).compile();
     app = module.createNestApplication();
     configureApp(app);
-    await app.init();
+    await app.listen(0, '127.0.0.1');
     db = app.get<Database>(getDrizzleToken());
     jwt = app.get(JwtService);
     await db.insert(users).values(
@@ -89,6 +106,7 @@ describe('Chat and image files (PostgreSQL e2e)', () => {
   });
 
   afterAll(async () => {
+    sockets.forEach((socket) => socket.disconnect());
     try {
       if (db)
         await db.transaction(async (tx) => {
@@ -104,6 +122,10 @@ describe('Chat and image files (PostgreSQL e2e)', () => {
               .delete(messageAttachments)
               .where(inArray(messageAttachments.roomId, roomIds));
             await tx.delete(messages).where(inArray(messages.roomId, roomIds));
+            await tx
+              .delete(expenseSplits)
+              .where(inArray(expenseSplits.roomId, roomIds));
+            await tx.delete(expenses).where(inArray(expenses.roomId, roomIds));
           }
           await tx.delete(files).where(inArray(files.uploaderUserId, people));
           if (roomIds.length > 0) {
@@ -126,6 +148,26 @@ describe('Chat and image files (PostgreSQL e2e)', () => {
       vi.unstubAllEnvs();
     }
   });
+
+  async function createSocket(accessToken: string) {
+    const socket = io(`${await app.getUrl()}/chat`, {
+      auth: { token: accessToken },
+      autoConnect: false,
+      forceNew: true,
+      reconnection: false,
+      timeout: 2_000,
+    });
+    sockets.push(socket);
+    return socket;
+  }
+
+  async function connect(userId: string) {
+    const socket = await createSocket(token(userId));
+    await new Promise<void>((resolve, reject) => {
+      socket.once('connect', resolve).once('connect_error', reject).connect();
+    });
+    return socket;
+  }
 
   it('stores a room image and serves bytes from a signed link issued to a member', async () => {
     const uploaded = await upload(owner, roomId)
@@ -404,5 +446,186 @@ describe('Chat and image files (PostgreSQL e2e)', () => {
     await expect(access(join(dir, unused))).rejects.toThrow();
     await expect(access(join(dir, attached))).resolves.toBeUndefined();
     await link(member, attached).expect(200);
+  });
+  it('rejects socket connections with invalid or expired access tokens', async () => {
+    const expired = jwt.sign({ sub: owner, role: 'USER' }, { expiresIn: -1 });
+    for (const accessToken of ['invalid', expired]) {
+      const socket = await createSocket(accessToken);
+      const rejected = new Promise<Error>((resolve, reject) => {
+        socket
+          .once('connect_error', resolve)
+          .once('connect', () =>
+            reject(new Error('Unauthorized socket connected')),
+          )
+          .connect();
+      });
+      await expect(rejected).resolves.toMatchObject({
+        message: 'Unauthorized',
+      });
+      expect(socket.connected).toBe(false);
+    }
+  });
+
+  it('publishes committed chat changes to members of the joined room only', async () => {
+    const [host, guest] = await Promise.all([connect(owner), connect(member)]);
+    const other = await connect(owner);
+    try {
+      const join = (socket: Socket, id: string) =>
+        socket.timeout(2_000).emitWithAck('room:join', { roomId: id });
+      await expect(join(host, roomId)).resolves.toEqual({ ok: true });
+      await expect(join(guest, roomId)).resolves.toEqual({ ok: true });
+      await expect(join(guest, otherRoomId)).resolves.toEqual({
+        error: 'Not a member of this room',
+      });
+      await expect(join(other, otherRoomId)).resolves.toEqual({ ok: true });
+      const foreign = vi.fn();
+      other.onAny(foreign);
+      const missed = vi.fn();
+      guest.on('message:new', missed);
+      const foreignMessage = nextEvent(other, 'message:new');
+      await http()
+        .post(chatPath(otherRoomId))
+        .set(bearer(owner))
+        .send({ type: 'TEXT', content: 'Other room' })
+        .expect(201);
+      await foreignMessage;
+
+      const guestMessage = nextEvent(guest, 'message:new');
+      const hostMessage = nextEvent(host, 'message:new');
+      const message = await http()
+        .post(chatPath(roomId))
+        .set(bearer(owner))
+        .send({ type: 'TEXT', content: 'Live message' })
+        .expect(201);
+      const { id } = message.body as { id: string };
+      await expect(guestMessage).resolves.toMatchObject({
+        id,
+        roomId,
+        content: 'Live message',
+      });
+      await expect(hostMessage).resolves.toMatchObject({ id, roomId });
+
+      const reaction = nextEvent(host, 'message:reaction');
+      await http()
+        .post(`/api/v1/messages/${id}/reactions`)
+        .set(bearer(member))
+        .send({ emoji: '👍' })
+        .expect(200);
+      await expect(reaction).resolves.toMatchObject({
+        roomId,
+        messageId: id,
+        reaction: { emoji: '👍' },
+      });
+      const unreact = nextEvent(host, 'message:reaction');
+      await http()
+        .post(`/api/v1/messages/${id}/reactions`)
+        .set(bearer(member))
+        .send({ emoji: '👍' })
+        .expect(200);
+      await expect(unreact).resolves.toMatchObject({
+        roomId,
+        messageId: id,
+        reaction: null,
+      });
+
+      const pin = nextEvent(guest, 'message:pin');
+      await http()
+        .post(`/api/v1/messages/${id}/pin`)
+        .set(bearer(owner))
+        .expect(200);
+      await expect(pin).resolves.toMatchObject({
+        roomId,
+        messageId: id,
+        pinnedMessage: { id },
+        pin: { pinnedAt: expect.any(String) },
+      });
+      const read = nextEvent(host, 'message:read');
+      await http()
+        .post(`${chatPath(roomId)}/read`)
+        .set(bearer(member))
+        .send({ lastReadMessageId: id })
+        .expect(200);
+      await expect(read).resolves.toMatchObject({
+        roomId,
+        reader: { lastReadMessageId: id, displayName: 'Tester' },
+      });
+      await expect(
+        http()
+          .get(`${chatPath(roomId)}/state`)
+          .set(bearer(owner))
+          .expect(200),
+      ).resolves.toMatchObject({
+        body: {
+          canPin: true,
+          pinnedMessage: { id },
+          readers: [expect.objectContaining({ lastReadMessageId: id })],
+        },
+      });
+      expect(missed).toHaveBeenCalledTimes(1);
+      expect(foreign.mock.calls.map(([event]) => event)).toEqual([
+        'message:new',
+      ]);
+    } finally {
+      [host, guest, other].forEach((socket) => socket.disconnect());
+    }
+  });
+
+  it('sends and lists a same-room expense card and rejects unavailable expenses', async () => {
+    async function expenseFor(room: string) {
+      const [payer] = await db
+        .select()
+        .from(roomMembers)
+        .where(eq(roomMembers.roomId, room));
+      return db.transaction(async (tx) => {
+        const [expense] = await tx
+          .insert(expenses)
+          .values({
+            roomId: room,
+            payerMemberId: payer.id,
+            createdByMemberId: payer.id,
+            title: 'Tiền điện',
+            amount: 450_000,
+            spentOn: '2026-12-08',
+            splitMode: 'EQUAL',
+          })
+          .returning({ id: expenses.id });
+        await tx
+          .insert(expenseSplits)
+          .values({
+            roomId: room,
+            expenseId: expense.id,
+            memberId: payer.id,
+            share: 450_000,
+          });
+        return expense.id;
+      });
+    }
+    const send = (expenseId?: string) =>
+      http()
+        .post(chatPath(roomId))
+        .set(bearer(owner))
+        .send({ type: 'EXPENSE_CARD', expenseId });
+    const expenseId = await expenseFor(roomId);
+    await send().expect(400);
+    await send(randomUUID()).expect(422);
+    await send(await expenseFor(otherRoomId)).expect(422);
+    const { body } = await send(expenseId).expect(201);
+    const expected = {
+      type: 'EXPENSE_CARD',
+      expense: {
+        id: expenseId,
+        title: 'Tiền điện',
+        amount: 450_000,
+        payerName: 'Tester',
+      },
+    };
+    expect(body).toMatchObject(expected);
+    const listed = await http()
+      .get(chatPath(roomId))
+      .set(bearer(member))
+      .expect(200);
+    expect(listed.body).toEqual(
+      expect.arrayContaining([expect.objectContaining(expected)]),
+    );
   });
 });

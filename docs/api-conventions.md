@@ -98,13 +98,35 @@ response includes sender details, `isMine` for the requesting member, ordered
 Send `{ "type": "TEXT", "content": "Hello" }` or
 `{ "type": "IMAGE", "fileIds": ["<uploaded file ID>"] }` to
 `POST /rooms/:roomId/messages`. `content` holds at most 2,000 characters. An
-image message accepts up to ten distinct files and an optional caption. Either type accepts `replyToMessageId`. Message
-and file references must be in the same room.
+image message accepts up to ten distinct files and an optional caption. Send
+`{ "type": "EXPENSE_CARD", "expenseId": "<expense ID>" }` to share an expense.
+The response includes `expense: { id, title, amount, payerName }`. An unknown,
+deleted or foreign expense is rejected with 422. Each message type accepts
+`replyToMessageId`. Message and file references must be in the same room.
 
 A member can set one reaction per message. Repeating its emoji removes it, and
 a different emoji replaces it. Only the room owner can toggle a pin. A read
 request advances the member's cursor to the target message if it is newer than
 the current cursor.
+
+### Chat realtime
+
+Connect Socket.IO to the `/chat` namespace at the API origin with
+`auth: { token: accessToken }`. Emit `room:join` with `{ roomId }`. The
+acknowledgment is `{ ok: true }` or `{ error: "Not a member of this room" }`
+for a nonmember. Rejoin on every connection and fetch the latest messages and
+`GET /rooms/:roomId/messages/state`, which returns the requesting `memberId`,
+`canPin`, the latest `pinnedMessage`, and room members' `readers` cursors.
+
+All writes use REST. The server sends these events to the joined room after
+the corresponding changes are saved:
+
+| Event | Payload |
+| --- | --- |
+| `message:new` | The message without `isMine`. Compare `sender.memberId` to the requesting `memberId` and deduplicate by message `id`. |
+| `message:reaction` | `{ roomId, messageId, memberId, reaction }`. `reaction` is null when removed. |
+| `message:pin` | `{ roomId, messageId, pin, pinnedMessage }`. `pin` is null when removed. `pinnedMessage` is the newest remaining pin or null. |
+| `message:read` | `{ roomId, reader }`. The reader has `memberId`, `displayName`, `avatarUrl`, `lastReadMessageId` and `updatedAt`. |
 
 ## Expenses (F12)
 

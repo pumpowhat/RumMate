@@ -1,0 +1,114 @@
+import { Inject } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
+import {
+  ConnectedSocket,
+  MessageBody,
+  SubscribeMessage,
+  WebSocketGateway,
+  type OnGatewayConnection,
+  type OnGatewayInit,
+} from '@nestjs/websockets';
+import { isUUID } from 'class-validator';
+import type { Namespace, Socket } from 'socket.io';
+import { Public } from '../../common/decorators/auth.decorators.js';
+import {
+  ROOM_MEMBERSHIP_READER,
+  type RoomMembershipReader,
+} from '../../common/guards/room-membership-reader.js';
+import { JwtStrategy } from '../auth/jwt.strategy.js';
+import type {
+  ChatReaderDto,
+  MessageDto,
+  MessagePinDto,
+  MessageReactionDto,
+  PinnedMessageDto,
+} from './chat.dto.js';
+
+interface ChatEvents {
+  'message:new': (message: Omit<MessageDto, 'isMine'>) => void;
+  'message:reaction': (change: {
+    roomId: string;
+    messageId: string;
+    memberId: string;
+    reaction: MessageReactionDto | null;
+  }) => void;
+  'message:pin': (change: {
+    roomId: string;
+    messageId: string;
+    pin: MessagePinDto | null;
+    pinnedMessage: PinnedMessageDto | null;
+  }) => void;
+  'message:read': (change: { roomId: string; reader: ChatReaderDto }) => void;
+}
+
+type ChatSocketData = { userId: string; expiresAt: number };
+type ChatNamespace = Namespace<never, ChatEvents, never, ChatSocketData>;
+type ChatSocket = Socket<never, ChatEvents, never, ChatSocketData>;
+const topic = (roomId: string) => `chat:${roomId}`;
+
+@WebSocketGateway({ namespace: '/chat' })
+export class ChatGateway implements OnGatewayInit, OnGatewayConnection {
+  private namespace?: ChatNamespace;
+
+  constructor(
+    @Inject(JwtService) private readonly jwt: JwtService,
+    @Inject(JwtStrategy) private readonly strategy: JwtStrategy,
+    @Inject(ROOM_MEMBERSHIP_READER)
+    private readonly memberships: RoomMembershipReader,
+  ) {}
+
+  afterInit(namespace: ChatNamespace) {
+    this.namespace = namespace;
+    namespace.use(async (socket, next) => {
+      try {
+        const token: unknown = socket.handshake.auth.token;
+        if (typeof token !== 'string') return next(new Error('Unauthorized'));
+        const payload = await this.jwt.verifyAsync<{ exp: number }>(token, {
+          algorithms: ['HS256'],
+        });
+        const user = await this.strategy.validate(payload);
+        socket.data.userId = user.sub;
+        socket.data.expiresAt = payload.exp * 1_000;
+        next();
+      } catch {
+        next(new Error('Unauthorized'));
+      }
+    });
+  }
+
+  handleConnection(socket: ChatSocket) {
+    const delay = Math.min(socket.data.expiresAt - Date.now(), 2_147_483_647);
+    const timer = setTimeout(() => socket.disconnect(), delay);
+    socket.once('disconnect', () => clearTimeout(timer));
+  }
+
+  @SubscribeMessage('room:join')
+  // The Socket.IO namespace middleware has already authenticated this connection.
+  @Public()
+  async join(
+    @ConnectedSocket() socket: ChatSocket,
+    @MessageBody() body: unknown,
+  ) {
+    const roomId = (body as { roomId?: unknown } | null)?.roomId;
+    if (typeof roomId !== 'string' || !isUUID(roomId)) {
+      return { error: 'Invalid roomId' };
+    }
+    const member = await this.memberships.findActiveMember(
+      roomId.toLowerCase(),
+      socket.data.userId,
+    );
+    if (!member) return { error: 'Not a member of this room' };
+    if (socket.connected && Date.now() < socket.data.expiresAt) {
+      await socket.join(topic(member.roomId));
+      return { ok: true };
+    }
+    return { error: 'Unauthorized' };
+  }
+
+  publish<Event extends keyof ChatEvents>(
+    event: Event,
+    ...args: Parameters<ChatEvents[Event]>
+  ) {
+    this.namespace?.to(topic(args[0].roomId)).emit(event, ...args);
+  }
+}

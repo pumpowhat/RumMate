@@ -31,6 +31,7 @@ import type {
   RoomMembership,
 } from '../../common/guards/access.types.js';
 import {
+  ChatStateDto,
   ListMessagesDto,
   MessageDto,
   MessagePinDto,
@@ -71,6 +72,14 @@ export class RoomMessagesController {
     return this.chat.list(member, query);
   }
 
+  @Get('state')
+  @RoomScoped()
+  @ApiOperation({ summary: 'Get the pinned message and room read cursors' })
+  @ApiOkResponse({ type: ChatStateDto })
+  state(@CurrentMember() member: RoomMembership) {
+    return this.chat.state(member);
+  }
+
   @Post()
   @RoomScoped()
   @ApiCreatedResponse({ type: MessageDto })
@@ -78,7 +87,7 @@ export class RoomMessagesController {
     description: 'Invalid message content or attachments',
   })
   @ApiUnprocessableEntityResponse({
-    description: 'A reply or file is unavailable in this room',
+    description: 'A reply, file or expense is unavailable in this room',
   })
   send(@CurrentMember() member: RoomMembership, @Body() dto: SendMessageDto) {
     return this.chat.send(member, dto);

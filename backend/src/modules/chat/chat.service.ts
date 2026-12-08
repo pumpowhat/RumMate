@@ -7,7 +7,16 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { RoomMembership } from '../../common/guards/access.types.js';
 import {
@@ -17,20 +26,27 @@ import {
 import type { Database, Transaction } from '../../database/database.types.js';
 import {
   chatReadStates,
+  expenses,
   files,
   messageAttachments,
   messageReactions,
   messages,
   roomMembers,
+  rooms,
   users,
 } from '../../database/schema/index.js';
 import type {
+  ChatStateDto,
   ListMessagesDto,
   MessageDto,
+  PinnedMessageDto,
   SendMessageDto,
 } from './chat.dto.js';
+import { ChatGateway } from './chat.gateway.js';
 
 const reply = alias(messages, 'reply');
+const expensePayer = alias(roomMembers, 'expense_payer');
+const expensePayerUser = alias(users, 'expense_payer_user');
 const activeMessage = (id: string) =>
   and(eq(messages.id, id), isNull(messages.deletedAt));
 
@@ -40,6 +56,7 @@ export class ChatService {
     @InjectDrizzle() private readonly db: Database,
     @Inject(ROOM_MEMBERSHIP_READER)
     private readonly memberships: RoomMembershipReader,
+    @Inject(ChatGateway) private readonly events: ChatGateway,
   ) {}
 
   async list(member: RoomMembership, { before, limit }: ListMessagesDto) {
@@ -52,9 +69,38 @@ export class ChatService {
     return this.readMessages(this.db, member, olderThan, limit);
   }
 
+  async state(member: RoomMembership): Promise<ChatStateDto> {
+    const [pinnedMessage, readers] = await Promise.all([
+      this.pinnedMessage(this.db, member.roomId),
+      this.readers(
+        and(
+          eq(chatReadStates.roomId, member.roomId),
+          eq(roomMembers.status, 'ACTIVE'),
+        ),
+      ),
+    ]);
+    return {
+      memberId: member.id,
+      canPin: member.role === 'OWNER',
+      pinnedMessage,
+      readers,
+    };
+  }
+
   async send(member: RoomMembership, dto: SendMessageDto) {
     const content = dto.content?.trim() || null;
     const fileIds = dto.fileIds ?? [];
+    const expenseId = dto.expenseId?.toLowerCase();
+    if (dto.type === 'EXPENSE_CARD' && (!expenseId || fileIds.length)) {
+      throw new BadRequestException(
+        'Expense cards require an expenseId and cannot attach files',
+      );
+    }
+    if (dto.type !== 'EXPENSE_CARD' && expenseId) {
+      throw new BadRequestException(
+        'Only expense cards can include an expenseId',
+      );
+    }
     if (dto.type === 'TEXT' && (!content || fileIds.length)) {
       throw new BadRequestException(
         'Text messages require content and cannot attach files',
@@ -64,7 +110,24 @@ export class ChatService {
       throw new BadRequestException('Image messages require at least one file');
     }
 
-    return this.db.transaction(async (tx) => {
+    const message = await this.db.transaction(async (tx) => {
+      if (expenseId) {
+        const [expense] = await tx
+          .select({ id: expenses.id })
+          .from(expenses)
+          .where(
+            and(
+              eq(expenses.id, expenseId),
+              eq(expenses.roomId, member.roomId),
+              isNull(expenses.deletedAt),
+            ),
+          )
+          .for('share');
+        if (!expense)
+          throw new UnprocessableEntityException(
+            'Expense must be available in this room',
+          );
+      }
       if (dto.replyToMessageId) {
         const original = await this.inRoom(
           tx,
@@ -98,6 +161,7 @@ export class ChatService {
           senderMemberId: member.id,
           type: dto.type,
           content,
+          expenseId,
           replyToMessageId: dto.replyToMessageId,
         })
         .returning({ id: messages.id });
@@ -121,11 +185,14 @@ export class ChatService {
       );
       return message;
     });
+    const { isMine: _isMine, ...payload } = message;
+    this.events.publish('message:new', payload);
+    return message;
   }
 
   async react(userId: string, id: string, emoji: string) {
     const member = await this.memberForMessage(userId, id);
-    return this.db.transaction(async (tx) => {
+    const result = await this.db.transaction(async (tx) => {
       const [message] = await tx
         .select({ id: messages.id })
         .from(messages)
@@ -157,6 +224,13 @@ export class ChatService {
         });
       return { reaction: { memberId: member.id, emoji } };
     });
+    this.events.publish('message:reaction', {
+      roomId: member.roomId,
+      messageId: id,
+      memberId: member.id,
+      ...result,
+    });
+    return result;
   }
 
   async pin(userId: string, id: string) {
@@ -164,22 +238,39 @@ export class ChatService {
     if (member.role !== 'OWNER')
       throw new ForbiddenException('Only the room owner can pin messages');
 
-    const [updated] = await this.db
-      .update(messages)
-      .set({
-        pinnedAt: sql`case when ${messages.pinnedAt} is null then now() end`,
-        pinnedByMemberId: sql`case when ${messages.pinnedAt} is null then ${member.id}::uuid end`,
-      })
-      .where(activeMessage(id))
-      .returning({
-        pinnedAt: messages.pinnedAt,
-        pinnedByMemberId: messages.pinnedByMemberId,
-      });
-    if (!updated) throw new NotFoundException('Message not found');
-    const { pinnedAt, pinnedByMemberId } = updated;
-    return {
-      pin: pinnedAt && pinnedByMemberId ? { pinnedAt, pinnedByMemberId } : null,
-    };
+    const { pin, pinnedMessage } = await this.db.transaction(async (tx) => {
+      // Serialize pin toggles in this room so the banner and message states agree.
+      await tx
+        .select({ id: rooms.id })
+        .from(rooms)
+        .where(eq(rooms.id, member.roomId))
+        .for('update');
+      const [updated] = await tx
+        .update(messages)
+        .set({
+          pinnedAt: sql`case when ${messages.pinnedAt} is null then clock_timestamp() end`,
+          pinnedByMemberId: sql`case when ${messages.pinnedAt} is null then ${member.id}::uuid end`,
+        })
+        .where(activeMessage(id))
+        .returning({
+          pinnedAt: messages.pinnedAt,
+          pinnedByMemberId: messages.pinnedByMemberId,
+        });
+      if (!updated) throw new NotFoundException('Message not found');
+      const { pinnedAt, pinnedByMemberId } = updated;
+      return {
+        pin:
+          pinnedAt && pinnedByMemberId ? { pinnedAt, pinnedByMemberId } : null,
+        pinnedMessage: await this.pinnedMessage(tx, member.roomId),
+      };
+    });
+    this.events.publish('message:pin', {
+      roomId: member.roomId,
+      messageId: id,
+      pin,
+      pinnedMessage,
+    });
+    return { pin };
   }
 
   async read(member: RoomMembership, id: string) {
@@ -189,7 +280,7 @@ export class ChatService {
         'Read target must be available in this room',
       );
 
-    await this.db
+    const changed = await this.db
       .insert(chatReadStates)
       .values({
         memberId: member.id,
@@ -204,15 +295,55 @@ export class ChatService {
         from ${messages}
         where ${messages.id} = ${chatReadStates.lastReadMessageId}
       )`,
-      });
-    const [state] = await this.db
+      })
+      .returning({ memberId: chatReadStates.memberId });
+    const [reader] = await this.readers(eq(chatReadStates.memberId, member.id));
+    if (changed.length)
+      this.events.publish('message:read', { roomId: member.roomId, reader });
+    return {
+      lastReadMessageId: reader.lastReadMessageId,
+      updatedAt: reader.updatedAt,
+    };
+  }
+
+  private readers(condition: SQL | undefined) {
+    return this.db
       .select({
+        memberId: chatReadStates.memberId,
         lastReadMessageId: chatReadStates.lastReadMessageId,
         updatedAt: chatReadStates.updatedAt,
+        displayName: users.displayName,
+        avatarUrl: users.avatarUrl,
       })
       .from(chatReadStates)
-      .where(eq(chatReadStates.memberId, member.id));
-    return state;
+      .innerJoin(roomMembers, eq(roomMembers.id, chatReadStates.memberId))
+      .innerJoin(users, eq(users.id, roomMembers.userId))
+      .where(condition);
+  }
+
+  private async pinnedMessage(
+    db: Database | Transaction,
+    roomId: string,
+  ): Promise<PinnedMessageDto | null> {
+    const [pinned] = await db
+      .select({
+        id: messages.id,
+        type: messages.type,
+        content: messages.content,
+        expenseTitle: expenses.title,
+      })
+      .from(messages)
+      .leftJoin(expenses, eq(expenses.id, messages.expenseId))
+      .where(
+        and(
+          eq(messages.roomId, roomId),
+          isNotNull(messages.pinnedAt),
+          isNull(messages.deletedAt),
+        ),
+      )
+      .orderBy(desc(messages.pinnedAt), desc(messages.id))
+      .limit(1);
+    return pinned ?? null;
   }
 
   private async inRoom(db: Database | Transaction, roomId: string, id: string) {
@@ -264,10 +395,19 @@ export class ChatService {
           avatarUrl: users.avatarUrl,
         },
         replyTo: { id: reply.id, type: reply.type, content: reply.content },
+        expense: {
+          id: expenses.id,
+          title: expenses.title,
+          amount: expenses.amount,
+          payerName: expensePayerUser.displayName,
+        },
       })
       .from(messages)
       .leftJoin(roomMembers, eq(roomMembers.id, messages.senderMemberId))
       .leftJoin(users, eq(users.id, roomMembers.userId))
+      .leftJoin(expenses, eq(expenses.id, messages.expenseId))
+      .leftJoin(expensePayer, eq(expensePayer.id, expenses.payerMemberId))
+      .leftJoin(expensePayerUser, eq(expensePayerUser.id, expensePayer.userId))
       .leftJoin(
         reply,
         and(eq(reply.id, messages.replyToMessageId), isNull(reply.deletedAt)),
@@ -305,26 +445,40 @@ export class ChatService {
     ]);
     const attachmentsByMessage = groupByMessage(attachments);
     const reactionsByMessage = groupByMessage(reactions);
-    return rows.map(({ pinnedAt, pinnedByMemberId, sender, ...message }) => ({
-      ...message,
-      sender:
-        sender?.memberId && sender.userId && sender.displayName != null
-          ? {
-              memberId: sender.memberId,
-              userId: sender.userId,
-              displayName: sender.displayName,
-              avatarUrl: sender.avatarUrl,
-            }
-          : null,
-      isMine: sender?.memberId === member.id,
-      pin: pinnedAt && pinnedByMemberId ? { pinnedAt, pinnedByMemberId } : null,
-      attachments: (attachmentsByMessage.get(message.id) ?? []).map(
-        ({ fileId }) => ({ fileId }),
-      ),
-      reactions: (reactionsByMessage.get(message.id) ?? []).map(
-        ({ memberId, emoji }) => ({ memberId, emoji }),
-      ),
-    }));
+    return rows.map(
+      ({ pinnedAt, pinnedByMemberId, sender, expense, ...message }) => ({
+        ...message,
+        sender:
+          sender?.memberId && sender.userId && sender.displayName != null
+            ? {
+                memberId: sender.memberId,
+                userId: sender.userId,
+                displayName: sender.displayName,
+                avatarUrl: sender.avatarUrl,
+              }
+            : null,
+        isMine: sender?.memberId === member.id,
+        ...(expense?.id &&
+          expense.title != null &&
+          expense.amount != null &&
+          expense.payerName != null && {
+            expense: {
+              id: expense.id,
+              title: expense.title,
+              amount: expense.amount,
+              payerName: expense.payerName,
+            },
+          }),
+        pin:
+          pinnedAt && pinnedByMemberId ? { pinnedAt, pinnedByMemberId } : null,
+        attachments: (attachmentsByMessage.get(message.id) ?? []).map(
+          ({ fileId }) => ({ fileId }),
+        ),
+        reactions: (reactionsByMessage.get(message.id) ?? []).map(
+          ({ memberId, emoji }) => ({ memberId, emoji }),
+        ),
+      }),
+    );
   }
 }
 
