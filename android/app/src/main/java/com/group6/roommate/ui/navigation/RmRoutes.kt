@@ -27,6 +27,8 @@ internal object RmRoutes {
 
     @Serializable data object Expenses : Feature
     @Serializable data object NewExpense : Feature
+    @Serializable data class ExpenseDetail(val expenseId: String) : Feature
+    @Serializable data class EditExpense(val expenseId: String) : Feature
     @Serializable data object SettleUp : Feature
     @Serializable data object Payment : Feature
     @Serializable data class ConfirmPayment(val paymentId: String) : Feature
