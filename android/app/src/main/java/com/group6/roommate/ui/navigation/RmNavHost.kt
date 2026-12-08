@@ -1,5 +1,7 @@
 package com.group6.roommate.ui.navigation
 
+import android.content.Intent
+import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +19,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -29,6 +32,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navDeepLink
 import androidx.navigation.toRoute
 import com.group6.roommate.BuildConfig
 import com.group6.roommate.R
@@ -44,6 +48,9 @@ import com.group6.roommate.ui.components.RmButton
 import com.group6.roommate.ui.components.RmButtonVariant
 import com.group6.roommate.ui.theme.rmScreenEnter
 import com.group6.roommate.ui.theme.rmScreenExit
+
+/** Invite QR codes encode `roommate://join?code=…` (see the intent-filter in AndroidManifest.xml). */
+private const val INVITE_LINK_BASE = "roommate://join"
 
 /** The debug sample room never makes room-scoped API calls. */
 internal const val DEMO_ROOM_ID = "demo-room"
@@ -66,6 +73,8 @@ internal fun RmNavHost(
     signedIn: Boolean?,
     rooms: dagger.Lazy<RoomsRepository>,
     auth: dagger.Lazy<AuthRepository>,
+    inviteLink: Uri?,
+    onInviteLinkHandled: () -> Unit,
     onModeChange: (ThemeMode) -> Unit,
 ) {
     if (signedIn == null) {
@@ -77,7 +86,7 @@ internal fun RmNavHost(
         return
     }
     key(signedIn) {
-        RoomNavigation(themeMode, darkTheme, signedIn, rooms, auth, onModeChange)
+        RoomNavigation(themeMode, darkTheme, signedIn, rooms, auth, inviteLink, onInviteLinkHandled, onModeChange)
     }
 }
 
@@ -88,6 +97,8 @@ private fun RoomNavigation(
     signedIn: Boolean,
     rooms: dagger.Lazy<RoomsRepository>,
     auth: dagger.Lazy<AuthRepository>,
+    inviteLink: Uri?,
+    onInviteLinkHandled: () -> Unit,
     onModeChange: (ThemeMode) -> Unit,
 ) {
     val nav = rememberNavController()
@@ -158,17 +169,19 @@ private fun RoomNavigation(
                 RoomPicker(
                     rooms = if (signedIn) rooms.get() else null,
                     onCreate = { nav.navigate(RmRoutes.CreateRoom) { launchSingleTop = true } },
-                    onJoin = { nav.navigate(RmRoutes.JoinRoom) { launchSingleTop = true } },
+                    onJoin = { nav.navigate(RmRoutes.JoinRoom()) { launchSingleTop = true } },
                     onChoose = { openRoom(it.id, it.name, it.role == RoomRole.Owner) },
                     onDemoRoom = if (BuildConfig.DEBUG && !signedIn) ({ openRoom(DEMO_ROOM_ID, demoName, false) }) else null,
                 )
             }
         }
-        composable<RmRoutes.JoinRoom> {
+        composable<RmRoutes.JoinRoom>(
+            deepLinks = listOf(navDeepLink<RmRoutes.JoinRoom>(basePath = INVITE_LINK_BASE)),
+        ) { entry ->
             if (signedIn) {
                 val back: () -> Unit = { nav.popBackStack() }
                 EntryScreen(R.string.invite_join_title, onBack = back) {
-                    JoinRoomForm(onFinished = back)
+                    JoinRoomForm(initialCode = entry.toRoute<RmRoutes.JoinRoom>().code, onFinished = back)
                 }
             }
         }
@@ -187,6 +200,14 @@ private fun RoomNavigation(
                 rooms = if (signedIn && room.roomId != DEMO_ROOM_ID) rooms.get() else null,
                 onPickRoom = { nav.popBackStack<RmRoutes.RoomPicker>(inclusive = false) },
             )
+        }
+    }
+
+    // A signed-out user keeps the link until sign-in recreates this graph with signedIn = true.
+    if (signedIn && inviteLink != null) {
+        LaunchedEffect(inviteLink) {
+            nav.handleDeepLink(Intent(Intent.ACTION_VIEW, inviteLink))
+            onInviteLinkHandled()
         }
     }
 }

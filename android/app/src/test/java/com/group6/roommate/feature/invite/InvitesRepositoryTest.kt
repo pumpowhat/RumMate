@@ -72,6 +72,16 @@ class InvitesRepositoryTest {
         }
     }
 
+    @Test
+    fun marksCodesFromTheInviteQr() = runBlocking<Unit> {
+        response("""{"id":"j3","status":"PENDING"}""", 201)
+
+        assertEquals(ApiResult.Success(JoinReceipt("j3")), repository.join("RUM-ABCD-EFGH-JKMN", fromQr = true))
+
+        val request = next("POST", "/api/v1/invites/RUM-ABCD-EFGH-JKMN/join")
+        assertEquals(JoinInput("QR"), json.decodeFromString<JoinInput>(request.body.readUtf8()))
+    }
+
     private fun response(body: String, status: Int = 200) {
         server.enqueue(MockResponse().setResponseCode(status).setHeader("Content-Type", "application/json").setBody(body))
     }

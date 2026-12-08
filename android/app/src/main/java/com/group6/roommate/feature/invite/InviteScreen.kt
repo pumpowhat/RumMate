@@ -254,13 +254,13 @@ private fun PendingRequests(
 }
 
 private val requestTimeFormat = DateTimeFormatter.ofPattern("HH:mm · dd/MM")
-    .withZone(ZoneId.of("Asia/Ho_Chi_Minh"))
 
 @Composable
 private fun PendingRequestRow(request: PendingJoinRequest, enabled: Boolean, approve: () -> Unit, reject: () -> Unit) {
     val source = stringResource(if (request.source == "QR") R.string.invite_source_qr else R.string.invite_source_code)
     val time = remember(request.requestedAt) {
-        runCatching { requestTimeFormat.format(Instant.parse(request.requestedAt)) }.getOrNull()
+        runCatching { requestTimeFormat.withZone(ZoneId.systemDefault()).format(Instant.parse(request.requestedAt)) }
+            .getOrNull()
     }
     RmListRow(
         title = request.applicant.displayName,
@@ -306,11 +306,17 @@ private fun RejectDialog(onClose: () -> Unit, onReject: (String) -> Unit) {
 }
 
 @Composable
-internal fun JoinRoomForm(onFinished: () -> Unit, model: JoinRoomViewModel = hiltViewModel()) {
+internal fun JoinRoomForm(
+    initialCode: String?,
+    onFinished: () -> Unit,
+    model: JoinRoomViewModel = hiltViewModel(),
+) {
     val state by model.state.collectAsState()
-    var code by rememberSaveable { mutableStateOf("") }
+    var code by rememberSaveable(initialCode) { mutableStateOf(initialCode.orEmpty()) }
     val focus = LocalFocusManager.current
-    val submit = { focus.clearFocus(); model.send(code) }
+    // The code came from the invite QR as long as the user has not edited it.
+    val fromQr = initialCode != null && code.trim().equals(initialCode.trim(), ignoreCase = true)
+    val submit = { focus.clearFocus(); model.send(code, fromQr) }
     if (state.sent) {
         RmCard(Modifier.fillMaxWidth()) {
             Text(
@@ -322,7 +328,10 @@ internal fun JoinRoomForm(onFinished: () -> Unit, model: JoinRoomViewModel = hil
         RmButton(stringResource(R.string.invite_return_to_picker), onFinished, Modifier.fillMaxWidth())
         return
     }
-    Text(stringResource(R.string.invite_join_subtitle), color = RoomMateTheme.colors.textSecondary)
+    Text(
+        stringResource(if (fromQr) R.string.invite_join_subtitle_qr else R.string.invite_join_subtitle),
+        color = RoomMateTheme.colors.textSecondary,
+    )
     RmListGroup {
         RmTextField(
             value = code,

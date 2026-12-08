@@ -23,7 +23,12 @@ internal data class InviteUiState(
     val reviewingId: String? = null,
     val reviewError: ApiResult<Nothing>? = null,
 ) {
-    val canReview: Boolean get() = queue != null && (queueError as? ApiResult.HttpError)?.statusCode != 403
+    /**
+     * Only a 403 on the queue proves the user lacks `member.approve`. A network error must not hide
+     * "Làm mới mã"; the button only waits while the first queue page is still loading.
+     */
+    val canReview: Boolean
+        get() = (queue != null || queueError != null) && (queueError as? ApiResult.HttpError)?.statusCode != 403
 }
 
 @HiltViewModel
@@ -135,11 +140,11 @@ internal class JoinRoomViewModel @Inject constructor(private val repository: Inv
     private val mutableState = MutableStateFlow(JoinUiState())
     val state = mutableState.asStateFlow()
 
-    fun send(code: String) {
+    fun send(code: String, fromQr: Boolean = false) {
         if (code.isBlank() || state.value.sending || state.value.sent) return
         mutableState.value = JoinUiState(sending = true)
         viewModelScope.launch {
-            mutableState.value = when (val result = repository.join(code)) {
+            mutableState.value = when (val result = repository.join(code, fromQr)) {
                 is ApiResult.Success -> JoinUiState(sent = true)
                 is ApiResult.HttpError -> JoinUiState(error = result)
                 is ApiResult.NetworkError -> JoinUiState(error = result)

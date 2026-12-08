@@ -2,6 +2,7 @@
 <resources>
     <string name="invite_join_title">Tham gia phòng</string>
     <string name="invite_join_subtitle">Nhập mã mời bạn nhận được để gửi yêu cầu tham gia.</string>
+    <string name="invite_join_subtitle_qr">Mã mời đã được điền từ mã QR. Kiểm tra rồi gửi yêu cầu tham gia.</string>
     <string name="invite_code_label">Mã mời</string>
     <string name="invite_code_hint">RUM-XXXX-XXXX-XXXX</string>
     <string name="invite_send_request">Gửi yêu cầu</string>

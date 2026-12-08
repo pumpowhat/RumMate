@@ -67,7 +67,8 @@ internal class InvitesRepository @Inject constructor(
 
     suspend fun current(roomId: String) = required { api.current(roomId) }
     suspend fun refresh(roomId: String) = required { api.refresh(roomId) }
-    suspend fun join(code: String) = required { api.join(code.trim().uppercase(), JoinInput("CODE")) }
+    suspend fun join(code: String, fromQr: Boolean = false) =
+        required { api.join(code.trim().uppercase(), JoinInput(if (fromQr) "QR" else "CODE")) }
     suspend fun pending(roomId: String, cursor: String?) = required { api.pending(roomId, cursor) }
     suspend fun approve(roomId: String, id: String) = required { api.approve(roomId, id) }
     suspend fun reject(roomId: String, id: String, reason: String) =
