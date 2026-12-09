@@ -43,9 +43,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.group6.roommate.R
 import com.group6.roommate.core.network.ApiResult
 import com.group6.roommate.core.preferences.ThemeMode
@@ -63,12 +61,15 @@ import com.group6.roommate.ui.theme.NeutralControlTint
 import com.group6.roommate.ui.theme.RoomMateTheme
 import com.group6.roommate.ui.theme.SettingIconGray
 import com.group6.roommate.ui.theme.SwitchOnGreen
+import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import javax.inject.Inject
 import kotlinx.coroutines.launch
 
-internal class RoomArchiveModel(private val rooms: RoomsRepository) : ViewModel() {
+@HiltViewModel
+internal class RoomArchiveModel @Inject constructor(private val rooms: RoomsRepository) : ViewModel() {
     var saving by mutableStateOf(false)
         private set
     var result by mutableStateOf<ApiResult<Unit?>?>(null)
@@ -189,9 +190,7 @@ private fun RoomManagement(
     onNameChanged: (String) -> Unit,
     onArchived: () -> Unit,
 ) {
-    val archive: RoomArchiveModel = viewModel(
-        factory = viewModelFactory { initializer { RoomArchiveModel(rooms) } },
-    )
+    val archive: RoomArchiveModel = hiltViewModel()
     var editing by rememberSaveable { mutableStateOf(false) }
     var confirming by rememberSaveable { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
@@ -221,7 +220,7 @@ private fun RoomManagement(
                         modifier = Modifier.semantics { heading() },
                         style = MaterialTheme.typography.displaySmall,
                     )
-                    RoomEditor(rooms, room, onCancel = { editing = false }) { saved ->
+                    RoomEditor(room, onCancel = { editing = false }) { saved ->
                         editing = false
                         onNameChanged(saved.name)
                         refresh++

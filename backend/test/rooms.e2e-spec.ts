@@ -12,7 +12,7 @@ import type { Database } from '../src/database/database.types.js';
 import { PERMISSIONS } from '../src/database/schema/enums.js';
 import { memberBalances, roomFunds } from '../src/database/schema/finance.js';
 import { users } from '../src/database/schema/identity.js';
-import { roomMembers, rooms } from '../src/database/schema/rooms.js';
+import { invites, roomMembers, rooms } from '../src/database/schema/rooms.js';
 
 describe('Rooms and members (e2e)', () => {
   let app: INestApplication<App>;
@@ -62,6 +62,7 @@ describe('Rooms and members (e2e)', () => {
       await tx
         .delete(memberBalances)
         .where(inArray(memberBalances.roomId, roomIds));
+      await tx.delete(invites).where(inArray(invites.roomId, roomIds));
       await tx.delete(roomMembers).where(inArray(roomMembers.roomId, roomIds));
       await tx.delete(rooms).where(inArray(rooms.id, roomIds));
     });

@@ -53,6 +53,7 @@ import com.group6.roommate.feature.expense.ExpenseDetailScreen
 import com.group6.roommate.feature.expense.ExpenseFormScreen
 import com.group6.roommate.feature.expense.ExpensesScreen
 import com.group6.roommate.feature.home.HomeScreen
+import com.group6.roommate.feature.invite.InviteScreen
 import com.group6.roommate.feature.room.MemberPermissionsScreen
 import com.group6.roommate.feature.room.RoomRole
 import com.group6.roommate.feature.room.RoomScreen
@@ -223,7 +224,9 @@ private fun RoomTabsHost(
                         open, theme.mode.value, theme::setMode,
                     )
                 }
-                roomPage<RmRoutes.Invite>(R.string.nav_invite, theme, back)
+                roomPage<RmRoutes.Invite>(R.string.nav_invite, theme, back) {
+                    if (room.roomId != DEMO_ROOM_ID) InviteScreen(room.roomId)
+                }
                 roomPage<RmRoutes.MemberPermissions>(R.string.permission_screen_title, theme, back, compact = true) {
                     if (room.roomId != DEMO_ROOM_ID) {
                         MemberPermissionsScreen(

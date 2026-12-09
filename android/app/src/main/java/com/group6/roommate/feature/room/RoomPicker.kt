@@ -1,6 +1,5 @@
 package com.group6.roommate.feature.room
 
-import android.widget.Toast
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,7 +24,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -33,6 +31,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.group6.roommate.R
 import com.group6.roommate.core.network.ApiResult
+import com.group6.roommate.ui.components.RmButton
+import com.group6.roommate.ui.components.RmButtonVariant
 import com.group6.roommate.ui.components.RmListGroup
 import com.group6.roommate.ui.components.RmListRow
 import com.group6.roommate.ui.theme.ButtonBlue
@@ -42,6 +42,7 @@ import com.group6.roommate.ui.theme.RoomMateTheme
 internal fun RoomPicker(
     rooms: RoomsRepository?,
     onCreate: () -> Unit,
+    onJoin: () -> Unit,
     onChoose: (RoomSummary) -> Unit,
     onDemoRoom: (() -> Unit)?,
 ) {
@@ -64,7 +65,6 @@ internal fun RoomPicker(
         value = null
         value = rooms.list()
     }
-    val context = LocalContext.current
     Text(
         stringResource(R.string.room_picker_subtitle),
         color = RoomMateTheme.colors.textSecondary,
@@ -88,9 +88,8 @@ internal fun RoomPicker(
             icon = R.drawable.ic_room_qr,
             modifier = Modifier.weight(1f).fillMaxHeight(),
             filled = false,
-        ) {
-            Toast.makeText(context, R.string.room_invite_coming_soon, Toast.LENGTH_SHORT).show()
-        }
+            onClick = onJoin,
+        )
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
@@ -120,6 +119,13 @@ internal fun RoomPicker(
                 }
             }
             else -> RoomFailure(current, onRetry = { refresh++ })
+        }
+        if (result is ApiResult.Success) {
+            RmButton(
+                stringResource(R.string.invite_refresh_rooms),
+                { refresh++ },
+                variant = RmButtonVariant.Link,
+            )
         }
     }
 }
