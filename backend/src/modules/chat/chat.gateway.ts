@@ -141,12 +141,14 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection {
     ...args: Parameters<ChatEvents[Event]>
   ) {
     const roomId = args[0].roomId;
+    // An event goes out only once its recipients are checked; if the check fails, it is dropped
+    // rather than sent to sockets that may have lost access, and later events still go out.
     this.outbox = this.outbox
       .then(() => this.dropFormerMembers(roomId))
-      .catch((error: unknown) => this.logger.error(error))
       .then(() => {
         this.namespace?.to(topic(roomId)).emit(event, ...args);
-      });
+      })
+      .catch((error: unknown) => this.logger.error(error));
   }
 
   /** Members who left or were removed stop getting the room's events, whichever path ended their membership. */
