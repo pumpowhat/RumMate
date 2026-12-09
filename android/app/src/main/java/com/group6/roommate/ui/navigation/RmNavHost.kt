@@ -208,8 +208,10 @@ private fun RoomNavigation(
         LaunchedEffect(inviteLink) {
             // navigate(Uri) stacks the join screen on the current one, so Back returns there;
             // handleDeepLink would clear the back stack and Back would close the app.
+            // A second QR scanned on the join screen replaces it with a fresh entry, so its
+            // JoinRoomViewModel does not keep the previous code's "request sent" state.
             if (nav.graph.hasDeepLink(inviteLink)) {
-                nav.navigate(inviteLink, navOptions { launchSingleTop = true })
+                nav.navigate(inviteLink, navOptions { popUpTo<RmRoutes.JoinRoom> { inclusive = true } })
             }
             onInviteLinkHandled()
         }

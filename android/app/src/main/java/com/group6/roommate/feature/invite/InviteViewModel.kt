@@ -29,6 +29,10 @@ internal data class InviteUiState(
      */
     val canReview: Boolean
         get() = (queue != null || queueError != null) && (queueError as? ApiResult.HttpError)?.statusCode != 403
+
+    /** `GET invites/current` found no usable invite: expired, used up, or creating it failed. */
+    val inviteMissing: Boolean
+        get() = (inviteError as? ApiResult.HttpError)?.statusCode == 404
 }
 
 @HiltViewModel
@@ -57,17 +61,17 @@ internal class InviteViewModel @Inject constructor(
         if (state.value.loadingInvite) return
         mutableState.update { it.copy(loadingInvite = true, inviteError = null) }
         viewModelScope.launch {
-            val result = if (rotate) {
-                repository.refresh(room)
-            } else {
-                val current = repository.current(room)
-                if (current is ApiResult.HttpError && current.statusCode == 404) repository.refresh(room)
-                else current
-            }
+            // A 404 from `current` (expired, used up or never created) is shown as is: only a user
+            // with `member.approve` may create a new invite, and only when they tap "Tạo lại mã mời".
+            val result = if (rotate) repository.refresh(room) else repository.current(room)
             mutableState.update {
                 when (result) {
                     is ApiResult.Success -> it.copy(loadingInvite = false, invite = result.value)
-                    is ApiResult.HttpError -> it.copy(loadingInvite = false, inviteError = result)
+                    is ApiResult.HttpError -> it.copy(
+                        loadingInvite = false,
+                        inviteError = result,
+                        invite = if (result.statusCode == 404) null else it.invite,
+                    )
                     is ApiResult.NetworkError -> it.copy(loadingInvite = false, inviteError = result)
                 }
             }
@@ -120,7 +124,13 @@ internal class InviteViewModel @Inject constructor(
                     is ApiResult.NetworkError -> it.copy(reviewingId = null, reviewError = result)
                 }
             }
-            if (result is ApiResult.HttpError && result.statusCode in listOf(403, 404, 409)) loadQueue()
+            if (result is ApiResult.HttpError && result.statusCode in listOf(403, 404, 409)) {
+                loadQueue()
+            } else {
+                // The last loaded row is gone but more pages exist: fetch the next one instead of an empty list.
+                val queue = state.value.queue
+                if (queue != null && queue.items.isEmpty() && queue.nextCursor != null) loadQueue(nextPage = true)
+            }
         }
     }
 

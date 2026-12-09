@@ -60,6 +60,7 @@ import com.group6.roommate.ui.navigation.RoomPageColumn
 import com.group6.roommate.ui.theme.RoomMateTheme
 import java.time.Duration
 import java.time.Instant
+import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.delay
@@ -81,12 +82,22 @@ internal fun InviteScreen(roomId: String, model: InviteViewModel = hiltViewModel
                     busy = state.loadingInvite,
                     usable = state.inviteError == null,
                     onRefresh = if (state.canReview) ({ model.loadInvite(rotate = true) }) else null,
+                    onExpired = { model.loadInvite() },
                 )
             } else if (state.inviteError == null) {
                 InviteLoading()
             }
-            state.inviteError?.let { error ->
-                InviteFailure(error, retry = if (error is ApiResult.NetworkError) ({ model.loadInvite() }) else null)
+            if (state.inviteMissing) {
+                InviteMissing(
+                    // Until the queue answers, the user's review right is unknown: say nothing about the owner.
+                    askOwner = !state.canReview && (state.queue != null || state.queueError != null),
+                    loading = state.loadingInvite,
+                    onRecreate = if (state.canReview) ({ model.loadInvite(rotate = true) }) else null,
+                )
+            } else {
+                state.inviteError?.let { error ->
+                    InviteFailure(error, retry = if (error is ApiResult.NetworkError) ({ model.loadInvite() }) else null)
+                }
             }
             PendingRequests(
                 state,
@@ -118,19 +129,28 @@ private fun InviteCard(
     busy: Boolean,
     usable: Boolean,
     onRefresh: (() -> Unit)?,
+    onExpired: () -> Unit,
 ) {
     val context = LocalContext.current
-    val expires = remember(invite.expiresAt) { runCatching { Instant.parse(invite.expiresAt) }.getOrNull() }
+    // Accept both `…Z` and `…+07:00`; a date that still cannot be read leaves the expiry unknown, not expired.
+    val expires = remember(invite.expiresAt) {
+        runCatching { OffsetDateTime.parse(invite.expiresAt).toInstant() }.getOrNull()
+    }
     val now by produceState(Instant.now(), expires) {
         while (true) {
             value = Instant.now()
             delay(1_000)
         }
     }
-    val seconds = expires?.let { Duration.between(now, it).seconds } ?: 0
-    val minutes = (seconds.coerceAtLeast(0) + 59) / 60
+    val seconds = expires?.let { Duration.between(now, it).seconds }
+    val expired = seconds != null && seconds <= 0
+    // Ask the server once the countdown ends: it answers 404 and the screen offers "Tạo lại mã mời".
+    LaunchedEffect(invite, expired) { if (expired) onExpired() }
+    val live = !expired
+    val minutes = ((seconds ?: 0).coerceAtLeast(0) + 59) / 60
     val expiryText = when {
-        seconds <= 0 -> stringResource(R.string.invite_expired_badge)
+        seconds == null -> null
+        expired -> stringResource(R.string.invite_expired_badge)
         minutes >= 60 -> stringResource(R.string.invite_expiry_hours, minutes / 60, minutes % 60)
         else -> stringResource(R.string.invite_expiry_mins, minutes)
     }
@@ -138,19 +158,23 @@ private fun InviteCard(
         ?: stringResource(R.string.invite_unlimited)
     val shareTitle = stringResource(R.string.invite_share)
     val shareText = stringResource(R.string.invite_share_text, invite.code, invite.link)
-    val enabled = usable && seconds > 0 && !busy
+    val enabled = usable && live && !busy
     RmCard(Modifier.fillMaxWidth()) {
         Column(
             Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (seconds > 0) InviteQr(qrUrl, loader)
+            if (live) InviteQr(qrUrl, loader)
             Text(stringResource(R.string.invite_card_title), color = RoomMateTheme.colors.textSecondary)
             Text(invite.code, style = MaterialTheme.typography.headlineSmall)
             Text(
-                if (seconds > 0) "$expiryText · $uses" else expiryText,
-                color = if (seconds > 0) RoomMateTheme.colors.textSecondary else MaterialTheme.colorScheme.error,
+                when {
+                    expired -> expiryText.orEmpty()
+                    expiryText == null -> uses
+                    else -> "$expiryText · $uses"
+                },
+                color = if (live) RoomMateTheme.colors.textSecondary else MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall,
                 textAlign = TextAlign.Center,
             )
@@ -215,14 +239,18 @@ private fun PendingRequests(
     onReload: () -> Unit,
     onRetryReview: () -> Unit,
 ) {
-    if ((state.queueError as? ApiResult.HttpError)?.statusCode == 403) return
+    // Hidden until the first queue page answers, so a member without `member.approve` never sees it flash.
+    if (!state.canReview) return
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.invite_pending_header), color = RoomMateTheme.colors.textSecondary,
             style = MaterialTheme.typography.labelLarge)
         val queue = state.queue
         if (queue != null) {
-            if (queue.items.isEmpty() && queue.nextCursor == null) {
-                Text(stringResource(R.string.invite_empty_queue), color = RoomMateTheme.colors.textSecondary)
+            if (queue.items.isEmpty()) {
+                // While the next page loads after the last loaded row was reviewed, show the spinner only.
+                if (queue.nextCursor == null) {
+                    Text(stringResource(R.string.invite_empty_queue), color = RoomMateTheme.colors.textSecondary)
+                }
             } else {
                 RmListGroup {
                     queue.items.forEachIndexed { index, request ->
@@ -365,6 +393,18 @@ internal fun JoinRoomForm(
 private fun InviteLoading() {
     Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
         CircularProgressIndicator(Modifier.size(24.dp))
+    }
+}
+
+@Composable
+private fun InviteMissing(askOwner: Boolean, loading: Boolean, onRecreate: (() -> Unit)?) {
+    Text(
+        stringResource(if (askOwner) R.string.invite_missing_ask_owner else R.string.invite_missing),
+        color = MaterialTheme.colorScheme.error,
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    )
+    if (onRecreate != null) {
+        RmButton(stringResource(R.string.invite_recreate), onRecreate, Modifier.fillMaxWidth(), loading = loading)
     }
 }
 

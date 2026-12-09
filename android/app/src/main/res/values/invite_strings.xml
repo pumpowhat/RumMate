@@ -20,6 +20,9 @@
     <string name="invite_share_text">Mã mời RumMate: %1$s\n%2$s</string>
     <string name="invite_copy">Sao chép</string>
     <string name="invite_refresh_code">Làm mới mã</string>
+    <string name="invite_missing">Mã mời đã hết hạn, hết lượt dùng hoặc tạo bị lỗi.</string>
+    <string name="invite_missing_ask_owner">Mã mời đã hết hạn, hết lượt dùng hoặc tạo bị lỗi. Hãy nhờ chủ phòng tạo lại.</string>
+    <string name="invite_recreate">Tạo lại mã mời</string>
     <string name="invite_pending_header">CHỜ DUYỆT</string>
     <string name="invite_empty_queue">Không có yêu cầu chờ duyệt.</string>
     <string name="invite_source_qr">Quét QR</string>
