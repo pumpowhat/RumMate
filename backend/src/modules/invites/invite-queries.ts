@@ -1,7 +1,9 @@
+import { randomBytes } from 'node:crypto';
 import {
   ConflictException,
   ForbiddenException,
   GoneException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { and, eq } from 'drizzle-orm';
 import {
@@ -17,6 +19,43 @@ import {
 } from '../../database/schema/rooms.js';
 
 type Invite = typeof invites.$inferSelect;
+
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const INVITE_LIFETIME_MS = 24 * 60 * 60 * 1000;
+
+function newCode() {
+  const chars = Array.from(randomBytes(12), (byte) => CODE_ALPHABET[byte & 31]);
+  const groups = [0, 4, 8].map((start) =>
+    chars.slice(start, start + 4).join(''),
+  );
+  return `RUM-${groups.join('-')}`;
+}
+
+/** Inserts a fresh 24-hour code; the caller revokes any previous one in the same transaction. */
+export async function insertInvite(
+  tx: Transaction,
+  roomId: string,
+  createdByMemberId: string,
+  now: Date,
+  maxUses?: number,
+): Promise<Invite> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const [invite] = await tx
+      .insert(invites)
+      .values({
+        roomId,
+        createdByMemberId,
+        code: newCode(),
+        createdAt: now,
+        expiresAt: new Date(now.getTime() + INVITE_LIFETIME_MS),
+        maxUses,
+      })
+      .onConflictDoNothing({ target: invites.code })
+      .returning();
+    if (invite) return invite;
+  }
+  throw new ServiceUnavailableException();
+}
 
 export function inviteUnavailable() {
   return new GoneException('Invite code is no longer valid');

@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.SystemClock
 import android.util.Log
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import coil.ImageLoader
 import com.group6.roommate.BuildConfig
 import com.group6.roommate.core.auth.AuthInterceptor
 import com.group6.roommate.core.auth.RefreshApi
@@ -30,6 +31,11 @@ import retrofit2.converter.kotlinx.serialization.asConverterFactory
 @Module
 @InstallIn(SingletonComponent::class)
 object NetworkModule {
+    @Provides
+    @Singleton
+    fun authenticatedImageLoader(@ApplicationContext context: Context, retrofit: Retrofit): ImageLoader =
+        ImageLoader.Builder(context).callFactory { retrofit.callFactory() }.build()
+
     @Provides
     @Singleton
     fun tokenStore(@ApplicationContext context: Context): TokenStore = TokenStore(

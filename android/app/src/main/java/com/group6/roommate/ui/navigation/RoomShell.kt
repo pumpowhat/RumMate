@@ -44,11 +44,15 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
 import com.group6.roommate.R
 import com.group6.roommate.feature.chat.ChatScreen
 import com.group6.roommate.feature.chore.ChoresScreen
+import com.group6.roommate.feature.expense.ExpenseDetailScreen
+import com.group6.roommate.feature.expense.ExpenseFormScreen
 import com.group6.roommate.feature.expense.ExpensesScreen
 import com.group6.roommate.feature.home.HomeScreen
+import com.group6.roommate.feature.invite.InviteScreen
 import com.group6.roommate.feature.room.RoomScreen
 import com.group6.roommate.feature.room.RoomsRepository
 import com.group6.roommate.feature.stay.StayCalendarScreen
@@ -159,8 +163,38 @@ private fun RoomTabsHost(
                 roomPage<RmRoutes.Receipt>(R.string.nav_receipt, theme, back)
             }
             navigation<RmRoutes.ExpensesTab>(startDestination = RmRoutes.Expenses) {
-                roomPage<RmRoutes.Expenses>(R.string.nav_expenses, theme) { ExpensesScreen(open) }
-                roomPage<RmRoutes.NewExpense>(R.string.nav_new_expense, theme, back)
+                roomPage<RmRoutes.Expenses>(R.string.nav_expenses, theme) {
+                    if (room.roomId == DEMO_ROOM_ID) {
+                        RoomPageColumn {
+                            FeatureLinks(
+                                open,
+                                R.string.nav_new_expense to RmRoutes.NewExpense,
+                                R.string.nav_settle_up to RmRoutes.SettleUp,
+                                R.string.nav_payment to RmRoutes.Payment,
+                                R.string.nav_confirm_payment to RmRoutes.ConfirmPayment(DEMO_PAYMENT_ID),
+                                R.string.nav_recurring_and_fund to RmRoutes.RecurringAndFund,
+                                R.string.nav_utilities to RmRoutes.Utilities,
+                                R.string.nav_reports to RmRoutes.Reports,
+                            )
+                        }
+                    } else {
+                        ExpensesScreen(room.roomId, open)
+                    }
+                }
+                roomPage<RmRoutes.NewExpense>(R.string.nav_new_expense, theme, back) {
+                    if (room.roomId != DEMO_ROOM_ID) ExpenseFormScreen(room.roomId, expenseId = null, onDone = back)
+                }
+                roomPageOf<RmRoutes.ExpenseDetail>(R.string.nav_expense_detail, theme, back) { route ->
+                    ExpenseDetailScreen(
+                        room.roomId,
+                        route.expenseId,
+                        onEdit = { open(RmRoutes.EditExpense(route.expenseId)) },
+                        onDeleted = back,
+                    )
+                }
+                roomPageOf<RmRoutes.EditExpense>(R.string.nav_edit_expense, theme, back) { route ->
+                    ExpenseFormScreen(room.roomId, route.expenseId, onDone = back)
+                }
                 roomPage<RmRoutes.SettleUp>(R.string.nav_settle_up, theme, back)
                 roomPage<RmRoutes.Payment>(R.string.nav_payment, theme, back)
                 roomPage<RmRoutes.ConfirmPayment>(R.string.nav_confirm_payment, theme, back)
@@ -185,7 +219,9 @@ private fun RoomTabsHost(
                         open, theme.mode.value, theme::setMode,
                     )
                 }
-                roomPage<RmRoutes.Invite>(R.string.nav_invite, theme, back)
+                roomPage<RmRoutes.Invite>(R.string.nav_invite, theme, back) {
+                    if (room.roomId != DEMO_ROOM_ID) InviteScreen(room.roomId)
+                }
                 roomPage<RmRoutes.MemberPermissions>(R.string.nav_member_permissions, theme, back)
                 roomPage<RmRoutes.StayCalendar>(R.string.nav_stay_calendar, theme, back) {
                     StayCalendarScreen(room.roomId, isOwner = room.canManage)
@@ -193,6 +229,19 @@ private fun RoomTabsHost(
                 roomPage<RmRoutes.LeaveRoom>(R.string.nav_leave_room, theme, back)
             }
         }
+    }
+}
+
+/** A room page whose content needs the route's arguments. */
+private inline fun <reified T : RmRoutes.Feature> NavGraphBuilder.roomPageOf(
+    @StringRes title: Int,
+    theme: ThemeControls,
+    noinline back: (() -> Unit)?,
+    noinline content: @Composable (T) -> Unit,
+) {
+    composable<T> { entry ->
+        val route = entry.toRoute<T>()
+        RoomPage(title, theme, back, { content(route) })
     }
 }
 
