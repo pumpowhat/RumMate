@@ -11,6 +11,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.IOException
 import javax.inject.Inject
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
@@ -36,8 +37,11 @@ internal data class ChatState(
     val sentText: String? = null,
     val sentCount: Int = 0,
     val room: ChatRoomState? = null,
+    /** The last REST call failed for lack of network. Realtime being down alone is not offline. */
     val offline: Boolean = false,
     val actionFailed: Boolean = false,
+    /** The user is no longer an active member of this room. */
+    val denied: Boolean = false,
 )
 
 private sealed interface PendingPhoto {
@@ -59,6 +63,8 @@ internal class ChatViewModel @Inject constructor(
     private var sessionId: String? = null
     private val sync = Mutex()
     private var loadJob: Job? = null
+    private var olderJob: Job? = null
+    private val opened = CompletableDeferred<Unit>()
     private var connected = false
     private var accessDenied = false
     private var readJob: Job? = null
@@ -76,7 +82,7 @@ internal class ChatViewModel @Inject constructor(
                 mutable.update { it.copy(messages = snapshot.messages, room = snapshot.room) }
             }
             refresh()
-            listen()
+            opened.complete(Unit)
         }
     }
 
@@ -88,12 +94,21 @@ internal class ChatViewModel @Inject constructor(
 
     fun loadOlder() {
         val current = mutable.value
-        if (current.loading != null || current.endReached) return
-        loadJob = viewModelScope.launch { sync.withLock { loadOlderPage() } }
+        if (sessionId == null || accessDenied || current.loading != null || current.endReached || olderJob?.isActive == true) return
+        // Claimed before launching, so scroll triggers and retries cannot queue a second page.
+        mutable.update { it.copy(loading = ChatPage.Older, loadError = null) }
+        olderJob = viewModelScope.launch {
+            try {
+                sync.withLock { loadOlderPage() }
+            } finally {
+                mutable.update { if (it.loading == ChatPage.Older) it.copy(loading = null) else it }
+            }
+        }
     }
 
-    private suspend fun loadLatest() {
-        mutable.update { it.copy(loading = ChatPage.Latest, loadError = null) }
+    /** [quiet] skips the refresh spinner, for background reloads while realtime is down. */
+    private suspend fun loadLatest(quiet: Boolean = false) {
+        if (!quiet) mutable.update { it.copy(loading = ChatPage.Latest, loadError = null) }
         val response = repository.messages(roomId)
         if (response is ApiResult.HttpError && response.statusCode == 403) {
             denyRoom()
@@ -101,7 +116,13 @@ internal class ChatViewModel @Inject constructor(
         }
         val page = (response as? ApiResult.Success)?.value
         if (page == null) {
-            mutable.update { it.copy(loading = null, loadError = ChatPage.Latest, offline = !connected || response is ApiResult.NetworkError) }
+            mutable.update {
+                it.copy(
+                    loading = if (it.loading == ChatPage.Latest) null else it.loading,
+                    loadError = ChatPage.Latest,
+                    offline = response is ApiResult.NetworkError,
+                )
+            }
             return
         }
         val roomResponse = repository.state(roomId)
@@ -116,7 +137,8 @@ internal class ChatViewModel @Inject constructor(
             current.copy(
                 messages = page + older,
                 room = room ?: current.room,
-                loading = null,
+                loading = if (current.loading == ChatPage.Latest) null else current.loading,
+                loadError = null,
                 offline = roomResponse is ApiResult.NetworkError,
                 endReached = page.size < ChatPageSize || (boundary >= 0 && current.endReached),
             )
@@ -157,36 +179,47 @@ internal class ChatViewModel @Inject constructor(
         }
     }
 
-    private suspend fun listen() {
+    /** Keeps realtime connected; the screen runs it only while visible, so a backgrounded app holds no socket. */
+    suspend fun listen() {
+        opened.await()
         var retryDelay = 1_000L
-        while (!accessDenied) {
-            val session = tokens.current()?.takeIf { it.id == sessionId } ?: return
-            repository.events(roomId, session.accessToken).collect { event ->
-                when (event) {
-                    ChatEvent.Joined -> {
-                        connected = true
-                        retryDelay = 1_000L
-                        loadJob?.cancelAndJoin()
-                        sync.withLock { if (!accessDenied) loadLatest() }
-                    }
-                    is ChatEvent.Disconnected -> {
-                        connected = false
-                        if (event.forbidden) sync.withLock { denyRoom() }
-                        else if (event.refreshToken) repository.state(roomId)
-                    }
-                    else -> sync.withLock {
-                        if (!accessDenied) {
-                            mutable.update { it.applyEvent(event) }
-                            saveCache()
-                        }
+        try {
+            while (!accessDenied) {
+                val session = tokens.current()?.takeIf { it.id == sessionId } ?: return
+                collectEvents(session.accessToken) { retryDelay = 1_000L }
+                connected = false
+                if (accessDenied) return
+                // Realtime is down: reload over REST, which also tells whether the network is.
+                sync.withLock { if (!accessDenied) loadLatest(quiet = true) }
+                delay(retryDelay)
+                retryDelay = (retryDelay * 2).coerceAtMost(8_000L)
+            }
+        } finally {
+            connected = false
+        }
+    }
+
+    private suspend fun collectEvents(token: String, onJoined: () -> Unit) {
+        repository.events(roomId, token).collect { event ->
+            when (event) {
+                ChatEvent.Joined -> {
+                    connected = true
+                    onJoined()
+                    loadJob?.cancelAndJoin()
+                    sync.withLock { if (!accessDenied) loadLatest() }
+                }
+                is ChatEvent.Disconnected -> {
+                    connected = false
+                    if (event.forbidden) sync.withLock { denyRoom() }
+                    else if (event.refreshToken) repository.state(roomId)
+                }
+                else -> sync.withLock {
+                    if (!accessDenied) {
+                        mutable.update { it.applyEvent(event) }
+                        saveCache()
                     }
                 }
             }
-            connected = false
-            if (accessDenied) return
-            mutable.update { it.copy(offline = true) }
-            delay(retryDelay)
-            retryDelay = (retryDelay * 2).coerceAtMost(8_000L)
         }
     }
 
@@ -197,7 +230,7 @@ internal class ChatViewModel @Inject constructor(
 
     private suspend fun denyRoom() {
         accessDenied = true
-        mutable.update { it.copy(messages = emptyList(), room = null, loading = null, loadError = ChatPage.Latest, offline = false) }
+        mutable.update { it.copy(messages = emptyList(), room = null, loading = null, loadError = null, offline = false, denied = true) }
         sessionId?.let { cache.delete(it, roomId) }
     }
 
@@ -319,7 +352,8 @@ internal class ChatViewModel @Inject constructor(
                 current.copy(sending = false, uploadProgress = null, sendError = error)
             } else {
                 current.copy(
-                    messages = current.messages.withMessage(message),
+                    // The server's copy knows isMine, even if the socket echo arrived first.
+                    messages = current.messages.withMessage(message, replace = true),
                     sending = false,
                     uploadProgress = null,
                     sentText = sentText,
@@ -327,7 +361,11 @@ internal class ChatViewModel @Inject constructor(
                 )
             }
         }
-        if (message != null && !accessDenied) saveCache()
+        if (message != null && !accessDenied) {
+            saveCache()
+            // Without realtime, others' messages since the last load arrive only by reloading.
+            if (!connected) loadLatest(quiet = true)
+        }
     }
 
     fun draftCleared() {

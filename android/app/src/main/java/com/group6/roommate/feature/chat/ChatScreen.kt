@@ -91,6 +91,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 class ChatCaptureProvider : FileProvider(R.xml.chat_capture_paths)
 
@@ -111,6 +112,10 @@ internal fun ChatScreen(roomId: String, open: (RmRoutes.Feature) -> Unit, model:
     val renderedMessages by rememberUpdatedState(state.messages)
 
     LaunchedEffect(roomId) { model.open(roomId) }
+    // Realtime only while the chat is on screen: Home or another app closes the socket.
+    LaunchedEffect(roomId, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { model.listen() }
+    }
     LaunchedEffect(state.sentCount) {
         if (state.sentCount != handledSend) {
             handledSend = state.sentCount
@@ -167,9 +172,12 @@ internal fun ChatScreen(roomId: String, open: (RmRoutes.Feature) -> Unit, model:
                     jumpingToPin = true
                     try {
                         if (model.revealPinned(pinned.id)) {
-                            val position = snapshotFlow { renderedMessages.indexOfFirst { it.id == pinned.id } }
-                                .first { it >= 0 }
-                            list.scrollToItem(position)
+                            // A reload can drop the older page again; give up rather than wait forever.
+                            val position = withTimeoutOrNull(2_000) {
+                                snapshotFlow { renderedMessages.indexOfFirst { it.id == pinned.id } }
+                                    .first { it >= 0 }
+                            }
+                            if (position != null) list.scrollToItem(position)
                         }
                     } finally {
                         jumpingToPin = false
@@ -185,6 +193,7 @@ internal fun ChatScreen(roomId: String, open: (RmRoutes.Feature) -> Unit, model:
             if (state.messages.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
                     when {
+                        state.denied -> ChatNotice(stringResource(R.string.chat_denied))
                         state.loadError != null && !state.offline -> ChatNotice(stringResource(R.string.chat_load_failed), model::refresh)
                         state.loading != null -> CircularProgressIndicator()
                         else -> Text(
@@ -208,7 +217,7 @@ internal fun ChatScreen(roomId: String, open: (RmRoutes.Feature) -> Unit, model:
                                 message,
                                 model::photoUrl,
                                 onLongPress = { selectedMessageId = message.id },
-                                openExpense = { open(RmRoutes.Expenses) },
+                                openExpense = { message.expense?.let { open(RmRoutes.ExpenseDetail(it.id)) } },
                             )
                             if (message.id == latestId) {
                                 val readers = state.room?.readers.orEmpty().filter {
@@ -241,32 +250,35 @@ internal fun ChatScreen(roomId: String, open: (RmRoutes.Feature) -> Unit, model:
         if (state.actionFailed) {
             Box(Modifier.padding(horizontal = 12.dp)) { ChatNotice(stringResource(R.string.chat_action_failed)) }
         }
-        ChatComposer(
-            draft = draft,
-            onDraftChanged = { draft = it },
-            state = state,
-            send = { model.sendText(draft) },
-            retryPhoto = model::retryPhoto,
-            pick = { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-            capture = {
-                try {
-                    val directory = captureDirectory(context).apply { mkdirs() }
-                    val file = File.createTempFile("chat-", ".jpg", directory)
-                    captureName = file.name
-                    takePhoto.launch(captureUri(context, file))
-                } catch (_: ActivityNotFoundException) {
-                    captureName?.let { File(captureDirectory(context), it).delete() }
-                    captureName = null
-                    model.cameraUnavailable()
-                } catch (_: IOException) {
-                    captureName = null
-                    model.cameraUnavailable()
-                }
-            },
-            receipt = { open(RmRoutes.Receipt) },
-            newExpense = { open(RmRoutes.NewExpense) },
-            poll = { open(RmRoutes.BoardAndPolls) },
-        )
+        // A former member can no longer post here.
+        if (!state.denied) {
+            ChatComposer(
+                draft = draft,
+                onDraftChanged = { draft = it },
+                state = state,
+                send = { model.sendText(draft) },
+                retryPhoto = model::retryPhoto,
+                pick = { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                capture = {
+                    try {
+                        val directory = captureDirectory(context).apply { mkdirs() }
+                        val file = File.createTempFile("chat-", ".jpg", directory)
+                        captureName = file.name
+                        takePhoto.launch(captureUri(context, file))
+                    } catch (_: ActivityNotFoundException) {
+                        captureName?.let { File(captureDirectory(context), it).delete() }
+                        captureName = null
+                        model.cameraUnavailable()
+                    } catch (_: IOException) {
+                        captureName = null
+                        model.cameraUnavailable()
+                    }
+                },
+                receipt = { open(RmRoutes.Receipt) },
+                newExpense = { open(RmRoutes.NewExpense) },
+                poll = { open(RmRoutes.BoardAndPolls) },
+            )
+        }
     }
 
     state.messages.find { it.id == selectedMessageId }?.let { message ->
@@ -388,6 +400,7 @@ private fun ChatQuickAction(label: Int, onClick: () -> Unit, primary: Boolean = 
 private fun PinnedMessageBar(message: PinnedChatMessage, enabled: Boolean, onClick: () -> Unit) {
     val text = message.expenseTitle ?: message.content ?: when (message.type) {
         "IMAGE" -> stringResource(R.string.chat_image)
+        "EXPENSE_CARD" -> stringResource(R.string.chat_expense_deleted)
         else -> stringResource(R.string.chat_pinned_message)
     }
     val colors = MaterialTheme.colorScheme
@@ -562,6 +575,15 @@ private fun ChatBubble(
                     )
                 }
                 message.expense?.let { ChatExpenseCard(it) }
+                if (message.type == "EXPENSE_CARD" && message.expense == null) {
+                    // The server drops the details of a deleted expense.
+                    Text(
+                        stringResource(R.string.chat_expense_deleted),
+                        Modifier.background(theme.surface, shape).padding(horizontal = 14.dp, vertical = 9.dp),
+                        color = RoomMateTheme.colors.textSecondary,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
                 message.attachments.forEach { attachment ->
                     ChatPhoto(attachment.fileId, loadPhoto, Modifier.width(232.dp).aspectRatio(1.45f).clip(shape))
                 }
