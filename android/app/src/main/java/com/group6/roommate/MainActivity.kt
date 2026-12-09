@@ -1,5 +1,7 @@
 package com.group6.roommate
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -8,7 +10,9 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import com.group6.roommate.core.auth.TokenStore
 import com.group6.roommate.core.preferences.ThemeMode
@@ -27,8 +31,15 @@ class MainActivity : ComponentActivity() {
     @Inject internal lateinit var auth: dagger.Lazy<AuthRepository>
     @Inject internal lateinit var rooms: dagger.Lazy<RoomsRepository>
 
+    /** An invite link waiting for the user to be signed in, then handed to the NavController. */
+    private val inviteLink = mutableStateOf<Uri?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        inviteLink.value = if (savedInstanceState == null) intent.inviteLink()
+        else savedInstanceState.getString(KEY_INVITE_LINK)?.toUri()
+        // RmNavHost hands the link over itself once signed in, so NavHost must not handle it on launch.
+        if (intent.inviteLink() != null) intent = Intent(intent).setData(null)
         enableEdgeToEdge()
         val themePreferences = ThemePreferences(this)
         setContent {
@@ -43,10 +54,31 @@ class MainActivity : ComponentActivity() {
                 }
             }
             RoomMateTheme(darkTheme = darkTheme) {
-                RmNavHost(mode, darkTheme, signedIn, rooms, auth) { selected ->
+                RmNavHost(
+                    mode, darkTheme, signedIn, rooms, auth,
+                    inviteLink = inviteLink.value,
+                    onInviteLinkHandled = { inviteLink.value = null },
+                ) { selected ->
                     scope.launch { themePreferences.setMode(selected) }
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.inviteLink()?.let { inviteLink.value = it }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(KEY_INVITE_LINK, inviteLink.value?.toString())
+    }
+
+    private fun Intent.inviteLink(): Uri? =
+        data?.takeIf { action == Intent.ACTION_VIEW && it.scheme == "roommate" && it.host == "join" }
+
+    private companion object {
+        const val KEY_INVITE_LINK = "invite_link"
     }
 }
