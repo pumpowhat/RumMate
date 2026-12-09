@@ -4,20 +4,26 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, or, sql } from 'drizzle-orm';
 import type { CursorPage } from '../../common/dto/cursor-page.dto.js';
 import type { RoomMembership } from '../../common/guards/access.types.js';
 import type { RoomMembershipReader } from '../../common/guards/room-membership-reader.js';
 import { decodeCursor, encodeCursor } from '../../common/utils/cursor.js';
 import type { Database, Transaction } from '../../database/database.types.js';
-import type { Permission } from '../../database/schema/enums.js';
+import { PERMISSIONS, type Permission } from '../../database/schema/enums.js';
+import { memberBalances, payments } from '../../database/schema/finance.js';
+import { choreRotationMembers } from '../../database/schema/household.js';
 import { users } from '../../database/schema/identity.js';
 import {
   permissionLogs,
   roomMembers,
   rooms,
 } from '../../database/schema/rooms.js';
-import { ownershipTransfers } from '../../database/schema/stays.js';
+import {
+  absences,
+  leaveRequests,
+  ownershipTransfers,
+} from '../../database/schema/stays.js';
 import { lockOwnedRoom } from '../rooms/room-lock.js';
 import type {
   PermissionLogResponseDto,
@@ -28,6 +34,9 @@ const logCreatedAt = sql<string>`to_char(${permissionLogs.createdAt} at time zon
 
 // The database requires bytewise canonical order for the log's ASCII keys.
 const byKey = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** A plain member's permissions, as the `room_members.permissions` column default. */
+const MEMBER_PERMISSIONS: Permission[] = ['expense.create'];
 
 @Injectable()
 export class MembersService implements RoomMembershipReader {
@@ -95,32 +104,99 @@ export class MembersService implements RoomMembershipReader {
         before.length === after.length &&
         before.every((permission, i) => permission === after[i])
       ) {
-        return target;
+        // Same order as a real change returns.
+        return { ...target, permissions: before };
       }
-
-      const [updated] = await tx
-        .update(roomMembers)
-        .set({ permissions: after })
-        .where(eq(roomMembers.id, target.id))
-        .returning();
-      await tx.insert(permissionLogs).values({
-        roomId: actor.roomId,
-        memberId: target.id,
-        changedByMemberId: actor.id,
-        before,
-        after,
-        createdAt: sql`clock_timestamp()`,
-      });
-      return updated;
+      return this.setPermissions(tx, actor, target.id, before, after);
     });
+  }
+
+  private async changePermissions(
+    tx: Transaction,
+    actor: RoomMembership,
+    memberId: string,
+    current: string[],
+    next: string[],
+  ) {
+    const before = current.toSorted(byKey);
+    const after = next.toSorted(byKey);
+    if (before.join() === after.join()) return;
+    await this.setPermissions(tx, actor, memberId, before, after);
+  }
+
+  /** Stores [after] (sorted) and logs the change; the caller holds the room lock. */
+  private async setPermissions(
+    tx: Transaction,
+    actor: RoomMembership,
+    memberId: string,
+    before: string[],
+    after: string[],
+  ) {
+    const [updated] = await tx
+      .update(roomMembers)
+      .set({ permissions: after })
+      .where(eq(roomMembers.id, memberId))
+      .returning();
+    await tx.insert(permissionLogs).values({
+      roomId: actor.roomId,
+      memberId,
+      changedByMemberId: actor.id,
+      before,
+      after,
+      createdAt: sql`clock_timestamp()`,
+    });
+    return updated;
   }
 
   async remove(actor: RoomMembership, memberId: string): Promise<void> {
     await this.db.transaction(async (tx) => {
       const target = await this.lockManagedMember(tx, actor, memberId);
+      // Same money rules as leaving (F6): nobody is removed while owing or being owed.
+      const [balance] = await tx
+        .select({ net: memberBalances.net })
+        .from(memberBalances)
+        .where(eq(memberBalances.memberId, target.id))
+        .for('update');
+      if (balance && balance.net !== 0) {
+        throw new ConflictException('Member must settle their balance first');
+      }
+      const pendingPayments = await tx.$count(
+        payments,
+        and(
+          eq(payments.status, 'PENDING'),
+          or(
+            eq(payments.fromMemberId, target.id),
+            eq(payments.toMemberId, target.id),
+          ),
+        ),
+      );
+      if (pendingPayments > 0) {
+        throw new ConflictException('Member has pending payments');
+      }
+
+      const now = sql`clock_timestamp()`;
+      // Their open requests would otherwise wait in the owner's queues for someone no longer here.
+      await tx
+        .update(absences)
+        .set({ status: 'CANCELLED', resolvedAt: now })
+        .where(
+          and(eq(absences.memberId, target.id), eq(absences.status, 'PENDING')),
+        );
+      await tx
+        .update(leaveRequests)
+        .set({ status: 'CANCELLED', resolvedAt: now })
+        .where(
+          and(
+            eq(leaveRequests.memberId, target.id),
+            eq(leaveRequests.status, 'PENDING'),
+          ),
+        );
+      await tx
+        .delete(choreRotationMembers)
+        .where(eq(choreRotationMembers.memberId, target.id));
       await tx
         .update(roomMembers)
-        .set({ status: 'REMOVED', leftAt: sql`clock_timestamp()` })
+        .set({ status: 'REMOVED', leftAt: now })
         .where(eq(roomMembers.id, target.id));
     });
   }
@@ -137,6 +213,25 @@ export class MembersService implements RoomMembershipReader {
         .update(roomMembers)
         .set({ role: 'OWNER' })
         .where(eq(roomMembers.id, successor.id));
+      // Permissions follow the role, like a new room's owner and a new member, and both changes are logged.
+      const [former] = await tx
+        .select({ permissions: roomMembers.permissions })
+        .from(roomMembers)
+        .where(eq(roomMembers.id, actor.id));
+      await this.changePermissions(
+        tx,
+        actor,
+        actor.id,
+        former.permissions,
+        MEMBER_PERMISSIONS,
+      );
+      await this.changePermissions(
+        tx,
+        actor,
+        successor.id,
+        successor.permissions,
+        [...PERMISSIONS],
+      );
       await tx
         .update(rooms)
         .set({ ownerMemberId: successor.id })

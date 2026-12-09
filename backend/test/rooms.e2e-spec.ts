@@ -18,7 +18,7 @@ import {
   roomMembers,
   rooms,
 } from '../src/database/schema/rooms.js';
-import { ownershipTransfers } from '../src/database/schema/stays.js';
+import { absences, ownershipTransfers } from '../src/database/schema/stays.js';
 
 describe('Rooms and members (e2e)', () => {
   let app: INestApplication<App>;
@@ -68,6 +68,7 @@ describe('Rooms and members (e2e)', () => {
       await tx
         .delete(memberBalances)
         .where(inArray(memberBalances.roomId, roomIds));
+      await tx.delete(absences).where(inArray(absences.roomId, roomIds));
       await tx
         .delete(permissionLogs)
         .where(inArray(permissionLogs.roomId, roomIds));
@@ -524,7 +525,7 @@ describe('Rooms and members (e2e)', () => {
       }
     });
 
-    it('removes membership immediately while preserving financial records', async () => {
+    it('removes a settled member, cancelling their pending requests, and refuses one who owes', async () => {
       const room = await createRoom();
       const membershipId = await addMember(room.id);
       const paths = managePaths(room.id, membershipId);
@@ -535,7 +536,37 @@ describe('Rooms and members (e2e)', () => {
         .set({ net: -100 })
         .where(eq(memberBalances.memberId, membershipId));
       await http.get(paths.room).set('Authorization', memberAuth).expect(200);
+      // Same rule as leaving: the balance is settled first.
+      await http
+        .delete(paths.member)
+        .set('Authorization', token())
+        .expect(409)
+        .expect(({ body }) =>
+          expect(body.message).toBe('Member must settle their balance first'),
+        );
+      await db
+        .update(memberBalances)
+        .set({ net: 0 })
+        .where(eq(memberBalances.memberId, membershipId));
+      const [absence] = await db
+        .insert(absences)
+        .values({
+          roomId: room.id,
+          memberId: membershipId,
+          startDate: '2026-12-20',
+          endDate: '2026-12-25',
+          reason: 'HOMETOWN',
+        })
+        .returning();
       await http.delete(paths.member).set('Authorization', token()).expect(204);
+      const [cancelled] = await db
+        .select()
+        .from(absences)
+        .where(eq(absences.id, absence.id));
+      expect(cancelled).toMatchObject({
+        status: 'CANCELLED',
+        resolvedAt: expect.any(Date),
+      });
       await http.get(paths.room).set('Authorization', memberAuth).expect(403);
       await http
         .get(`${paths.room}/permission-logs`)
@@ -560,7 +591,7 @@ describe('Rooms and members (e2e)', () => {
         .select()
         .from(memberBalances)
         .where(eq(memberBalances.memberId, membershipId));
-      expect(balance.net).toBe(-100);
+      expect(balance.net).toBe(0);
     });
 
     it('serializes concurrent ownership transfers and authorizes only the new owner', async () => {
@@ -598,8 +629,19 @@ describe('Rooms and members (e2e)', () => {
           .filter(({ role, status }) => role === 'OWNER' && status === 'ACTIVE')
           .map(({ id }) => id),
       ).toEqual([newOwner]);
-      expect(members.find(({ id }) => id === room.membership.id)?.role).toBe(
-        'MEMBER',
+      expect(members.find(({ id }) => id === room.membership.id)).toMatchObject(
+        { role: 'MEMBER', permissions: ['expense.create'] },
+      );
+      expect(members.find(({ id }) => id === newOwner)?.permissions).toEqual(
+        [...PERMISSIONS].sort(),
+      );
+      // Both permission changes that come with the handover are in the history.
+      const logs = await db
+        .select()
+        .from(permissionLogs)
+        .where(eq(permissionLogs.roomId, room.id));
+      expect(logs.map(({ memberId }) => memberId).sort()).toEqual(
+        [room.membership.id, newOwner].sort(),
       );
       const transfers = await db
         .select()
