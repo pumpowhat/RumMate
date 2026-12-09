@@ -25,6 +25,8 @@
     <string name="permission_transfer_confirmation">%1$s sẽ trở thành chủ phòng. Bạn sẽ tiếp tục ở trong phòng với vai trò thành viên.</string>
     <string name="permission_update_failed">Không đổi được quyền, thử lại</string>
     <string name="permission_remove_failed">Không xoá được thành viên, thử lại</string>
+    <string name="permission_remove_unsettled">Thành viên này còn nợ hoặc đang được nợ. Cần thanh toán hết trước khi xoá.</string>
+    <string name="permission_remove_pending_payment">Thành viên này còn khoản thanh toán đang chờ xác nhận. Xử lý xong rồi mới xoá được.</string>
     <string name="permission_transfer_failed">Không chuyển được quyền chủ phòng, thử lại</string>
     <string name="permission_saving">Đang lưu thay đổi…</string>
     <string name="permission_history">Lịch sử</string>

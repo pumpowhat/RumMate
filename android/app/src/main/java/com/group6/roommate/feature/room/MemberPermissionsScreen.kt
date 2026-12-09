@@ -62,9 +62,9 @@ internal fun MemberPermissionsScreen(
     val selected = state.selected
     var confirmation by rememberSaveable { mutableStateOf<MemberConfirmation?>(null) }
 
-    LaunchedEffect(roomId) { model.load(roomId) }
-    LaunchedEffect(state.role, state.transferred) {
-        state.role?.let(onRoleChanged)
+    LaunchedEffect(roomId) { model.open(roomId) }
+    LaunchedEffect(state.effectiveRole, state.transferred) {
+        state.effectiveRole?.let(onRoleChanged)
         if (state.transferred) {
             model.acknowledgeTransfer()
             onOwnershipTransferred()
@@ -128,7 +128,7 @@ internal fun MemberPermissionsScreen(
                 item { Text(stringResource(R.string.permission_saving), style = MaterialTheme.typography.bodyMedium) }
             }
             state.actionError?.let { error ->
-                item { PermissionFailure(error) { model.load(roomId) } }
+                item { PermissionFailure(error, onRetry = model::retryAction.takeIf { state.actionRetryable }) }
             }
             val history = state.history
             item {
@@ -319,11 +319,13 @@ private fun PermissionHeading(text: String) {
 }
 
 @Composable
-private fun PermissionFailure(@StringRes message: Int, enabled: Boolean = true, onRetry: () -> Unit) {
+private fun PermissionFailure(@StringRes message: Int, enabled: Boolean = true, onRetry: (() -> Unit)?) {
     RmListGroup {
         RmListRow(stringResource(message), titleColor = MaterialTheme.colorScheme.error)
-        TextButton(onClick = onRetry, enabled = enabled, modifier = Modifier.padding(start = 8.dp)) {
-            Text(stringResource(R.string.room_retry))
+        if (onRetry != null) {
+            TextButton(onClick = onRetry, enabled = enabled, modifier = Modifier.padding(start = 8.dp)) {
+                Text(stringResource(R.string.room_retry))
+            }
         }
     }
 }

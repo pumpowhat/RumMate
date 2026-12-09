@@ -41,11 +41,16 @@ internal data class MemberPermissionsState(
     val loading: Boolean = true,
     val saving: Boolean = false,
     @get:StringRes val actionError: Int? = null,
+    val actionRetryable: Boolean = false,
+    val transferring: Boolean = false,
     val transferred: Boolean = false,
     val history: MemberPermissionHistory? = null,
 ) {
     val selected: RoomMember? get() = members.find { it.id == selectedId }
     val canEditSelection: Boolean get() = role == RoomRole.Owner && selected?.role == RoomRole.Member
+
+    /** The role the rest of the room should assume: not the owner any more once a handover is under way. */
+    val effectiveRole: RoomRole? get() = if (transferring) RoomRole.Member else role
 }
 
 @HiltViewModel
@@ -54,6 +59,22 @@ internal class MemberPermissionsViewModel @Inject constructor(private val rooms:
     val state = mutableState.asStateFlow()
     private var loadJob: Job? = null
     private var historyJob: Job? = null
+    private var openedRoom: String? = null
+    /** The last toggle, removal or transfer that failed, replayed by "Thử lại". */
+    private var failedAction: (() -> Unit)? = null
+
+    /** Loads once per room, so a configuration change keeps the loaded state and open history. */
+    fun open(roomId: String) {
+        if (openedRoom == roomId) return
+        openedRoom = roomId
+        load(roomId)
+    }
+
+    fun retryAction() {
+        val action = failedAction.takeIf { state.value.actionRetryable } ?: return
+        failedAction = null
+        action()
+    }
 
     fun load(roomId: String) {
         if (state.value.saving || loadJob?.isActive == true) return
@@ -90,7 +111,9 @@ internal class MemberPermissionsViewModel @Inject constructor(private val rooms:
     fun setPermission(roomId: String, permission: MemberPermission, granted: Boolean) {
         val member = editableMember() ?: return
         if ((permission.key in member.permissions) == granted) return
-        val updated = if (granted) member.permissions + permission.key else member.permissions - permission.key
+        // Only keys this app knows go back: the server rejects the whole list for one it does not.
+        val known = member.permissions.filter { key -> MemberPermission.entries.any { it.key == key } }
+        val updated = if (granted) known + permission.key else known - permission.key
         mutableState.update {
             it.withPermissions(member.id, updated).copy(saving = true, actionError = null)
         }
@@ -102,9 +125,12 @@ internal class MemberPermissionsViewModel @Inject constructor(private val rooms:
                     }
                     if (state.value.history != null) fetchHistory(roomId, reset = true)
                 }
-                else -> mutableState.update {
-                    it.withPermissions(member.id, member.permissions)
-                        .copy(saving = false, actionError = R.string.permission_update_failed)
+                else -> {
+                    failedAction = { setPermission(roomId, permission, granted) }
+                    mutableState.update {
+                        it.withPermissions(member.id, member.permissions)
+                            .copy(saving = false, actionError = R.string.permission_update_failed, actionRetryable = true)
+                    }
                 }
             }
         }
@@ -112,9 +138,10 @@ internal class MemberPermissionsViewModel @Inject constructor(private val rooms:
 
     fun remove(roomId: String, memberId: String) {
         val member = editableMember()?.takeIf { it.id == memberId } ?: return
+        failedAction = null
         mutableState.update { it.copy(saving = true, actionError = null) }
         viewModelScope.launch {
-            when (rooms.removeMember(roomId, member.id)) {
+            when (val result = rooms.removeMember(roomId, member.id)) {
                 is ApiResult.Success -> {
                     historyJob?.cancel()
                     mutableState.update {
@@ -122,23 +149,38 @@ internal class MemberPermissionsViewModel @Inject constructor(private val rooms:
                         it.copy(members = members, selectedId = selection(members, null), history = null, saving = false)
                     }
                 }
-                else -> mutableState.update { it.copy(saving = false, actionError = R.string.permission_remove_failed) }
+                else -> {
+                    val error = removeError(result)
+                    // Settling is done elsewhere, so only a generic failure is worth retrying here.
+                    failedAction = if (error == R.string.permission_remove_failed) ({ remove(roomId, memberId) }) else null
+                    mutableState.update { it.copy(saving = false, actionError = error, actionRetryable = failedAction != null) }
+                }
             }
         }
     }
 
     fun transfer(roomId: String, memberId: String) {
         val member = editableMember()?.takeIf { it.id == memberId } ?: return
-        mutableState.update { it.copy(saving = true, actionError = null) }
+        mutableState.update { it.copy(saving = true, transferring = true, actionError = null) }
         viewModelScope.launch {
             when (val result = rooms.transferOwnership(roomId, member.id)) {
                 is ApiResult.Success -> mutableState.update {
                     val members = it.members.map { row ->
                         row.copy(role = if (row.id == result.value.ownerMemberId) RoomRole.Owner else RoomRole.Member)
                     }
-                    it.copy(role = RoomRole.Member, members = members, transferred = true, saving = false)
+                    it.copy(role = RoomRole.Member, members = members, transferred = true, transferring = false, saving = false)
                 }
-                else -> mutableState.update { it.copy(saving = false, actionError = R.string.permission_transfer_failed) }
+                else -> {
+                    failedAction = { transfer(roomId, memberId) }
+                    mutableState.update {
+                        it.copy(
+                            saving = false,
+                            transferring = false,
+                            actionError = R.string.permission_transfer_failed,
+                            actionRetryable = true,
+                        )
+                    }
+                }
             }
         }
     }
@@ -167,6 +209,16 @@ internal class MemberPermissionsViewModel @Inject constructor(private val rooms:
                 }
                 it.copy(history = next)
             }
+        }
+    }
+
+    @StringRes
+    private fun removeError(result: ApiResult<*>): Int {
+        val message = (result as? ApiResult.HttpError)?.takeIf { it.statusCode == 409 }?.error?.message
+        return when (message) {
+            "Member must settle their balance first" -> R.string.permission_remove_unsettled
+            "Member has pending payments" -> R.string.permission_remove_pending_payment
+            else -> R.string.permission_remove_failed
         }
     }
 
