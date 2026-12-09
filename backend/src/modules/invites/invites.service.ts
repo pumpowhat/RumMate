@@ -1,9 +1,7 @@
-import { randomBytes } from 'node:crypto';
 import {
   ForbiddenException,
   Injectable,
   NotFoundException,
-  ServiceUnavailableException,
 } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, eq } from 'drizzle-orm';
@@ -13,23 +11,13 @@ import type { Database } from '../../database/database.types.js';
 import { invites, roomMembers, rooms } from '../../database/schema/rooms.js';
 import {
   hasInviteUses,
+  insertInvite,
   inviteUnavailable,
   isLiveInvite,
   lockRoom,
   requireApprover,
 } from './invite-queries.js';
 import type { InviteResponseDto } from './invites.dto.js';
-
-const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const INVITE_LIFETIME_MS = 24 * 60 * 60 * 1000;
-
-function newCode() {
-  const chars = Array.from(randomBytes(12), (byte) => CODE_ALPHABET[byte & 31]);
-  const groups = [0, 4, 8].map((start) =>
-    chars.slice(start, start + 4).join(''),
-  );
-  return `RUM-${groups.join('-')}`;
-}
 
 function inviteResponse({
   code,
@@ -60,22 +48,8 @@ export class InvitesService {
         .where(and(eq(invites.roomId, room.id), eq(invites.status, 'ACTIVE')));
 
       // A collision must not leave the previous code revoked without a replacement.
-      for (let attempt = 0; attempt < 3; attempt++) {
-        const [invite] = await tx
-          .insert(invites)
-          .values({
-            roomId: room.id,
-            createdByMemberId: actor.id,
-            code: newCode(),
-            createdAt: now,
-            expiresAt: new Date(now.getTime() + INVITE_LIFETIME_MS),
-            maxUses,
-          })
-          .onConflictDoNothing({ target: invites.code })
-          .returning();
-        if (invite) return inviteResponse(invite);
-      }
-      throw new ServiceUnavailableException();
+      const invite = await insertInvite(tx, room.id, actor.id, now, maxUses);
+      return inviteResponse(invite);
     });
   }
 
