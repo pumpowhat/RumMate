@@ -8,6 +8,8 @@ internal object RmRoutes {
     @Serializable data object Login
     @Serializable data object Register
     @Serializable data object RoomPicker
+    /** [code] is filled when the screen opens from an invite QR (`roommate://join?code=…`). */
+    @Serializable data class JoinRoom(val code: String? = null)
     @Serializable data object CreateRoom
     /** The room shell. Every room API lives under `/rooms/{roomId}`. */
     @Serializable data class Main(val roomId: String, val roomName: String, val canManage: Boolean = false)

@@ -52,6 +52,7 @@ import com.group6.roommate.feature.expense.ExpenseDetailScreen
 import com.group6.roommate.feature.expense.ExpenseFormScreen
 import com.group6.roommate.feature.expense.ExpensesScreen
 import com.group6.roommate.feature.home.HomeScreen
+import com.group6.roommate.feature.invite.InviteScreen
 import com.group6.roommate.feature.room.RoomScreen
 import com.group6.roommate.feature.room.RoomsRepository
 import com.group6.roommate.feature.stay.StayCalendarScreen
@@ -218,7 +219,9 @@ private fun RoomTabsHost(
                         open, theme.mode.value, theme::setMode,
                     )
                 }
-                roomPage<RmRoutes.Invite>(R.string.nav_invite, theme, back)
+                roomPage<RmRoutes.Invite>(R.string.nav_invite, theme, back) {
+                    if (room.roomId != DEMO_ROOM_ID) InviteScreen(room.roomId)
+                }
                 roomPage<RmRoutes.MemberPermissions>(R.string.nav_member_permissions, theme, back)
                 roomPage<RmRoutes.StayCalendar>(R.string.nav_stay_calendar, theme, back) {
                     StayCalendarScreen(room.roomId, isOwner = room.canManage)

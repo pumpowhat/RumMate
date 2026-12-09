@@ -13,6 +13,7 @@ import { PERMISSIONS } from '../src/database/schema/enums.js';
 import { memberBalances, roomFunds } from '../src/database/schema/finance.js';
 import { users } from '../src/database/schema/identity.js';
 import {
+  invites,
   permissionLogs,
   roomMembers,
   rooms,
@@ -73,6 +74,7 @@ describe('Rooms and members (e2e)', () => {
       await tx
         .delete(ownershipTransfers)
         .where(inArray(ownershipTransfers.roomId, roomIds));
+      await tx.delete(invites).where(inArray(invites.roomId, roomIds));
       await tx.delete(roomMembers).where(inArray(roomMembers.roomId, roomIds));
       await tx.delete(rooms).where(inArray(rooms.id, roomIds));
     });
