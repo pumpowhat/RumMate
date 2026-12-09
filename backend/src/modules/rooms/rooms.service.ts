@@ -15,6 +15,7 @@ import { PERMISSIONS } from '../../database/schema/enums.js';
 import { memberBalances, roomFunds } from '../../database/schema/finance.js';
 import { users } from '../../database/schema/identity.js';
 import { roomMembers, rooms } from '../../database/schema/rooms.js';
+import { insertInvite } from '../invites/invite-queries.js';
 import type { CreateRoomDto, UpdateRoomDto } from './rooms.dto.js';
 
 @Injectable()
@@ -44,6 +45,8 @@ export class RoomsService {
         memberId: membership.id,
         net: 0,
       });
+      // A new room starts with a live invite, so the owner can share it right away (F3).
+      await insertInvite(tx, room.id, membership.id, new Date());
       return { ...room, membership };
     });
   }

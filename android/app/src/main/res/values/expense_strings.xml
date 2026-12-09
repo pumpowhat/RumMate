@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Screens -->
+    <string name="nav_expense_detail">Chi tiết khoản chi</string>
+    <string name="nav_edit_expense">Sửa khoản chi</string>
+
+    <!-- List -->
+    <string name="expense_add">Thêm khoản chi</string>
+    <string name="expense_settle">Đối soát</string>
+    <string name="expense_recent">GẦN ĐÂY</string>
+    <string name="expense_other">KHÁC</string>
+    <string name="expense_empty">Chưa có khoản chi nào. Bấm “Thêm khoản chi” để ghi khoản đầu tiên.</string>
+    <string name="expense_load_more">Xem thêm</string>
+    <string name="expense_retry">Thử lại</string>
+    <string name="expense_row_subtitle">%1$s trả · %2$s · %3$s</string>
+    <string name="expense_my_share">Phần bạn %1$s</string>
+    <string name="expense_not_in_split">Bạn không chia</string>
+
+    <!-- Categories -->
+    <string name="expense_category_food">Ăn uống</string>
+    <string name="expense_category_utilities">Điện nước</string>
+    <string name="expense_category_rent">Tiền phòng</string>
+    <string name="expense_category_household">Đồ dùng</string>
+    <string name="expense_category_repair">Sửa chữa</string>
+    <string name="expense_category_other">Khác</string>
+
+    <!-- Split modes: short labels for the segmented control, long ones for sentences -->
+    <string name="expense_mode_equal">Đều</string>
+    <string name="expense_mode_percent">Tỉ lệ</string>
+    <string name="expense_mode_fixed">Cố định</string>
+    <string name="expense_mode_days">Ngày ở</string>
+    <string name="expense_mode_equal_long">chia đều</string>
+    <string name="expense_mode_percent_long">theo tỉ lệ</string>
+    <string name="expense_mode_fixed_long">số tiền cố định</string>
+    <string name="expense_mode_days_long">theo ngày ở</string>
+    <string name="expense_hint_equal">Tick người tham gia. Vài đồng lẻ được cộng cho người có phần dư lớn nhất.</string>
+    <string name="expense_hint_percent" formatted="false">Mỗi lần bấm thay đổi 5%. Tổng phải đúng 100%.</string>
+    <string name="expense_hint_fixed">Mỗi lần bấm thay đổi 10.000 ₫. Tổng phải khớp số tiền.</string>
+    <string name="expense_hint_days">Số ngày ở lấy từ Lịch ở, đã trừ những ngày vắng được duyệt.</string>
+
+    <!-- Form -->
+    <string name="expense_amount">Số tiền</string>
+    <string name="expense_title">Tên</string>
+    <string name="expense_title_hint">Ví dụ: Bách Hóa Xanh</string>
+    <string name="expense_title_required">Nhập tên khoản chi.</string>
+    <string name="expense_payer">Người trả</string>
+    <string name="expense_you">%1$s (bạn)</string>
+    <string name="expense_category">Danh mục</string>
+    <string name="expense_spent_on">Ngày chi</string>
+    <string name="expense_note">Ghi chú (không bắt buộc)</string>
+    <string name="expense_split">CÁCH CHIA</string>
+    <string name="expense_days_range">Từ %1$s đến %2$s</string>
+    <string name="expense_prev_month">Tháng trước</string>
+    <string name="expense_next_month">Tháng sau</string>
+    <string name="expense_include">Chia cho %1$s</string>
+    <string name="expense_decrease">Giảm phần của %1$s</string>
+    <string name="expense_increase">Tăng phần của %1$s</string>
+    <string name="expense_member_days">%1$d ngày ở</string>
+    <string name="expense_checking">Đang tính phần chia…</string>
+    <string name="expense_save">Lưu khoản chi</string>
+    <string name="expense_saved">Đã thêm khoản chi</string>
+    <string name="expense_updated">Đã lưu thay đổi</string>
+
+    <!-- Split status line -->
+    <string name="expense_split_need_amount">Nhập số tiền lớn hơn 0</string>
+    <string name="expense_split_amount_too_large">Số tiền quá lớn</string>
+    <string name="expense_split_need_member">Chọn ít nhất một người</string>
+    <string name="expense_split_bad_range">Khoảng ngày không hợp lệ</string>
+    <string name="expense_split_bad_percent">Tỉ lệ phải lớn hơn 0, tối đa 100 và có tối đa 2 chữ số thập phân</string>
+    <string name="expense_split_percent_total">Tổng %1$s%% · cần đúng 100%%</string>
+    <string name="expense_split_bad_fixed">Số tiền chia không hợp lệ</string>
+    <string name="expense_split_fixed_short">Còn thiếu %1$s</string>
+    <string name="expense_split_fixed_over">Dư %1$s so với số tiền</string>
+    <string name="expense_split_ok_equal">Chia đều cho %1$d người</string>
+    <string name="expense_split_ok_percent">Tổng 100%% · khớp %1$s</string>
+    <string name="expense_split_ok_fixed">Tổng phân bổ khớp %1$s</string>
+    <string name="expense_split_ok_days">Theo %1$d ngày ở · khớp %2$s</string>
+    <string name="expense_split_nobody_present">Không ai ở trong phòng trong khoảng ngày này</string>
+    <string name="expense_split_rejected">Phần chia chưa hợp lệ, kiểm tra lại</string>
+
+    <!-- Detail -->
+    <string name="expense_detail_date">Ngày chi</string>
+    <string name="expense_detail_mode">Cách chia</string>
+    <string name="expense_detail_note">Ghi chú</string>
+    <string name="expense_detail_shares">PHẦN CHIA</string>
+    <string name="expense_weight_percent">%1$s%%</string>
+    <string name="expense_edit">Sửa</string>
+    <string name="expense_delete">Xóa khoản chi</string>
+    <string name="expense_delete_title">Xóa khoản chi này?</string>
+    <string name="expense_delete_body">Số dư của mọi người sẽ được tính lại. Không hoàn tác được.</string>
+    <string name="expense_cancel">Hủy</string>
+    <string name="expense_deleted">Đã xóa khoản chi</string>
+
+    <!-- Errors -->
+    <string name="expense_error_network">Mất kết nối. Vui lòng thử lại.</string>
+    <string name="expense_error_forbidden">Bạn không có quyền thực hiện thao tác này.</string>
+    <string name="expense_error_not_found">Khoản chi không còn tồn tại.</string>
+    <string name="expense_error_member_left">Khoản chi có thành viên đã rời phòng nên không sửa hoặc xóa được.</string>
+    <string name="expense_error_generic">Thao tác chưa thành công. Vui lòng thử lại.</string>
+</resources>

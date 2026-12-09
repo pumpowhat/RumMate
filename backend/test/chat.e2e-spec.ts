@@ -18,6 +18,7 @@ import {
   expenses,
   expenseSplits,
   files,
+  invites,
   messageAttachments,
   messageReactions,
   messages,
@@ -135,6 +136,7 @@ describe('Chat and image files (PostgreSQL e2e)', () => {
             await tx
               .delete(memberBalances)
               .where(inArray(memberBalances.roomId, roomIds));
+            await tx.delete(invites).where(inArray(invites.roomId, roomIds));
             await tx
               .delete(roomMembers)
               .where(inArray(roomMembers.roomId, roomIds));

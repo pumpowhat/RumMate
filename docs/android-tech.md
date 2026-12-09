@@ -69,7 +69,7 @@ Already in the code and kept, outside the core lessons: the token refresh in `co
 | F9 Polls | Nhật | Single or multiple choice with `RadioButton`/`Checkbox`, deadline `DatePicker`; results as `LinearProgressIndicator` bars (no chart library) |
 | F10 Events | Nhật | Month view, `DatePicker` + `TimePicker`, participant checkboxes; reminders arrive as FCM pushes from the server |
 | F11 Issues | Nhật | Report form with photo, status chips (`StatusChip`), assignee picker, history list |
-| F12 Expenses | Nghĩa | Split mode with `RmSegmented`, per-member inputs, split preview from the server, delete `AlertDialog` |
+| F12 Expenses | Nghĩa | Done: split mode with `RmSegmented`, per-member `Checkbox` or −/+ stepper inputs, debounced split preview from the server, payer `DropdownMenu`, category `FilterChip`, `DatePickerDialog`, delete `AlertDialog` |
 | F13 Receipt OCR | Nhật | `TakePicture`/`PickVisualMedia` → `POST /files` → `POST /rooms/{roomId}/receipts { fileId }`. The server runs OCR and parsing. Show "Đang đọc hóa đơn…", then the editable draft with low-confidence fields highlighted, a duplicate warning `AlertDialog`, and the manual expense form when nothing is read |
 | F14 Recurring charges | Nghĩa | Form with cycle and due day, pause and end actions |
 | F15 Utilities | Khang | Meter reading form with photo, tiered price table form, results from the server, history list |

@@ -118,11 +118,21 @@ describe('F3 invites and join requests (e2e)', () => {
   it('issues a 24-hour code, serves its deep link as an authenticated PNG, and revokes it on refresh', async () => {
     const room = await createRoom();
     const path = invitesPath(room.id);
-    await http()
+    // Creating the room issues its first code, so the owner can share it at once.
+    const { body: initial } = await http()
       .get(`${path}/current`)
       .set('Authorization', auth())
-      .expect(404);
+      .expect(200);
+    expect(initial).toMatchObject({ maxUses: null });
+    const [created] = await db
+      .select()
+      .from(invites)
+      .where(eq(invites.code, initial.code));
+    expect(created.expiresAt.getTime() - created.createdAt.getTime()).toBe(
+      86_400_000,
+    );
     const first = await mint(room.id);
+    expect(first.code).not.toBe(initial.code);
     expect(first).toMatchObject({
       maxUses: null,
       link: `roommate://join?code=${first.code}`,

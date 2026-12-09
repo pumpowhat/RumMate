@@ -27,9 +27,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.group6.roommate.R
 import com.group6.roommate.core.network.ApiResult
 import com.group6.roommate.ui.components.RmButton
@@ -37,9 +35,12 @@ import com.group6.roommate.ui.components.RmButtonVariant
 import com.group6.roommate.ui.components.RmListGroup
 import com.group6.roommate.ui.components.RmTextField
 import com.group6.roommate.ui.theme.RoomMateTheme
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.launch
 
-internal class RoomEditorModel(private val rooms: RoomsRepository) : ViewModel() {
+@HiltViewModel
+internal class RoomEditorModel @Inject constructor(private val rooms: RoomsRepository) : ViewModel() {
     var saving by mutableStateOf(false)
         private set
     var result by mutableStateOf<ApiResult<SavedRoom>?>(null)
@@ -65,14 +66,11 @@ internal class RoomEditorModel(private val rooms: RoomsRepository) : ViewModel()
 
 @Composable
 internal fun RoomEditor(
-    rooms: RoomsRepository,
     room: RoomDetails?,
     onCancel: (() -> Unit)? = null,
     onSaved: (SavedRoom) -> Unit,
 ) {
-    val model: RoomEditorModel = viewModel(
-        factory = viewModelFactory { initializer { RoomEditorModel(rooms) } },
-    )
+    val model: RoomEditorModel = hiltViewModel()
     var name by rememberSaveable(room?.id) { mutableStateOf(room?.name.orEmpty()) }
     var address by rememberSaveable(room?.id) { mutableStateOf(room?.address.orEmpty()) }
     var maxMembers by rememberSaveable(room?.id) { mutableStateOf((room?.maxMembers ?: 4).toString()) }
