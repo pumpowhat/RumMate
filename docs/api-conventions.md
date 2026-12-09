@@ -114,7 +114,12 @@ the current cursor.
 Connect Socket.IO to the `/chat` namespace at the API origin with
 `auth: { token: accessToken }`. Emit `room:join` with `{ roomId }`. The
 acknowledgment is `{ ok: true }` or `{ error: "Not a member of this room" }`
-for a nonmember. Rejoin on every connection and fetch the latest messages and
+for a nonmember. Emit `room:leave` with `{ roomId }` when the chat closes, to
+stop that room's events on this socket. A socket whose user leaves or is
+removed from the room stops getting its events without a disconnect.
+An `EXPENSE_CARD` whose expense was deleted has no `expense` field, and its
+pinned banner has a null `expenseTitle`.
+Rejoin on every connection and fetch the latest messages and
 `GET /rooms/:roomId/messages/state`, which returns the requesting `memberId`,
 `canPin`, the latest `pinnedMessage`, and room members' `readers` cursors.
 

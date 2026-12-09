@@ -226,7 +226,7 @@ export class ChatService {
     });
     this.events.publish('message:reaction', {
       roomId: member.roomId,
-      messageId: id,
+      messageId: id.toLowerCase(),
       memberId: member.id,
       ...result,
     });
@@ -266,7 +266,7 @@ export class ChatService {
     });
     this.events.publish('message:pin', {
       roomId: member.roomId,
-      messageId: id,
+      messageId: id.toLowerCase(),
       pin,
       pinnedMessage,
     });
@@ -333,7 +333,10 @@ export class ChatService {
         expenseTitle: expenses.title,
       })
       .from(messages)
-      .leftJoin(expenses, eq(expenses.id, messages.expenseId))
+      .leftJoin(
+        expenses,
+        and(eq(expenses.id, messages.expenseId), isNull(expenses.deletedAt)),
+      )
       .where(
         and(
           eq(messages.roomId, roomId),
@@ -405,7 +408,11 @@ export class ChatService {
       .from(messages)
       .leftJoin(roomMembers, eq(roomMembers.id, messages.senderMemberId))
       .leftJoin(users, eq(users.id, roomMembers.userId))
-      .leftJoin(expenses, eq(expenses.id, messages.expenseId))
+      // A deleted expense leaves the card without `expense`, like a deleted reply.
+      .leftJoin(
+        expenses,
+        and(eq(expenses.id, messages.expenseId), isNull(expenses.deletedAt)),
+      )
       .leftJoin(expensePayer, eq(expensePayer.id, expenses.payerMemberId))
       .leftJoin(expensePayerUser, eq(expensePayerUser.id, expensePayer.userId))
       .leftJoin(

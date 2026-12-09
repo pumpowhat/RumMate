@@ -1,4 +1,5 @@
-import { Inject } from '@nestjs/common';
+import { Inject, Logger } from '@nestjs/common';
+import { InjectDrizzle } from '@nestjs/drizzle';
 import { JwtService } from '@nestjs/jwt';
 import {
   ConnectedSocket,
@@ -9,12 +10,15 @@ import {
   type OnGatewayInit,
 } from '@nestjs/websockets';
 import { isUUID } from 'class-validator';
+import { and, eq, inArray } from 'drizzle-orm';
 import type { Namespace, Socket } from 'socket.io';
 import { Public } from '../../common/decorators/auth.decorators.js';
 import {
   ROOM_MEMBERSHIP_READER,
   type RoomMembershipReader,
 } from '../../common/guards/room-membership-reader.js';
+import type { Database } from '../../database/database.types.js';
+import { roomMembers } from '../../database/schema/rooms.js';
 import { JwtStrategy } from '../auth/jwt.strategy.js';
 import type {
   ChatReaderDto,
@@ -46,11 +50,22 @@ type ChatNamespace = Namespace<never, ChatEvents, never, ChatSocketData>;
 type ChatSocket = Socket<never, ChatEvents, never, ChatSocketData>;
 const topic = (roomId: string) => `chat:${roomId}`;
 
+function roomIdOf(body: unknown) {
+  const roomId = (body as { roomId?: unknown } | null)?.roomId;
+  return typeof roomId === 'string' && isUUID(roomId)
+    ? roomId.toLowerCase()
+    : null;
+}
+
 @WebSocketGateway({ namespace: '/chat' })
 export class ChatGateway implements OnGatewayInit, OnGatewayConnection {
+  private readonly logger = new Logger(ChatGateway.name);
   private namespace?: ChatNamespace;
+  // Events go out one at a time, in the order they were published.
+  private outbox: Promise<void> = Promise.resolve();
 
   constructor(
+    @InjectDrizzle() private readonly db: Database,
     @Inject(JwtService) private readonly jwt: JwtService,
     @Inject(JwtStrategy) private readonly strategy: JwtStrategy,
     @Inject(ROOM_MEMBERSHIP_READER)
@@ -89,26 +104,69 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection {
     @ConnectedSocket() socket: ChatSocket,
     @MessageBody() body: unknown,
   ) {
-    const roomId = (body as { roomId?: unknown } | null)?.roomId;
-    if (typeof roomId !== 'string' || !isUUID(roomId)) {
-      return { error: 'Invalid roomId' };
+    const roomId = roomIdOf(body);
+    if (!roomId) return { error: 'Invalid roomId' };
+    // The global HTTP exception filter cannot answer a socket, so failures become an ack here.
+    try {
+      const member = await this.memberships.findActiveMember(
+        roomId,
+        socket.data.userId,
+      );
+      if (!member) return { error: 'Not a member of this room' };
+      if (socket.connected && Date.now() < socket.data.expiresAt) {
+        await socket.join(topic(member.roomId));
+        return { ok: true };
+      }
+      return { error: 'Unauthorized' };
+    } catch (error) {
+      this.logger.error(error);
+      return { error: 'Internal Server Error' };
     }
-    const member = await this.memberships.findActiveMember(
-      roomId.toLowerCase(),
-      socket.data.userId,
-    );
-    if (!member) return { error: 'Not a member of this room' };
-    if (socket.connected && Date.now() < socket.data.expiresAt) {
-      await socket.join(topic(member.roomId));
-      return { ok: true };
-    }
-    return { error: 'Unauthorized' };
+  }
+
+  @SubscribeMessage('room:leave')
+  @Public()
+  async leave(
+    @ConnectedSocket() socket: ChatSocket,
+    @MessageBody() body: unknown,
+  ) {
+    const roomId = roomIdOf(body);
+    if (!roomId) return { error: 'Invalid roomId' };
+    await socket.leave(topic(roomId));
+    return { ok: true };
   }
 
   publish<Event extends keyof ChatEvents>(
     event: Event,
     ...args: Parameters<ChatEvents[Event]>
   ) {
-    this.namespace?.to(topic(args[0].roomId)).emit(event, ...args);
+    const roomId = args[0].roomId;
+    this.outbox = this.outbox
+      .then(() => this.dropFormerMembers(roomId))
+      .catch((error: unknown) => this.logger.error(error))
+      .then(() => {
+        this.namespace?.to(topic(roomId)).emit(event, ...args);
+      });
+  }
+
+  /** Members who left or were removed stop getting the room's events, whichever path ended their membership. */
+  private async dropFormerMembers(roomId: string) {
+    const sockets = await this.namespace?.in(topic(roomId)).fetchSockets();
+    if (!sockets?.length) return;
+    const userIds = [...new Set(sockets.map((socket) => socket.data.userId))];
+    const active = await this.db
+      .select({ userId: roomMembers.userId })
+      .from(roomMembers)
+      .where(
+        and(
+          eq(roomMembers.roomId, roomId),
+          eq(roomMembers.status, 'ACTIVE'),
+          inArray(roomMembers.userId, userIds),
+        ),
+      );
+    const stillIn = new Set(active.map(({ userId }) => userId));
+    for (const socket of sockets) {
+      if (!stillIn.has(socket.data.userId)) socket.leave(topic(roomId));
+    }
   }
 }

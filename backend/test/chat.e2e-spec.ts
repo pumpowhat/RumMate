@@ -6,7 +6,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { access, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { io, type Socket } from 'socket.io-client';
@@ -589,14 +589,12 @@ describe('Chat and image files (PostgreSQL e2e)', () => {
             splitMode: 'EQUAL',
           })
           .returning({ id: expenses.id });
-        await tx
-          .insert(expenseSplits)
-          .values({
-            roomId: room,
-            expenseId: expense.id,
-            memberId: payer.id,
-            share: 450_000,
-          });
+        await tx.insert(expenseSplits).values({
+          roomId: room,
+          expenseId: expense.id,
+          memberId: payer.id,
+          share: 450_000,
+        });
         return expense.id;
       });
     }
@@ -627,5 +625,83 @@ describe('Chat and image files (PostgreSQL e2e)', () => {
     expect(listed.body).toEqual(
       expect.arrayContaining([expect.objectContaining(expected)]),
     );
+
+    // A deleted expense keeps the card but drops its details, in the list and the pin banner.
+    await db
+      .update(expenses)
+      .set({ deletedAt: new Date() })
+      .where(eq(expenses.id, expenseId));
+    await http()
+      .post(`/api/v1/messages/${body.id}/pin`)
+      .set(bearer(owner))
+      .expect(200);
+    const afterDelete = await http()
+      .get(chatPath(roomId))
+      .set(bearer(member))
+      .expect(200);
+    const card = (afterDelete.body as { id: string }[]).find(
+      ({ id }) => id === body.id,
+    );
+    expect(card).toMatchObject({ type: 'EXPENSE_CARD' });
+    expect(card).not.toHaveProperty('expense');
+    const state = await http()
+      .get(`${chatPath(roomId)}/state`)
+      .set(bearer(member))
+      .expect(200);
+    expect(state.body.pinnedMessage).toMatchObject({
+      id: body.id,
+      expenseTitle: null,
+    });
+  });
+
+  it('stops sending room events to a socket that left the room or lost its membership', async () => {
+    const [host, guest] = await Promise.all([connect(owner), connect(member)]);
+    const join = (socket: Socket) =>
+      socket.timeout(2_000).emitWithAck('room:join', { roomId });
+    const post = (content: string) =>
+      http()
+        .post(chatPath(roomId))
+        .set(bearer(owner))
+        .send({ type: 'TEXT', content })
+        .expect(201);
+    try {
+      await expect(join(host)).resolves.toEqual({ ok: true });
+      await expect(join(guest)).resolves.toEqual({ ok: true });
+
+      // room:leave unsubscribes this socket only.
+      await expect(
+        host.timeout(2_000).emitWithAck('room:leave', { roomId }),
+      ).resolves.toEqual({ ok: true });
+      const hostMissed = vi.fn();
+      host.on('message:new', hostMissed);
+      const guestGot = nextEvent(guest, 'message:new');
+      await post('After host left');
+      await guestGot;
+      expect(hostMissed).not.toHaveBeenCalled();
+
+      // A member who leaves stops getting events, though their socket stays connected.
+      await expect(join(host)).resolves.toEqual({ ok: true });
+      await db
+        .update(roomMembers)
+        .set({ status: 'LEFT', leftAt: new Date() })
+        .where(
+          and(eq(roomMembers.roomId, roomId), eq(roomMembers.userId, member)),
+        );
+      const guestMissed = vi.fn();
+      guest.on('message:new', guestMissed);
+      const hostGot = nextEvent(host, 'message:new');
+      await post('After member left');
+      await hostGot;
+      expect(guestMissed).not.toHaveBeenCalled();
+      expect(guest.connected).toBe(true);
+    } finally {
+      await db
+        .update(roomMembers)
+        .set({ status: 'ACTIVE', leftAt: null })
+        .where(
+          and(eq(roomMembers.roomId, roomId), eq(roomMembers.userId, member)),
+        );
+      [host, guest].forEach((socket) => socket.disconnect());
+    }
   });
 });
