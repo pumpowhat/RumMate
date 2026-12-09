@@ -245,6 +245,19 @@ export class ChatService {
         .from(rooms)
         .where(eq(rooms.id, member.roomId))
         .for('update');
+      // An ownership transfer may have committed while this waited for the lock.
+      const [owner] = await tx
+        .select({ id: roomMembers.id })
+        .from(roomMembers)
+        .where(
+          and(
+            eq(roomMembers.id, member.id),
+            eq(roomMembers.status, 'ACTIVE'),
+            eq(roomMembers.role, 'OWNER'),
+          ),
+        );
+      if (!owner)
+        throw new ForbiddenException('Only the room owner can pin messages');
       const [updated] = await tx
         .update(messages)
         .set({
