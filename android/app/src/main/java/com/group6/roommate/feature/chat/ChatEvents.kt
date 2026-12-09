@@ -37,9 +37,14 @@ internal sealed interface ChatEvent {
     data class Read(val roomId: String, val reader: ChatReader) : ChatEvent
 }
 
-/** Adds [message] once; [replace] lets the REST copy win over a socket echo that arrived first. */
-internal fun List<ChatMessage>.withMessage(message: ChatMessage, replace: Boolean = false): List<ChatMessage> {
-    if (any { it.id == message.id }) return if (replace) map { if (it.id == message.id) message else it } else this
+/**
+ * Adds [message] once. [fromRest] marks the server's reply to a send: it knows `isMine` even when a socket
+ * echo arrived first without room state, while the echo may already carry newer realtime changes.
+ */
+internal fun List<ChatMessage>.withMessage(message: ChatMessage, fromRest: Boolean = false): List<ChatMessage> {
+    if (any { it.id == message.id }) {
+        return if (fromRest) map { if (it.id == message.id) it.copy(isMine = it.isMine || message.isMine) else it } else this
+    }
     return (this + message).sortedWith(compareByDescending<ChatMessage> { it.createdAt }.thenByDescending { it.id })
 }
 

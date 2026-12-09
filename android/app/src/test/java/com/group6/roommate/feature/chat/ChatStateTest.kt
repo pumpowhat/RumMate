@@ -28,13 +28,16 @@ class ChatStateTest {
     }
 
     @Test
-    fun restCopyReplacesASocketEchoReceivedWithoutRoomState() {
+    fun restCopyMarksASocketEchoAsMineAndKeepsItsRealtimeChanges() {
         // GET state failed, so the echo cannot tell this is the user's own message.
-        val echoed = ChatState(messages = listOf(theirs)).applyEvent(ChatEvent.NewMessage(mine))
-        val restMessage = mine.copy(isMine = true)
-        val sent = echoed.messages.withMessage(restMessage, replace = true)
-        assertEquals(listOf(restMessage, theirs), sent)
+        val reaction = ChatReaction("binh", "👍")
+        val echoed = ChatState(messages = listOf(theirs))
+            .applyEvent(ChatEvent.NewMessage(mine))
+            .applyEvent(ChatEvent.Reaction("room", mine.id, "binh", reaction))
+        val sent = echoed.messages.withMessage(mine.copy(isMine = true), fromRest = true)
+        assertEquals(listOf(mine.id, theirs.id), sent.map(ChatMessage::id))
         assertTrue(sent.first().isMine)
+        assertEquals(listOf(reaction), sent.first().reactions)
     }
 
     @Test

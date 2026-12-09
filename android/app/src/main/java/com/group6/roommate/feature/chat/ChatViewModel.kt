@@ -240,7 +240,19 @@ internal class ChatViewModel @Inject constructor(
         readJob?.cancel()
         readJob = viewModelScope.launch {
             try {
-                if (repository.markRead(roomId, id) is ApiResult.Success) lastReadId = id
+                // The screen asks once per newest message, so retry here while that message is still the newest.
+                var wait = 2_000L
+                while (true) {
+                    val result = repository.markRead(roomId, id)
+                    if (result is ApiResult.Success) {
+                        lastReadId = id
+                        break
+                    }
+                    if (result is ApiResult.HttpError && result.statusCode in 400..499) break
+                    delay(wait)
+                    wait = (wait * 2).coerceAtMost(30_000L)
+                    if (accessDenied || mutable.value.messages.firstOrNull()?.id != id) break
+                }
             } finally {
                 if (pendingReadId == id) pendingReadId = null
             }
@@ -353,7 +365,7 @@ internal class ChatViewModel @Inject constructor(
             } else {
                 current.copy(
                     // The server's copy knows isMine, even if the socket echo arrived first.
-                    messages = current.messages.withMessage(message, replace = true),
+                    messages = current.messages.withMessage(message, fromRest = true),
                     sending = false,
                     uploadProgress = null,
                     sentText = sentText,
