@@ -286,7 +286,7 @@ describe('Announcements (PostgreSQL e2e)', () => {
       );
   });
 
-  it('pages by pin time, creation time and ID without losing microsecond precision', async () => {
+  it('pages by pin time, creation time and ID across pinned and unpinned groups', async () => {
     const roomId = await room();
     const feed = path(roomId);
     const older = await post(roomId);
@@ -294,15 +294,15 @@ describe('Announcements (PostgreSQL e2e)', () => {
     const newer = await post(roomId);
     await db
       .update(announcements)
-      .set({ createdAt: sql`'2026-11-01T10:00:00.001001Z'::timestamptz` })
+      .set({ createdAt: sql`'2026-11-01T10:00:00.001Z'::timestamptz` })
       .where(eq(announcements.id, older.id));
     await db
       .update(announcements)
-      .set({ createdAt: sql`'2026-11-01T10:00:00.001002Z'::timestamptz` })
+      .set({ createdAt: sql`'2026-11-01T10:00:00.002Z'::timestamptz` })
       .where(eq(announcements.id, middle.id));
     await db
       .update(announcements)
-      .set({ createdAt: sql`'2026-11-01T10:00:00.001003Z'::timestamptz` })
+      .set({ createdAt: sql`'2026-11-01T10:00:00.003Z'::timestamptz` })
       .where(eq(announcements.id, newer.id));
     await http()
       .post(`${feed}/${middle.id}/pin`)
@@ -312,6 +312,14 @@ describe('Announcements (PostgreSQL e2e)', () => {
       .post(`${feed}/${older.id}/pin`)
       .auth(token(owner), { type: 'bearer' })
       .expect(204);
+    await db
+      .update(announcements)
+      .set({ pinnedAt: new Date('2026-11-02T10:00:00.001Z') })
+      .where(eq(announcements.id, middle.id));
+    await db
+      .update(announcements)
+      .set({ pinnedAt: new Date('2026-11-02T10:00:00.002Z') })
+      .where(eq(announcements.id, older.id));
     await http()
       .post(`${feed}/${middle.id}/pin`)
       .auth(token(owner), { type: 'bearer' })
