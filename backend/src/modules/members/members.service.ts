@@ -1,11 +1,42 @@
-import { Injectable } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, or, sql } from 'drizzle-orm';
+import type { CursorPage } from '../../common/dto/cursor-page.dto.js';
 import type { RoomMembership } from '../../common/guards/access.types.js';
 import type { RoomMembershipReader } from '../../common/guards/room-membership-reader.js';
-import type { Database } from '../../database/database.types.js';
+import { decodeCursor, encodeCursor } from '../../common/utils/cursor.js';
+import type { Database, Transaction } from '../../database/database.types.js';
+import { PERMISSIONS, type Permission } from '../../database/schema/enums.js';
+import { memberBalances, payments } from '../../database/schema/finance.js';
+import { choreRotationMembers } from '../../database/schema/household.js';
 import { users } from '../../database/schema/identity.js';
-import { roomMembers } from '../../database/schema/rooms.js';
+import {
+  permissionLogs,
+  roomMembers,
+  rooms,
+} from '../../database/schema/rooms.js';
+import {
+  absences,
+  leaveRequests,
+  ownershipTransfers,
+} from '../../database/schema/stays.js';
+import { lockOwnedRoom } from '../rooms/room-lock.js';
+import type {
+  PermissionLogResponseDto,
+  PermissionLogsQueryDto,
+} from './members.dto.js';
+
+const logCreatedAt = sql<string>`to_char(${permissionLogs.createdAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+
+// The database requires bytewise canonical order for the log's ASCII keys.
+const byKey = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** A plain member's permissions, as the `room_members.permissions` column default. */
+const MEMBER_PERMISSIONS: Permission[] = ['expense.create'];
 
 @Injectable()
 export class MembersService implements RoomMembershipReader {
@@ -58,5 +89,231 @@ export class MembersService implements RoomMembershipReader {
         asc(roomMembers.joinedAt),
         asc(roomMembers.id),
       );
+  }
+
+  updatePermissions(
+    actor: RoomMembership,
+    memberId: string,
+    permissions: Permission[],
+  ) {
+    return this.db.transaction(async (tx) => {
+      const target = await this.lockManagedMember(tx, actor, memberId);
+      const before = target.permissions.toSorted(byKey);
+      const after = permissions.toSorted(byKey);
+      if (
+        before.length === after.length &&
+        before.every((permission, i) => permission === after[i])
+      ) {
+        // Same order as a real change returns.
+        return { ...target, permissions: before };
+      }
+      return this.setPermissions(tx, actor, target.id, before, after);
+    });
+  }
+
+  private async changePermissions(
+    tx: Transaction,
+    actor: RoomMembership,
+    memberId: string,
+    current: string[],
+    next: string[],
+  ) {
+    const before = current.toSorted(byKey);
+    const after = next.toSorted(byKey);
+    if (before.join() === after.join()) return;
+    await this.setPermissions(tx, actor, memberId, before, after);
+  }
+
+  /** Stores [after] (sorted) and logs the change; the caller holds the room lock. */
+  private async setPermissions(
+    tx: Transaction,
+    actor: RoomMembership,
+    memberId: string,
+    before: string[],
+    after: string[],
+  ) {
+    const [updated] = await tx
+      .update(roomMembers)
+      .set({ permissions: after })
+      .where(eq(roomMembers.id, memberId))
+      .returning();
+    await tx.insert(permissionLogs).values({
+      roomId: actor.roomId,
+      memberId,
+      changedByMemberId: actor.id,
+      before,
+      after,
+      createdAt: sql`clock_timestamp()`,
+    });
+    return updated;
+  }
+
+  async remove(actor: RoomMembership, memberId: string): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      const target = await this.lockManagedMember(tx, actor, memberId);
+      // Same money rules as leaving (F6): nobody is removed while owing or being owed.
+      const [balance] = await tx
+        .select({ net: memberBalances.net })
+        .from(memberBalances)
+        .where(eq(memberBalances.memberId, target.id))
+        .for('update');
+      if (balance && balance.net !== 0) {
+        throw new ConflictException('Member must settle their balance first');
+      }
+      const pendingPayments = await tx.$count(
+        payments,
+        and(
+          eq(payments.status, 'PENDING'),
+          or(
+            eq(payments.fromMemberId, target.id),
+            eq(payments.toMemberId, target.id),
+          ),
+        ),
+      );
+      if (pendingPayments > 0) {
+        throw new ConflictException('Member has pending payments');
+      }
+
+      const now = sql`clock_timestamp()`;
+      // Their open requests would otherwise wait in the owner's queues for someone no longer here.
+      await tx
+        .update(absences)
+        .set({ status: 'CANCELLED', resolvedAt: now })
+        .where(
+          and(eq(absences.memberId, target.id), eq(absences.status, 'PENDING')),
+        );
+      await tx
+        .update(leaveRequests)
+        .set({ status: 'CANCELLED', resolvedAt: now })
+        .where(
+          and(
+            eq(leaveRequests.memberId, target.id),
+            eq(leaveRequests.status, 'PENDING'),
+          ),
+        );
+      await tx
+        .delete(choreRotationMembers)
+        .where(eq(choreRotationMembers.memberId, target.id));
+      await tx
+        .update(roomMembers)
+        .set({ status: 'REMOVED', leftAt: now })
+        .where(eq(roomMembers.id, target.id));
+    });
+  }
+
+  transferOwner(actor: RoomMembership, memberId: string) {
+    return this.db.transaction(async (tx) => {
+      const successor = await this.lockManagedMember(tx, actor, memberId);
+      // The unique active-owner index is immediate, while the owner FK is deferred.
+      await tx
+        .update(roomMembers)
+        .set({ role: 'MEMBER' })
+        .where(eq(roomMembers.id, actor.id));
+      await tx
+        .update(roomMembers)
+        .set({ role: 'OWNER' })
+        .where(eq(roomMembers.id, successor.id));
+      // Permissions follow the role, like a new room's owner and a new member, and both changes are logged.
+      const [former] = await tx
+        .select({ permissions: roomMembers.permissions })
+        .from(roomMembers)
+        .where(eq(roomMembers.id, actor.id));
+      await this.changePermissions(
+        tx,
+        actor,
+        actor.id,
+        former.permissions,
+        MEMBER_PERMISSIONS,
+      );
+      await this.changePermissions(
+        tx,
+        actor,
+        successor.id,
+        successor.permissions,
+        [...PERMISSIONS],
+      );
+      await tx
+        .update(rooms)
+        .set({ ownerMemberId: successor.id })
+        .where(eq(rooms.id, actor.roomId));
+      await tx.insert(ownershipTransfers).values({
+        roomId: actor.roomId,
+        fromMemberId: actor.id,
+        toMemberId: successor.id,
+        initiatedByMemberId: actor.id,
+        reason: 'MANUAL',
+        createdAt: sql`clock_timestamp()`,
+      });
+      return { ownerMemberId: successor.id };
+    });
+  }
+
+  async permissionHistory(
+    roomId: string,
+    query: PermissionLogsQueryDto,
+  ): Promise<CursorPage<PermissionLogResponseDto>> {
+    const cursor = query.cursor ? decodeCursor(query.cursor) : undefined;
+    const rows = await this.db
+      .select({
+        id: permissionLogs.id,
+        memberId: permissionLogs.memberId,
+        changedByMemberId: permissionLogs.changedByMemberId,
+        changedByDisplayName: users.displayName,
+        before: permissionLogs.before,
+        after: permissionLogs.after,
+        createdAt: permissionLogs.createdAt,
+        createdAtText: logCreatedAt,
+      })
+      .from(permissionLogs)
+      .innerJoin(
+        roomMembers,
+        eq(roomMembers.id, permissionLogs.changedByMemberId),
+      )
+      .innerJoin(users, eq(users.id, roomMembers.userId))
+      .where(
+        and(
+          eq(permissionLogs.roomId, roomId),
+          query.memberId
+            ? eq(permissionLogs.memberId, query.memberId)
+            : undefined,
+          cursor
+            ? sql`(${permissionLogs.createdAt}, ${permissionLogs.id}) < (${cursor.createdAt}::timestamptz, ${cursor.id}::uuid)`
+            : undefined,
+        ),
+      )
+      .orderBy(desc(permissionLogs.createdAt), desc(permissionLogs.id))
+      .limit(query.limit + 1);
+    const page = rows.slice(0, query.limit);
+    const last = page.at(-1);
+    return {
+      items: page.map(({ createdAtText: _cursor, ...log }) => log),
+      nextCursor:
+        rows.length > query.limit && last
+          ? encodeCursor({ createdAt: last.createdAtText, id: last.id })
+          : null,
+    };
+  }
+
+  private async lockManagedMember(
+    tx: Transaction,
+    actor: RoomMembership,
+    memberId: string,
+  ) {
+    await lockOwnedRoom(tx, actor);
+    const [target] = await tx
+      .select()
+      .from(roomMembers)
+      .where(
+        and(
+          eq(roomMembers.roomId, actor.roomId),
+          eq(roomMembers.id, memberId),
+          eq(roomMembers.status, 'ACTIVE'),
+        ),
+      )
+      .for('update');
+    if (!target) throw new NotFoundException('Active room member not found');
+    if (target.role === 'OWNER')
+      throw new ConflictException('Cannot change the room owner');
+    return target;
   }
 }
