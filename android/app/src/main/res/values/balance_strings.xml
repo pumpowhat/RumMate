@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_balance_details">Chi tiết số dư</string>
+
+    <string name="balance_hero_mine">Số dư của bạn</string>
+    <string name="balance_hero_owe">Bạn cần trả</string>
+    <string name="balance_hero_owed">Bạn sẽ được nhận</string>
+    <string name="balance_caption_pay">Trả %1$s để tất toán</string>
+    <string name="balance_caption_owe">Bạn đang nợ trong phòng</string>
+    <string name="balance_caption_owed">Mọi người đang nợ bạn</string>
+    <string name="balance_caption_settled">Bạn đã sòng phẳng với cả phòng</string>
+
+    <string name="balance_transfers_title">Chuyển tiền đề xuất</string>
+    <string name="balance_transfers_meta">Tối thiểu %1$d lần chuyển</string>
+    <string name="balance_transfers_note">Rum gộp các khoản nợ chéo để cả phòng chuyển ít lần nhất. Số dư do máy chủ tính, app chỉ hiển thị.</string>
+    <string name="balance_transfer_description">%1$s chuyển cho %2$s %3$s</string>
+    <string name="balance_all_settled">Cả phòng đã sòng phẳng</string>
+    <string name="balance_you">Bạn</string>
+    <string name="balance_you_object">bạn</string>
+
+    <string name="balance_members_title">Số dư từng người</string>
+    <string name="balance_members_note">Bấm vào một người để xem các khoản tạo nên số dư.</string>
+    <string name="balance_member_open">%1$s, số dư %2$s. Xem chi tiết</string>
+    <string name="balance_former_suffix"> (đã rời)</string>
+
+    <string name="balance_details_intro">Các khoản chi và thanh toán tạo nên số dư của %1$s, mới nhất trước.</string>
+    <string name="balance_details_empty">Chưa có khoản nào.</string>
+    <string name="balance_entry_sent">Chuyển cho %1$s</string>
+    <string name="balance_entry_received">Nhận từ %1$s</string>
+    <string name="balance_entry_payment">Thanh toán đã xác nhận</string>
+    <string name="balance_entry_paid">Đã trả %1$s</string>
+    <string name="balance_entry_total">Tổng %1$s</string>
+    <string name="balance_load_more">Xem thêm</string>
+    <string name="balance_retry">Thử lại</string>
+
+    <string name="balance_error_network">Không có kết nối mạng. Kiểm tra mạng rồi thử lại.</string>
+    <string name="balance_error_network_short">Chưa tải được số dư</string>
+    <string name="balance_error_forbidden">Bạn không còn ở trong phòng này.</string>
+    <string name="balance_error_not_found">Không tìm thấy thành viên này trong phòng.</string>
+    <string name="balance_error_generic">Không tải được số dư, thử lại sau.</string>
+</resources>

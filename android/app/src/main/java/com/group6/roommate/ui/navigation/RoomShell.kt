@@ -47,6 +47,8 @@ import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.group6.roommate.R
+import com.group6.roommate.feature.balance.BalanceDetailsScreen
+import com.group6.roommate.feature.balance.SettleUpScreen
 import com.group6.roommate.feature.chat.ChatScreen
 import com.group6.roommate.feature.chore.ChoresScreen
 import com.group6.roommate.feature.expense.ExpenseDetailScreen
@@ -200,7 +202,14 @@ private fun RoomTabsHost(
                 roomPageOf<RmRoutes.EditExpense>(R.string.nav_edit_expense, theme, back) { route ->
                     ExpenseFormScreen(room.roomId, route.expenseId, onDone = back)
                 }
-                roomPage<RmRoutes.SettleUp>(R.string.nav_settle_up, theme, back)
+                roomPage<RmRoutes.SettleUp>(R.string.nav_settle_up, theme, back) {
+                    if (room.roomId != DEMO_ROOM_ID) {
+                        SettleUpScreen(room.roomId, onMember = { id, name -> open(RmRoutes.BalanceDetails(id, name)) })
+                    }
+                }
+                roomPageOf<RmRoutes.BalanceDetails>(R.string.nav_balance_details, theme, back) { route ->
+                    BalanceDetailsScreen(room.roomId, route.memberId, route.name, onExpense = { open(RmRoutes.ExpenseDetail(it)) })
+                }
                 roomPage<RmRoutes.Payment>(R.string.nav_payment, theme, back)
                 roomPage<RmRoutes.ConfirmPayment>(R.string.nav_confirm_payment, theme, back)
                 roomPage<RmRoutes.RecurringAndFund>(R.string.nav_recurring_and_fund, theme, back)
