@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
   ConflictException,
-  ForbiddenException,
   Injectable,
   NotFoundException,
   UnprocessableEntityException,
@@ -16,6 +15,7 @@ import { memberBalances, roomFunds } from '../../database/schema/finance.js';
 import { users } from '../../database/schema/identity.js';
 import { roomMembers, rooms } from '../../database/schema/rooms.js';
 import { insertInvite } from '../invites/invite-queries.js';
+import { lockOwnedRoom } from './room-lock.js';
 import type { CreateRoomDto, UpdateRoomDto } from './rooms.dto.js';
 
 @Injectable()
@@ -112,7 +112,7 @@ export class RoomsService {
 
   update(member: RoomMembership, { name, address, maxMembers }: UpdateRoomDto) {
     return this.db.transaction(async (tx) => {
-      const room = await this.lockOwnedRoom(tx, member);
+      const room = await lockOwnedRoom(tx, member);
       if (maxMembers !== undefined) {
         const memberCount = await this.countActiveMembers(tx, room.id);
         if (maxMembers < memberCount) {
@@ -143,7 +143,7 @@ export class RoomsService {
 
   async archive(member: RoomMembership): Promise<void> {
     await this.db.transaction(async (tx) => {
-      const room = await this.lockOwnedRoom(tx, member);
+      const room = await lockOwnedRoom(tx, member);
       if ((await this.countActiveMembers(tx, room.id)) !== 1) {
         throw new ConflictException('Other active members must leave first');
       }
@@ -177,18 +177,6 @@ export class RoomsService {
         .set({ status: 'LEFT', role: 'MEMBER', leftAt: sql`now()` })
         .where(eq(roomMembers.id, member.id));
     });
-  }
-
-  private async lockOwnedRoom(tx: Transaction, member: RoomMembership) {
-    const [room] = await tx
-      .select()
-      .from(rooms)
-      .where(eq(rooms.id, member.roomId))
-      .for('update');
-    if (room?.status !== 'ACTIVE' || room.ownerMemberId !== member.id) {
-      throw new ForbiddenException();
-    }
-    return room;
   }
 
   private countActiveMembers(tx: Transaction, roomId: string) {

@@ -1,5 +1,18 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { memberRole, memberStatus } from '../../database/schema/enums.js';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  ArrayUnique,
+  IsArray,
+  IsIn,
+  IsOptional,
+  IsUUID,
+} from 'class-validator';
+import { CursorPageQueryDto } from '../../common/dto/cursor-page.dto.js';
+import {
+  memberRole,
+  memberStatus,
+  PERMISSIONS,
+  type Permission,
+} from '../../database/schema/enums.js';
 
 export class MemberProfileResponseDto {
   @ApiProperty({ format: 'uuid', description: 'Room membership ID' })
@@ -56,4 +69,61 @@ export class CreatedMembershipResponseDto {
 
   @ApiProperty({ type: String, format: 'date-time', nullable: true })
   leftAt!: Date | null;
+}
+
+export class UpdateMemberPermissionsDto {
+  @ApiProperty({
+    enum: [...PERMISSIONS],
+    isArray: true,
+    uniqueItems: true,
+    example: ['expense.create', 'inventory.manage'],
+  })
+  @IsArray()
+  @ArrayUnique()
+  @IsIn([...PERMISSIONS], { each: true })
+  permissions!: Permission[];
+}
+
+export class TransferOwnerDto {
+  @ApiProperty({ format: 'uuid', description: 'Successor room membership ID' })
+  @IsUUID()
+  memberId!: string;
+}
+
+export class TransferOwnerResponseDto {
+  @ApiProperty({ format: 'uuid' })
+  ownerMemberId!: string;
+}
+
+export class PermissionLogsQueryDto extends CursorPageQueryDto {
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Filter by membership ID',
+  })
+  @IsOptional()
+  @IsUUID()
+  memberId?: string;
+}
+
+export class PermissionLogResponseDto {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  memberId!: string;
+
+  @ApiProperty({ format: 'uuid' })
+  changedByMemberId!: string;
+
+  @ApiProperty()
+  changedByDisplayName!: string;
+
+  @ApiProperty({ enum: [...PERMISSIONS], isArray: true })
+  before!: string[];
+
+  @ApiProperty({ enum: [...PERMISSIONS], isArray: true })
+  after!: string[];
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt!: Date;
 }
