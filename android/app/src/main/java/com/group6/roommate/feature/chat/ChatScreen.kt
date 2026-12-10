@@ -6,6 +6,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,16 +25,21 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,6 +53,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -51,18 +62,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.group6.roommate.R
+import com.group6.roommate.core.util.formatVnd
 import com.group6.roommate.ui.navigation.RmRoutes
 import com.group6.roommate.ui.theme.RoomMateTheme
 import java.io.File
@@ -71,6 +89,9 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 class ChatCaptureProvider : FileProvider(R.xml.chat_capture_paths)
 
@@ -82,15 +103,37 @@ internal fun ChatScreen(roomId: String, open: (RmRoutes.Feature) -> Unit, model:
     var draft by rememberSaveable(roomId) { mutableStateOf("") }
     var captureName by rememberSaveable(roomId) { mutableStateOf<String?>(null) }
     val list = rememberLazyListState()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val scope = rememberCoroutineScope()
+    var selectedMessageId by rememberSaveable(roomId) { mutableStateOf<String?>(null) }
+    var jumpingToPin by remember(roomId) { mutableStateOf(false) }
     var handledSend by rememberSaveable(roomId) { mutableIntStateOf(0) }
+    val latestId = state.messages.firstOrNull()?.id
+    val renderedMessages by rememberUpdatedState(state.messages)
 
     LaunchedEffect(roomId) { model.open(roomId) }
+    // Realtime only while the chat is on screen: Home or another app closes the socket.
+    LaunchedEffect(roomId, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { model.listen() }
+    }
     LaunchedEffect(state.sentCount) {
         if (state.sentCount != handledSend) {
             handledSend = state.sentCount
             if (state.sentText == draft) draft = ""
             model.draftCleared()
             if (list.layoutInfo.totalItemsCount > 0) list.scrollToItem(0)
+        }
+    }
+    LaunchedEffect(latestId) {
+        if (latestId != null && list.firstVisibleItemIndex <= 1 && !list.isScrollInProgress) {
+            list.scrollToItem(0)
+        }
+    }
+    LaunchedEffect(latestId, state.offline, state.room?.memberId, lifecycle) {
+        if (latestId == null || state.offline || state.room == null) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            snapshotFlow { list.layoutInfo.visibleItemsInfo.any { it.key == latestId } }
+                .collect { atLatest -> if (atLatest) model.markRead(latestId) }
         }
     }
     LaunchedEffect(state.messages.size, state.endReached, state.loadError) {
@@ -113,6 +156,35 @@ internal fun ChatScreen(roomId: String, open: (RmRoutes.Feature) -> Unit, model:
     }
 
     Column(Modifier.fillMaxSize().imePadding()) {
+        if (state.offline) {
+            Surface(color = MaterialTheme.colorScheme.surfaceVariant) {
+                Text(
+                    stringResource(R.string.chat_offline),
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
+        }
+        state.room?.pinnedMessage?.let { pinned ->
+            PinnedMessageBar(pinned, !jumpingToPin) {
+                scope.launch {
+                    jumpingToPin = true
+                    try {
+                        if (model.revealPinned(pinned.id)) {
+                            // A reload can drop the older page again; give up rather than wait forever.
+                            val position = withTimeoutOrNull(2_000) {
+                                snapshotFlow { renderedMessages.indexOfFirst { it.id == pinned.id } }
+                                    .first { it >= 0 }
+                            }
+                            if (position != null) list.scrollToItem(position)
+                        }
+                    } finally {
+                        jumpingToPin = false
+                    }
+                }
+            }
+        }
         PullToRefreshBox(
             isRefreshing = state.loading == ChatPage.Latest && state.messages.isNotEmpty(),
             onRefresh = model::refresh,
@@ -121,7 +193,8 @@ internal fun ChatScreen(roomId: String, open: (RmRoutes.Feature) -> Unit, model:
             if (state.messages.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
                     when {
-                        state.loadError != null -> ChatNotice(stringResource(R.string.chat_load_failed), model::refresh)
+                        state.denied -> ChatNotice(stringResource(R.string.chat_denied))
+                        state.loadError != null && !state.offline -> ChatNotice(stringResource(R.string.chat_load_failed), model::refresh)
                         state.loading != null -> CircularProgressIndicator()
                         else -> Text(
                             stringResource(R.string.chat_empty),
@@ -139,13 +212,26 @@ internal fun ChatScreen(roomId: String, open: (RmRoutes.Feature) -> Unit, model:
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     items(state.messages, key = ChatMessage::id) { message ->
-                        ChatBubble(message, model::photoUrl)
+                        Column {
+                            ChatBubble(
+                                message,
+                                model::photoUrl,
+                                onLongPress = { selectedMessageId = message.id },
+                                openExpense = { message.expense?.let { open(RmRoutes.ExpenseDetail(it.id)) } },
+                            )
+                            if (message.id == latestId) {
+                                val readers = state.room?.readers.orEmpty().filter {
+                                    it.memberId != state.room?.memberId && it.lastReadMessageId == message.id
+                                }
+                                if (readers.isNotEmpty()) ChatSeen(readers)
+                            }
+                        }
                     }
                     if (state.loading == ChatPage.Older || state.loadError == ChatPage.Older) {
                         item(key = "history-status") {
                             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                                 if (state.loadError == ChatPage.Older) {
-                                    ChatNotice(stringResource(R.string.chat_history_failed), model::loadOlder)
+                                    ChatNotice(stringResource(R.string.chat_history_failed)) { model.loadOlder() }
                                 } else {
                                     CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
                                 }
@@ -156,34 +242,53 @@ internal fun ChatScreen(roomId: String, open: (RmRoutes.Feature) -> Unit, model:
             }
         }
 
-        if (state.messages.isNotEmpty() && state.loadError == ChatPage.Latest) {
+        if (state.messages.isNotEmpty() && state.loadError == ChatPage.Latest && !state.offline) {
             Box(Modifier.padding(horizontal = 12.dp)) {
                 ChatNotice(stringResource(R.string.chat_load_failed), model::refresh)
             }
         }
-        ChatComposer(
-            draft = draft,
-            onDraftChanged = { draft = it },
-            state = state,
-            send = { model.sendText(draft) },
-            retryPhoto = model::retryPhoto,
-            pick = { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-            capture = {
-                try {
-                    val directory = captureDirectory(context).apply { mkdirs() }
-                    val file = File.createTempFile("chat-", ".jpg", directory)
-                    captureName = file.name
-                    takePhoto.launch(captureUri(context, file))
-                } catch (_: ActivityNotFoundException) {
-                    captureName?.let { File(captureDirectory(context), it).delete() }
-                    captureName = null
-                    model.cameraUnavailable()
-                } catch (_: IOException) {
-                    captureName = null
-                    model.cameraUnavailable()
-                }
-            },
-            receipt = { open(RmRoutes.Receipt) },
+        if (state.actionFailed) {
+            Box(Modifier.padding(horizontal = 12.dp)) { ChatNotice(stringResource(R.string.chat_action_failed)) }
+        }
+        // A former member can no longer post here.
+        if (!state.denied) {
+            ChatComposer(
+                draft = draft,
+                onDraftChanged = { draft = it },
+                state = state,
+                send = { model.sendText(draft) },
+                retryPhoto = model::retryPhoto,
+                pick = { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                capture = {
+                    try {
+                        val directory = captureDirectory(context).apply { mkdirs() }
+                        val file = File.createTempFile("chat-", ".jpg", directory)
+                        captureName = file.name
+                        takePhoto.launch(captureUri(context, file))
+                    } catch (_: ActivityNotFoundException) {
+                        captureName?.let { File(captureDirectory(context), it).delete() }
+                        captureName = null
+                        model.cameraUnavailable()
+                    } catch (_: IOException) {
+                        captureName = null
+                        model.cameraUnavailable()
+                    }
+                },
+                receipt = { open(RmRoutes.Receipt) },
+                newExpense = { open(RmRoutes.NewExpense) },
+                poll = { open(RmRoutes.BoardAndPolls) },
+            )
+        }
+    }
+
+    state.messages.find { it.id == selectedMessageId }?.let { message ->
+        ChatActions(
+            message = message,
+            canPin = state.room?.canPin == true,
+            myReaction = message.reactions.find { it.memberId == state.room?.memberId }?.emoji,
+            dismiss = { selectedMessageId = null },
+            react = { emoji -> model.react(message.id, emoji) },
+            pin = { model.pin(message.id) },
         )
     }
 }
@@ -198,8 +303,11 @@ private fun ChatComposer(
     pick: () -> Unit,
     capture: () -> Unit,
     receipt: () -> Unit,
+    newExpense: () -> Unit,
+    poll: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
+    var showAttachments by remember { mutableStateOf(false) }
     Surface(color = scheme.background) {
         Column {
             HorizontalDivider(color = RoomMateTheme.colors.separator)
@@ -218,36 +326,32 @@ private fun ChatComposer(
                     ChatSendError.PhotoUnavailable -> ChatNotice(stringResource(R.string.chat_photo_unavailable))
                     null -> Unit
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    val photoChipColors = AssistChipDefaults.assistChipColors(containerColor = scheme.surface)
-                    AssistChip(
-                        onClick = pick,
-                        label = { Text(stringResource(R.string.chat_pick_photo)) },
-                        enabled = !state.sending,
-                        shape = CircleShape,
-                        border = null,
-                        colors = photoChipColors,
-                    )
-                    AssistChip(
-                        onClick = capture,
-                        label = { Text(stringResource(R.string.chat_take_photo)) },
-                        enabled = !state.sending,
-                        shape = CircleShape,
-                        border = null,
-                        colors = photoChipColors,
-                    )
-                    AssistChip(
-                        onClick = receipt,
-                        label = { Text(stringResource(R.string.chat_receipt)) },
-                        shape = CircleShape,
-                        border = null,
-                        colors = AssistChipDefaults.assistChipColors(
-                            containerColor = scheme.primary,
-                            labelColor = scheme.onPrimary,
-                        ),
-                    )
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ChatQuickAction(R.string.chat_receipt, receipt, primary = true)
+                    ChatQuickAction(R.string.chat_new_expense, newExpense)
+                    ChatQuickAction(R.string.chat_create_poll, poll)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box {
+                        val attachLabel = stringResource(R.string.chat_attach)
+                        IconButton(
+                            onClick = { showAttachments = true },
+                            enabled = !state.sending,
+                            modifier = Modifier.semantics { contentDescription = attachLabel },
+                        ) {
+                            Text("+", style = MaterialTheme.typography.headlineSmall, color = scheme.primary)
+                        }
+                        DropdownMenu(expanded = showAttachments, onDismissRequest = { showAttachments = false }) {
+                            DropdownMenuItem(text = { Text(stringResource(R.string.chat_pick_photo)) }, onClick = {
+                                showAttachments = false
+                                pick()
+                            })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.chat_take_photo)) }, onClick = {
+                                showAttachments = false
+                                capture()
+                            })
+                        }
+                    }
                     val inputLabel = stringResource(R.string.chat_input_label)
                     TextField(
                         value = draft,
@@ -278,7 +382,137 @@ private fun ChatComposer(
 }
 
 @Composable
-private fun ChatBubble(message: ChatMessage, loadPhoto: suspend (String) -> String?) {
+private fun ChatQuickAction(label: Int, onClick: () -> Unit, primary: Boolean = false) {
+    val colors = MaterialTheme.colorScheme
+    AssistChip(
+        onClick = onClick,
+        label = { Text(stringResource(label), maxLines = 1) },
+        shape = CircleShape,
+        border = null,
+        colors = AssistChipDefaults.assistChipColors(
+            containerColor = if (primary) colors.primary else colors.surface,
+            labelColor = if (primary) colors.onPrimary else colors.onSurface,
+        ),
+    )
+}
+
+@Composable
+private fun PinnedMessageBar(message: PinnedChatMessage, enabled: Boolean, onClick: () -> Unit) {
+    val text = message.expenseTitle ?: message.content ?: when (message.type) {
+        "IMAGE" -> stringResource(R.string.chat_image)
+        "EXPENSE_CARD" -> stringResource(R.string.chat_expense_deleted)
+        else -> stringResource(R.string.chat_pinned_message)
+    }
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+        shape = RoundedCornerShape(16.dp),
+        color = colors.primary.copy(alpha = 0.12f),
+        contentColor = colors.onSurface,
+    ) {
+        Text(
+            stringResource(R.string.chat_pin_banner, text),
+            Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 13.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChatActions(
+    message: ChatMessage,
+    canPin: Boolean,
+    myReaction: String?,
+    dismiss: () -> Unit,
+    react: (String) -> Unit,
+    pin: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = dismiss) {
+        Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
+            Text(stringResource(R.string.chat_react), style = MaterialTheme.typography.titleMedium)
+            Row(Modifier.horizontalScroll(rememberScrollState())) {
+                listOf("👍", "❤️", "😂", "🎉", "😮").forEach { emoji ->
+                    TextButton(onClick = { dismiss(); react(emoji) }) {
+                        Text(
+                            emoji,
+                            Modifier.background(
+                                if (emoji == myReaction) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else Color.Transparent,
+                                CircleShape,
+                            ).padding(4.dp),
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                    }
+                }
+            }
+            if (canPin) {
+                TextButton(onClick = { dismiss(); pin() }) {
+                    Text(stringResource(if (message.pin == null) R.string.chat_pin else R.string.chat_unpin))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatSeen(readers: List<ChatReader>) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 4.dp).horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(R.string.chat_seen),
+            color = RoomMateTheme.colors.textSecondary,
+            style = MaterialTheme.typography.labelSmall,
+        )
+        readers.forEach { ChatAvatar(it.displayName, it.avatarUrl, Modifier.size(20.dp), announceName = true) }
+    }
+}
+
+@Composable
+private fun ChatAvatar(name: String, url: String?, modifier: Modifier, announceName: Boolean = false) {
+    val color = MaterialTheme.colorScheme.primary
+    val description = name.takeIf { announceName }
+    Box(
+        modifier.clip(CircleShape).background(color.copy(alpha = 0.14f)).semantics { description?.let { contentDescription = it } },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(name.trim().take(1).uppercase(), color = color, style = MaterialTheme.typography.labelSmall)
+        if (!url.isNullOrBlank()) {
+            AsyncImage(model = url, contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+        }
+    }
+}
+
+@Composable
+private fun ChatExpenseCard(expense: ChatExpense) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        Modifier.fillMaxWidth().background(colors.surface).padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Text(expense.title, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+        Text(formatVnd(expense.amount), style = MaterialTheme.typography.titleLarge, color = RoomMateTheme.colors.success)
+        Text(
+            stringResource(R.string.chat_expense_payer, expense.payerName),
+            style = MaterialTheme.typography.labelMedium,
+            color = RoomMateTheme.colors.textSecondary,
+        )
+    }
+}
+
+@Composable
+private fun ChatBubble(
+    message: ChatMessage,
+    loadPhoto: suspend (String) -> String?,
+    onLongPress: () -> Unit,
+    openExpense: () -> Unit,
+) {
     val theme = MaterialTheme.colorScheme
     val content = message.content
     if (message.type == "SYSTEM") {
@@ -310,12 +544,7 @@ private fun ChatBubble(message: ChatMessage, loadPhoto: suspend (String) -> Stri
         verticalAlignment = Alignment.Bottom,
     ) {
         if (!mine) {
-            Box(
-                Modifier.size(28.dp).background(theme.primary.copy(alpha = 0.14f), CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(senderName.take(1).uppercase(), color = theme.primary, style = MaterialTheme.typography.labelMedium)
-            }
+            ChatAvatar(senderName, message.sender?.avatarUrl, Modifier.size(28.dp))
         }
         Column(
             Modifier.fillMaxWidth(0.80f),
@@ -325,16 +554,47 @@ private fun ChatBubble(message: ChatMessage, loadPhoto: suspend (String) -> Stri
             if (!mine && senderName.isNotBlank()) {
                 Text(senderName, Modifier.padding(horizontal = 6.dp), color = RoomMateTheme.colors.textSecondary, style = MaterialTheme.typography.labelMedium)
             }
-            if (!content.isNullOrBlank()) {
-                Text(
-                    content,
-                    Modifier.background(if (mine) theme.primary else theme.surface, shape).padding(horizontal = 14.dp, vertical = 9.dp),
-                    color = if (mine) theme.onPrimary else theme.onSurface,
-                    style = MaterialTheme.typography.bodyLarge,
-                )
+            val actionsLabel = stringResource(R.string.chat_message_actions)
+            val currentLongPress by rememberUpdatedState(onLongPress)
+            val gestures = if (message.expense != null) {
+                Modifier.combinedClickable(onClick = openExpense, onLongClickLabel = actionsLabel, onLongClick = onLongPress)
+            } else {
+                Modifier.pointerInput(message.id) { detectTapGestures(onLongPress = { currentLongPress() }) }
+                    .semantics { onLongClick(actionsLabel) { currentLongPress(); true } }
             }
-            message.attachments.forEach { attachment ->
-                ChatPhoto(attachment.fileId, loadPhoto, Modifier.width(232.dp).aspectRatio(1.45f).clip(shape))
+            Column(
+                Modifier.clip(shape).then(gestures),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                if (!content.isNullOrBlank()) {
+                    Text(
+                        content,
+                        Modifier.background(if (mine) theme.primary else theme.surface, shape).padding(horizontal = 14.dp, vertical = 9.dp),
+                        color = if (mine) theme.onPrimary else theme.onSurface,
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                }
+                message.expense?.let { ChatExpenseCard(it) }
+                if (message.type == "EXPENSE_CARD" && message.expense == null) {
+                    // The server drops the details of a deleted expense.
+                    Text(
+                        stringResource(R.string.chat_expense_deleted),
+                        Modifier.background(theme.surface, shape).padding(horizontal = 14.dp, vertical = 9.dp),
+                        color = RoomMateTheme.colors.textSecondary,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                message.attachments.forEach { attachment ->
+                    ChatPhoto(attachment.fileId, loadPhoto, Modifier.width(232.dp).aspectRatio(1.45f).clip(shape))
+                }
+            }
+            if (message.reactions.isNotEmpty()) {
+                val reactions = message.reactions.groupingBy(ChatReaction::emoji).eachCount()
+                Text(
+                    reactions.entries.joinToString("  ") { (emoji, count) -> if (count == 1) emoji else "$emoji $count" },
+                    Modifier.background(theme.surface, CircleShape).padding(horizontal = 8.dp, vertical = 3.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                )
             }
             val time = remember(message.createdAt) { chatTime(message.createdAt) }
             if (time != null) {
