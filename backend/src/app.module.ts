@@ -10,6 +10,7 @@ import { validateEnv } from './config/env.validation.js';
 import { DatabaseModule } from './database/database.module.js';
 import { AnnouncementsModule } from './modules/announcements/announcements.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
+import { BalancesModule } from './modules/balances/balances.module.js';
 import { ChatModule } from './modules/chat/chat.module.js';
 import { ExpensesModule } from './modules/expenses/expenses.module.js';
 import { FilesModule } from './modules/files/files.module.js';
@@ -31,6 +32,7 @@ import { StaysModule } from './modules/stays/stays.module.js';
     InvitesModule,
     StaysModule,
     ExpensesModule,
+    BalancesModule,
     FilesModule,
     ChatModule,
     AnnouncementsModule,
