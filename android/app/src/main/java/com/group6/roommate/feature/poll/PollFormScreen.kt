@@ -64,6 +64,7 @@ internal fun PollFormScreen(
         RmTextField(
             question, { question = it.take(200) }, stringResource(R.string.poll_question),
             enabled = enabled,
+            containerColor = MaterialTheme.colorScheme.surface,
         )
         options.forEachIndexed { index, value ->
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.Bottom) {
@@ -73,6 +74,7 @@ internal fun PollFormScreen(
                     stringResource(R.string.poll_option, index + 1),
                     Modifier.weight(1f),
                     enabled = enabled,
+                    containerColor = MaterialTheme.colorScheme.surface,
                 )
                 if (options.size > 2) {
                     TextButton(
