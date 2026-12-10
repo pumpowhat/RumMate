@@ -53,7 +53,9 @@ jobs:
         working-directory: android
         run: ./gradlew assembleDebug testDebugUnitTest lintDebug --console=plain --build-cache
       - name: Grant emulator access to KVM
-        run: sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+        run: |
+          df -h "$HOME"
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
       - name: Run polls and announcements against NestJS and PostgreSQL
         uses: ReactiveCircus/android-emulator-runner@4c44018e59b437e86cdfc41da381398f93ed8808
         with:
@@ -62,6 +64,8 @@ jobs:
           arch: x86_64
           profile: pixel_2
           emulator-port: 5564
+          disk-size: 2G
+          emulator-boot-timeout: 240
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-audio -no-boot-anim -feature -Vulkan
           script: bash acceptance/f9-polls.sh
