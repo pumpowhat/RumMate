@@ -1,0 +1,182 @@
+import { Inject, Logger } from '@nestjs/common';
+import { InjectDrizzle } from '@nestjs/drizzle';
+import { JwtService } from '@nestjs/jwt';
+import {
+  ConnectedSocket,
+  MessageBody,
+  SubscribeMessage,
+  WebSocketGateway,
+  type OnGatewayConnection,
+  type OnGatewayInit,
+} from '@nestjs/websockets';
+import { isUUID } from 'class-validator';
+import { and, eq, inArray } from 'drizzle-orm';
+import type { Namespace, Socket } from 'socket.io';
+import { Public } from '../../common/decorators/auth.decorators.js';
+import {
+  ROOM_MEMBERSHIP_READER,
+  type RoomMembershipReader,
+} from '../../common/guards/room-membership-reader.js';
+import type { Database } from '../../database/database.types.js';
+import { roomMembers } from '../../database/schema/rooms.js';
+import { JwtStrategy } from '../auth/jwt.strategy.js';
+import type {
+  ChatReaderDto,
+  MessageDto,
+  MessagePinDto,
+  MessageReactionDto,
+  PinnedMessageDto,
+} from './chat.dto.js';
+
+interface ChatEvents {
+  'message:new': (message: Omit<MessageDto, 'isMine'>) => void;
+  'message:reaction': (change: {
+    roomId: string;
+    messageId: string;
+    memberId: string;
+    reaction: MessageReactionDto | null;
+  }) => void;
+  'message:pin': (change: {
+    roomId: string;
+    messageId: string;
+    pin: MessagePinDto | null;
+    pinnedMessage: PinnedMessageDto | null;
+  }) => void;
+  'message:read': (change: { roomId: string; reader: ChatReaderDto }) => void;
+}
+
+type ChatSocketData = { userId: string; expiresAt: number };
+type ChatNamespace = Namespace<never, ChatEvents, never, ChatSocketData>;
+type ChatSocket = Socket<never, ChatEvents, never, ChatSocketData>;
+const topic = (roomId: string) => `chat:${roomId}`;
+
+function roomIdOf(body: unknown) {
+  const roomId = (body as { roomId?: unknown } | null)?.roomId;
+  return typeof roomId === 'string' && isUUID(roomId)
+    ? roomId.toLowerCase()
+    : null;
+}
+
+@WebSocketGateway({ namespace: '/chat' })
+export class ChatGateway implements OnGatewayInit, OnGatewayConnection {
+  private readonly logger = new Logger(ChatGateway.name);
+  private namespace?: ChatNamespace;
+  // Events go out one at a time, in the order they were published.
+  private outbox: Promise<void> = Promise.resolve();
+
+  constructor(
+    @InjectDrizzle() private readonly db: Database,
+    @Inject(JwtService) private readonly jwt: JwtService,
+    @Inject(JwtStrategy) private readonly strategy: JwtStrategy,
+    @Inject(ROOM_MEMBERSHIP_READER)
+    private readonly memberships: RoomMembershipReader,
+  ) {}
+
+  afterInit(namespace: ChatNamespace) {
+    this.namespace = namespace;
+    namespace.use(async (socket, next) => {
+      try {
+        const token: unknown = socket.handshake.auth.token;
+        if (typeof token !== 'string') return next(new Error('Unauthorized'));
+        const payload = await this.jwt.verifyAsync<{ exp: number }>(token, {
+          algorithms: ['HS256'],
+        });
+        const user = await this.strategy.validate(payload);
+        socket.data.userId = user.sub;
+        socket.data.expiresAt = payload.exp * 1_000;
+        next();
+      } catch {
+        next(new Error('Unauthorized'));
+      }
+    });
+  }
+
+  handleConnection(socket: ChatSocket) {
+    const delay = Math.min(socket.data.expiresAt - Date.now(), 2_147_483_647);
+    const timer = setTimeout(() => socket.disconnect(), delay);
+    socket.once('disconnect', () => clearTimeout(timer));
+  }
+
+  @SubscribeMessage('room:join')
+  // The Socket.IO namespace middleware has already authenticated this connection.
+  @Public()
+  async join(
+    @ConnectedSocket() socket: ChatSocket,
+    @MessageBody() body: unknown,
+  ) {
+    const roomId = roomIdOf(body);
+    if (!roomId) return { error: 'Invalid roomId' };
+    // The global HTTP exception filter cannot answer a socket, so failures become an ack here.
+    try {
+      const member = await this.memberships.findActiveMember(
+        roomId,
+        socket.data.userId,
+      );
+      if (!member) return { error: 'Not a member of this room' };
+      if (socket.connected && Date.now() < socket.data.expiresAt) {
+        await socket.join(topic(member.roomId));
+        return { ok: true };
+      }
+      return { error: 'Unauthorized' };
+    } catch (error) {
+      this.logger.error(error);
+      return { error: 'Internal Server Error' };
+    }
+  }
+
+  @SubscribeMessage('room:leave')
+  @Public()
+  async leave(
+    @ConnectedSocket() socket: ChatSocket,
+    @MessageBody() body: unknown,
+  ) {
+    const roomId = roomIdOf(body);
+    if (!roomId) return { error: 'Invalid roomId' };
+    await socket.leave(topic(roomId));
+    return { ok: true };
+  }
+
+  publish<Event extends keyof ChatEvents>(
+    event: Event,
+    ...args: Parameters<ChatEvents[Event]>
+  ) {
+    const roomId = args[0].roomId;
+    // An event goes out only once its recipients are checked; if the check fails, it is dropped
+    // rather than sent to sockets that may have lost access, and later events still go out.
+    this.outbox = this.outbox
+      .then(async () => {
+        const namespace = this.namespace;
+        if (!namespace) return;
+        const recipients = await this.checkedRecipients(namespace, roomId);
+        // The adapter is local. Check current subscriptions and emit in the same turn.
+        const subscribers = namespace.adapter.rooms.get(topic(roomId));
+        const ids = recipients.filter((id) => subscribers?.has(id));
+        if (ids.length) namespace.to(ids).emit(event, ...args);
+      })
+      .catch((error: unknown) => this.logger.error(error));
+  }
+
+  private async checkedRecipients(namespace: ChatNamespace, roomId: string) {
+    const room = topic(roomId);
+    const sockets = await namespace.in(room).fetchSockets();
+    if (!sockets.length) return [];
+    const userIds = [...new Set(sockets.map((socket) => socket.data.userId))];
+    const active = await this.db
+      .select({ userId: roomMembers.userId })
+      .from(roomMembers)
+      .where(
+        and(
+          eq(roomMembers.roomId, roomId),
+          eq(roomMembers.status, 'ACTIVE'),
+          inArray(roomMembers.userId, userIds),
+        ),
+      );
+    const stillIn = new Set(active.map(({ userId }) => userId));
+    const recipients: string[] = [];
+    for (const socket of sockets) {
+      if (stillIn.has(socket.data.userId)) recipients.push(socket.id);
+      else socket.leave(room);
+    }
+    return recipients;
+  }
+}

@@ -7,6 +7,7 @@ import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.RequestBody
@@ -27,7 +28,11 @@ private val PhotoUrlMargin = Duration.ofSeconds(30)
 private const val ChunkSize = 64 * 1024
 
 @Serializable
-internal data class ChatSender(val displayName: String)
+internal data class ChatSender(
+    val displayName: String,
+    val memberId: String? = null,
+    val avatarUrl: String? = null,
+)
 
 @Serializable
 internal data class ChatAttachment(val fileId: String)
@@ -41,7 +46,49 @@ internal data class ChatMessage(
     val isMine: Boolean = false,
     val createdAt: String,
     val attachments: List<ChatAttachment> = emptyList(),
+    val roomId: String? = null,
+    val reactions: List<ChatReaction> = emptyList(),
+    val pin: ChatPin? = null,
+    val expense: ChatExpense? = null,
 )
+
+@Serializable
+internal data class ChatReaction(val memberId: String, val emoji: String)
+
+@Serializable
+internal data class ChatPin(val pinnedByMemberId: String, val pinnedAt: String)
+
+@Serializable
+internal data class ChatExpense(val id: String, val title: String, val amount: Long, val payerName: String)
+
+@Serializable
+internal data class PinnedChatMessage(
+    val id: String,
+    val type: String,
+    val content: String? = null,
+    val expenseTitle: String? = null,
+)
+
+@Serializable
+internal data class ChatReader(
+    val memberId: String,
+    val displayName: String,
+    val avatarUrl: String? = null,
+    val lastReadMessageId: String,
+    val updatedAt: String,
+)
+
+@Serializable
+internal data class ChatRoomState(
+    val memberId: String,
+    val canPin: Boolean,
+    val pinnedMessage: PinnedChatMessage? = null,
+    val readers: List<ChatReader> = emptyList(),
+)
+
+@Serializable internal data class ReactToChatMessage(val emoji: String)
+@Serializable internal data class ChatReactionResult(val reaction: ChatReaction? = null)
+@Serializable internal data class MarkChatRead(val lastReadMessageId: String)
 
 @Serializable
 internal data class NewChatMessage(
@@ -64,6 +111,18 @@ internal interface ChatApi {
         @Query("limit") limit: Int,
     ): Response<List<ChatMessage>>
 
+    @GET("rooms/{roomId}/messages/state")
+    suspend fun state(@Path("roomId") roomId: String): Response<ChatRoomState>
+
+    @POST("messages/{id}/reactions")
+    suspend fun react(@Path("id") id: String, @Body reaction: ReactToChatMessage): Response<ChatReactionResult>
+
+    @POST("messages/{id}/pin")
+    suspend fun pin(@Path("id") id: String): Response<Unit>
+
+    @POST("rooms/{roomId}/messages/read")
+    suspend fun read(@Path("roomId") roomId: String, @Body read: MarkChatRead): Response<Unit>
+
     @POST("rooms/{roomId}/messages")
     suspend fun send(
         @Path("roomId") roomId: String,
@@ -84,12 +143,23 @@ internal interface ChatApi {
 internal class ChatRepository @Inject constructor(
     private val retrofit: Retrofit,
     private val call: ApiCall,
+    private val json: Json,
 ) {
     private val api = retrofit.create(ChatApi::class.java)
     private val photoUrls = ConcurrentHashMap<String, Pair<String, Instant>>()
 
     suspend fun messages(roomId: String, before: String? = null) =
         call { api.messages(roomId, before, ChatPageSize) }
+
+    suspend fun state(roomId: String) = call { api.state(roomId) }
+
+    suspend fun react(id: String, emoji: String) = call { api.react(id, ReactToChatMessage(emoji)) }
+
+    suspend fun pin(id: String) = call { api.pin(id) }
+
+    suspend fun markRead(roomId: String, id: String) = call { api.read(roomId, MarkChatRead(id)) }
+
+    fun events(roomId: String, token: String) = chatEvents(retrofit.baseUrl().resolve("/chat")!!, roomId, token, json)
 
     suspend fun sendText(roomId: String, content: String) =
         call { api.send(roomId, NewChatMessage(type = "TEXT", content = content)) }
