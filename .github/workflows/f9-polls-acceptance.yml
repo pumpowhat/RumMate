@@ -1,0 +1,69 @@
+name: Run F9 Android acceptance
+
+on:
+  push:
+    branches: [test/f9-polls-acceptance]
+
+permissions:
+  contents: read
+
+jobs:
+  acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: roommate
+          POSTGRES_PASSWORD: roommate
+          POSTGRES_DB: roommate
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U roommate" --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://roommate:roommate@localhost:5432/roommate
+      JWT_ACCESS_SECRET: f9-ci-disposable-only
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build backend and migrate test database
+        working-directory: backend
+        run: |
+          npm ci
+          npm run build
+          npm run db:migrate
+      - name: Build and verify integrated Android
+        working-directory: android
+        run: ./gradlew assembleDebug testDebugUnitTest lintDebug --console=plain
+      - name: Grant emulator access to KVM
+        run: sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+      - name: Run polls and announcements against NestJS and PostgreSQL
+        uses: ReactiveCircus/android-emulator-runner@4c44018e59b437e86cdfc41da381398f93ed8808
+        with:
+          api-level: 30
+          target: default
+          arch: x86_64
+          profile: pixel_2
+          emulator-port: 5564
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-audio -no-boot-anim -feature -Vulkan
+          script: bash acceptance/f9-polls.sh
+      - name: Upload emulator screenshots and failure details
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: f9-android-emulator
+          path: acceptance-artifacts/
+          if-no-files-found: ignore
+          retention-days: 7
