@@ -336,8 +336,9 @@ describe('F16 balances (e2e)', () => {
 
   it('saves one monthly snapshot per room and lists it', async () => {
     const service = app.get(BalancesService);
-    await service.snapshotPeriod(TEST_MONTH);
-    await service.snapshotPeriod(TEST_MONTH);
+    // Only this file's rooms: other e2e files create and delete rooms in parallel.
+    await service.snapshotPeriod(TEST_MONTH, [room.id, otherRoom.id]);
+    await service.snapshotPeriod(TEST_MONTH, [room.id, otherRoom.id]);
 
     const { rows } = await pool.query(
       'select * from settlements where room_id = $1',
