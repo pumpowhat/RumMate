@@ -14,6 +14,7 @@ import retrofit2.http.GET
 import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.Path
+import retrofit2.http.Query
 
 @Serializable
 internal enum class RoomRole {
@@ -51,9 +52,31 @@ internal data class RoomMember(
     val displayName: String,
     val role: RoomRole,
     val joinedAt: String,
+    val permissions: List<String> = emptyList(),
 )
 
 internal data class RoomOverview(val room: RoomDetails, val members: List<RoomMember>)
+
+@Serializable
+internal data class MemberPermissionInput(val permissions: List<String>)
+
+@Serializable
+internal data class OwnershipInput(val memberId: String)
+
+@Serializable
+internal data class OwnershipResult(val ownerMemberId: String)
+
+@Serializable
+internal data class PermissionLog(
+    val id: String,
+    val changedByDisplayName: String,
+    val before: List<String>,
+    val after: List<String>,
+    val createdAt: String,
+)
+
+@Serializable
+internal data class PermissionLogPage(val items: List<PermissionLog>, val nextCursor: String?)
 
 internal interface RoomsApi {
     @GET("me/rooms")
@@ -68,6 +91,26 @@ internal interface RoomsApi {
     @GET("rooms/{roomId}/members")
     suspend fun members(@Path("roomId") roomId: String): Response<List<RoomMember>>
 
+    @PATCH("rooms/{roomId}/members/{memberId}/permissions")
+    suspend fun updatePermissions(
+        @Path("roomId") roomId: String,
+        @Path("memberId") memberId: String,
+        @Body input: MemberPermissionInput,
+    ): Response<MemberPermissionInput>
+
+    @DELETE("rooms/{roomId}/members/{memberId}")
+    suspend fun removeMember(@Path("roomId") roomId: String, @Path("memberId") memberId: String): Response<Unit>
+
+    @POST("rooms/{roomId}/owner")
+    suspend fun transferOwnership(@Path("roomId") roomId: String, @Body input: OwnershipInput): Response<OwnershipResult>
+
+    @GET("rooms/{roomId}/permission-logs")
+    suspend fun permissionHistory(
+        @Path("roomId") roomId: String,
+        @Query("memberId") memberId: String,
+        @Query("cursor") cursor: String?,
+    ): Response<PermissionLogPage>
+
     @PATCH("rooms/{roomId}")
     suspend fun update(@Path("roomId") roomId: String, @Body input: RoomInput): Response<SavedRoom>
 
@@ -80,13 +123,15 @@ internal class RoomsRepository @Inject constructor(retrofit: Retrofit, private v
 
     suspend fun list(): ApiResult<List<RoomSummary>> = required { api.list() }
 
+    suspend fun members(roomId: String): ApiResult<List<RoomMember>> = required { api.members(roomId) }
+
     suspend fun overview(roomId: String): ApiResult<RoomOverview> {
         val room = when (val result = required { api.get(roomId) }) {
             is ApiResult.Success -> result.value
             is ApiResult.HttpError -> return result
             is ApiResult.NetworkError -> return result
         }
-        return when (val result = required { api.members(roomId) }) {
+        return when (val result = members(roomId)) {
             is ApiResult.Success -> ApiResult.Success(RoomOverview(room, result.value))
             is ApiResult.HttpError -> result
             is ApiResult.NetworkError -> result
@@ -97,6 +142,18 @@ internal class RoomsRepository @Inject constructor(retrofit: Retrofit, private v
         required { if (roomId == null) api.create(input) else api.update(roomId, input) }
 
     suspend fun archive(roomId: String): ApiResult<Unit?> = apiCall { api.archive(roomId) }
+
+    suspend fun updatePermissions(roomId: String, memberId: String, permissions: List<String>): ApiResult<MemberPermissionInput> =
+        required { api.updatePermissions(roomId, memberId, MemberPermissionInput(permissions)) }
+
+    suspend fun removeMember(roomId: String, memberId: String): ApiResult<Unit?> =
+        apiCall { api.removeMember(roomId, memberId) }
+
+    suspend fun transferOwnership(roomId: String, memberId: String): ApiResult<OwnershipResult> =
+        required { api.transferOwnership(roomId, OwnershipInput(memberId)) }
+
+    suspend fun permissionHistory(roomId: String, memberId: String, cursor: String?): ApiResult<PermissionLogPage> =
+        required { api.permissionHistory(roomId, memberId, cursor) }
 
     private suspend fun <T : Any> required(call: suspend () -> Response<T>): ApiResult<T> =
         when (val result = apiCall(call)) {
