@@ -12,5 +12,6 @@ import { ChatService } from './chat.service.js';
   imports: [AuthModule, MembersModule],
   controllers: [RoomMessagesController, MessageActionsController],
   providers: [ChatService, ChatGateway],
+  exports: [ChatService, ChatGateway],
 })
 export class ChatModule {}
