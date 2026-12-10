@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.group6.roommate.R
+import com.group6.roommate.feature.poll.PollsTab
 import com.group6.roommate.ui.components.RmCard
 import com.group6.roommate.ui.components.RmSegmented
 import com.group6.roommate.ui.theme.RoomMateTheme
@@ -52,7 +53,11 @@ import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun BoardAndPollsScreen(roomId: String) {
+internal fun BoardAndPollsScreen(
+    roomId: String,
+    onCreatePoll: () -> Unit,
+    onPollDetail: (String) -> Unit,
+) {
     val model: AnnouncementsViewModel = hiltViewModel()
     val state by model.state.collectAsState()
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -100,11 +105,7 @@ internal fun BoardAndPollsScreen(roomId: String) {
                     AnnouncementFeed(state, model) { deletion = it }
                 }
             } else {
-                Text(
-                    stringResource(R.string.board_polls_pending),
-                    Modifier.padding(16.dp),
-                    color = RoomMateTheme.colors.textSecondary,
-                )
+                PollsTab(roomId, onCreatePoll, onPollDetail)
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
