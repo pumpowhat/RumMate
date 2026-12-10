@@ -144,3 +144,20 @@ the corresponding changes are saved:
 | `DELETE /rooms/:roomId/expenses/:id` | `204`. Only its recorder or the owner. Hides the expense, keeps the splits and reverses the balance changes. |
 
 Every write locks the affected `member_balances` rows in `member_id` order. An inactive payer or split member, a `spentOn` after today or a `receiptFileId` from another room returns `422`. Changing the balance of a member who has left returns `409`.
+
+## Announcements (F8)
+
+The endpoints use `/api/v1/rooms/:roomId/announcements` and require an active room membership.
+
+| Method and suffix | Response and access |
+| --- | --- |
+| `GET /` | Cursor page of visible announcements. Pinned announcements come first, ordered by pin time. Both groups use creation time and ID as tie-breakers. Pass `nextCursor` back unchanged. |
+| `GET /:id` | One visible announcement with its author, read counts and the caller's `canEdit`, `canDelete` and `canPin` flags. |
+| `POST /` | `201` with the new announcement. Supply `body` and optionally `title` and a same-room `imageFileId` obtained from `POST /files`. |
+| `PATCH /:id` | The updated announcement. Only its author can edit. Send `null` to clear the title or image and omit fields to preserve them. |
+| `DELETE /:id` | `204`. The author or room owner can hide the announcement. Read rows are retained. |
+| `POST /:id/pin` or `DELETE /:id/pin` | `204`. The owner can set or clear a pin. Repeating a request preserves the existing pin state. |
+| `POST /:id/read` | `204`. Marks the announcement read without changing an existing read time. An author's read does not count. |
+| `GET /:id/readers` | Readers as `{ displayName, avatarUrl, readAt }`, most recent first. |
+
+`readerTotal` and `readCount` use current active memberships and exclude the author's account. A missing or deleted announcement returns `404`. A file that is unavailable in the room returns `422`.
