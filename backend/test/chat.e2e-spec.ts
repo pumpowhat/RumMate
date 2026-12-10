@@ -6,7 +6,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { access, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { io, type Socket } from 'socket.io-client';
@@ -22,6 +22,7 @@ import {
   messageAttachments,
   messageReactions,
   messages,
+  polls,
   memberBalances,
   roomFunds,
   roomMembers,
@@ -123,6 +124,7 @@ describe('Chat and image files (PostgreSQL e2e)', () => {
               .delete(messageAttachments)
               .where(inArray(messageAttachments.roomId, roomIds));
             await tx.delete(messages).where(inArray(messages.roomId, roomIds));
+            await tx.delete(polls).where(inArray(polls.roomId, roomIds));
             await tx
               .delete(expenseSplits)
               .where(inArray(expenseSplits.roomId, roomIds));
@@ -170,6 +172,194 @@ describe('Chat and image files (PostgreSQL e2e)', () => {
     });
     return socket;
   }
+
+  const pollsPath = () => `/api/v1/rooms/${roomId}/polls`;
+  const pollDraft = (overrides: object = {}) => ({
+    question: 'Chọn lịch dọn phòng',
+    options: ['Thứ bảy', 'Chủ nhật'],
+    multiple: false,
+    deadline: new Date(Date.now() + 300_000).toISOString(),
+    ...overrides,
+  });
+  const createPoll = (overrides: object = {}) =>
+    http()
+      .post(pollsPath())
+      .auth(token(owner), { type: 'bearer' })
+      .send(pollDraft(overrides));
+
+  it('lists polls with a cursor and creates a chat card visible by REST and socket', async () => {
+    const socket = await connect(member);
+    let pollId: string | undefined;
+    try {
+      expect(
+        await socket.timeout(2_000).emitWithAck('room:join', { roomId }),
+      ).toEqual({ ok: true });
+      const first = await createPoll().expect(201);
+      const event = nextEvent(socket, 'message:new');
+      const second = await createPoll({
+        question: 'Ngày họp phòng',
+        postToChat: true,
+      }).expect(201);
+      const { id } = second.body as { id: string };
+      pollId = id;
+      const card = {
+        type: 'POLL_CARD',
+        poll: { id, question: 'Ngày họp phòng', voterCount: 0 },
+      };
+      expect(await event).toMatchObject(card);
+      const chat = await http()
+        .get(`/api/v1/rooms/${roomId}/messages`)
+        .auth(token(member), { type: 'bearer' })
+        .expect(200);
+      expect(chat.body).toEqual(
+        expect.arrayContaining([expect.objectContaining(card)]),
+      );
+      const page = await http()
+        .get(pollsPath())
+        .query({ limit: 1 })
+        .auth(token(member), { type: 'bearer' })
+        .expect(200);
+      const { nextCursor } = page.body as { nextCursor: string };
+      expect(page.body).toMatchObject({ items: [{ id }] });
+      const next = await http()
+        .get(pollsPath())
+        .query({ limit: 1, cursor: nextCursor })
+        .auth(token(member), { type: 'bearer' })
+        .expect(200);
+      expect(next.body).toMatchObject({
+        items: [{ id: (first.body as { id: string }).id }],
+      });
+      await http()
+        .get(pollsPath())
+        .auth(token(outsider), { type: 'bearer' })
+        .expect(403);
+    } finally {
+      socket.disconnect();
+      if (pollId) await db.delete(messages).where(eq(messages.pollId, pollId));
+    }
+  });
+
+  it('rolls back the poll if posting its card fails', async () => {
+    const { ChatService } = await import('../src/modules/chat/chat.service.js');
+    const chat = app.get(ChatService);
+    const insert = vi
+      .spyOn(chat, 'insertPollCard')
+      .mockRejectedValueOnce(new Error('Card insertion failed'));
+    const question = 'Rollback this poll';
+    try {
+      await createPoll({ question, postToChat: true }).expect(500);
+      const rows = await db
+        .select()
+        .from(polls)
+        .where(and(eq(polls.roomId, roomId), eq(polls.question, question)));
+      expect(rows).toEqual([]);
+    } finally {
+      insert.mockRestore();
+    }
+  });
+
+  it('validates poll deadlines and the number and contents of choices', async () => {
+    await createPoll({ options: ['One'] }).expect(400);
+    await createPoll({ options: ['One', '   '] }).expect(400);
+    await createPoll({ deadline: '2000-01-01T00:00:00Z' }).expect(400);
+  });
+
+  it('replaces a single ballot atomically and rejects invalid ballots and unauthorized closing', async () => {
+    const created = await createPoll().expect(201);
+    const other = await createPoll().expect(201);
+    const { id, options } = created.body as {
+      id: string;
+      options: { id: string }[];
+    };
+    const foreignOption = (other.body as { options: { id: string }[] })
+      .options[0].id;
+    const poll = `${pollsPath()}/${id}`;
+    const vote = (optionIds: string[]) =>
+      http()
+        .put(`${poll}/votes`)
+        .auth(token(member), { type: 'bearer' })
+        .send({ optionIds });
+    await vote(options.map((option) => option.id)).expect(400);
+    await vote([foreignOption]).expect(422);
+    await http()
+      .post(`${poll}/close`)
+      .auth(token(member), { type: 'bearer' })
+      .expect(403);
+    await Promise.all(options.map((option) => vote([option.id]).expect(200)));
+    const detail = await http()
+      .get(poll)
+      .auth(token(member), { type: 'bearer' })
+      .expect(200);
+    const result = detail.body as {
+      options: { votes: number }[];
+      myOptionIds: string[];
+    };
+    expect(result.myOptionIds).toHaveLength(1);
+    expect(
+      result.options.reduce((total, choice) => total + choice.votes, 0),
+    ).toBe(1);
+    expect(detail.body).toMatchObject({ voterCount: 1, memberCount: 2 });
+    await http()
+      .post(`${poll}/close`)
+      .auth(token(owner), { type: 'bearer' })
+      .expect(200);
+    await vote([options[0].id]).expect(409);
+  });
+
+  it('broadcasts changes for multiple choices, withdrawing and automatic closure', async () => {
+    const created = await createPoll({ multiple: true }).expect(201);
+    const { id, options } = created.body as {
+      id: string;
+      options: { id: string }[];
+    };
+    const poll = `${pollsPath()}/${id}`;
+    const socket = await connect(owner);
+    try {
+      expect(
+        await socket.timeout(2_000).emitWithAck('room:join', { roomId }),
+      ).toEqual({ ok: true });
+      const voteEvent = nextEvent(socket, 'poll:updated');
+      await http()
+        .put(`${poll}/votes`)
+        .auth(token(member), { type: 'bearer' })
+        .send({ optionIds: options.map((option) => option.id) })
+        .expect(200);
+      expect(await voteEvent).toMatchObject({
+        pollId: id,
+        voterCount: 1,
+        status: 'OPEN',
+      });
+
+      const withdrawEvent = nextEvent(socket, 'poll:updated');
+      await http()
+        .delete(`${poll}/votes`)
+        .auth(token(member), { type: 'bearer' })
+        .expect(200);
+      expect(await withdrawEvent).toMatchObject({ pollId: id, voterCount: 0 });
+
+      const event = nextEvent(socket, 'poll:updated');
+      await db
+        .update(polls)
+        .set({
+          createdAt: sql`now() - interval '2 minutes'`,
+          deadline: sql`now() - interval '1 minute'`,
+        })
+        .where(eq(polls.id, id));
+      await http()
+        .put(`${poll}/votes`)
+        .auth(token(member), { type: 'bearer' })
+        .send({ optionIds: [options[0].id] })
+        .expect(409);
+      const { PollsService } =
+        await import('../src/modules/polls/polls.service.js');
+      await app.get(PollsService).closeExpired();
+      expect(await event).toMatchObject({ pollId: id, status: 'CLOSED' });
+      const [stored] = await db.select().from(polls).where(eq(polls.id, id));
+      expect(stored.closedAt).toBeInstanceOf(Date);
+    } finally {
+      socket.disconnect();
+    }
+  });
 
   it('stores a room image and serves bytes from a signed link issued to a member', async () => {
     const uploaded = await upload(owner, roomId)

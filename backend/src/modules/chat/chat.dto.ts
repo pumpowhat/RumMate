@@ -153,6 +153,17 @@ class MessageExpenseDto {
   payerName: string;
 }
 
+class MessagePollDto {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  question: string;
+
+  @ApiProperty()
+  voterCount: number;
+}
+
 export class MessageDto extends ReplyDto {
   @ApiProperty({ format: 'uuid' })
   roomId: string;
@@ -180,6 +191,9 @@ export class MessageDto extends ReplyDto {
 
   @ApiPropertyOptional({ type: MessageExpenseDto })
   expense?: MessageExpenseDto;
+
+  @ApiPropertyOptional({ type: MessagePollDto })
+  poll?: MessagePollDto;
 }
 
 export class ReadStateDto {

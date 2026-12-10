@@ -43,6 +43,12 @@ interface ChatEvents {
     pinnedMessage: PinnedMessageDto | null;
   }) => void;
   'message:read': (change: { roomId: string; reader: ChatReaderDto }) => void;
+  'poll:updated': (change: {
+    roomId: string;
+    pollId: string;
+    status: 'OPEN' | 'CLOSED';
+    voterCount: number;
+  }) => void;
 }
 
 type ChatSocketData = { userId: string; expiresAt: number };
