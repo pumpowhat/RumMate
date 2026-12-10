@@ -52,7 +52,7 @@ import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun BoardAndPollsScreen(roomId: String) {
+internal fun BoardAndPollsScreen(roomId: String, pollsTab: @Composable () -> Unit) {
     val model: AnnouncementsViewModel = hiltViewModel()
     val state by model.state.collectAsState()
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -100,11 +100,7 @@ internal fun BoardAndPollsScreen(roomId: String) {
                     AnnouncementFeed(state, model) { deletion = it }
                 }
             } else {
-                Text(
-                    stringResource(R.string.board_polls_pending),
-                    Modifier.padding(16.dp),
-                    color = RoomMateTheme.colors.textSecondary,
-                )
+                pollsTab()
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))

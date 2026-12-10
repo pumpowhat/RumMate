@@ -2,7 +2,6 @@
 <resources>
     <string name="board_announcements">Thông báo</string>
     <string name="board_polls">Biểu quyết</string>
-    <string name="board_polls_pending">Tab Biểu quyết chưa khả dụng.</string>
     <string name="announcement_create">Đăng thông báo</string>
     <string name="announcement_empty">Chưa có thông báo nào.</string>
     <string name="announcement_feed_failed">Không tải được thông báo.</string>

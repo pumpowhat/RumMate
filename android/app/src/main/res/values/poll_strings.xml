@@ -1,6 +1,4 @@
 <resources>
-    <string name="poll_board_announcements">Bảng tin</string>
-    <string name="poll_board_pending">Bảng tin đang được phát triển.</string>
     <string name="poll_tab">Biểu quyết</string>
     <string name="poll_new">Tạo biểu quyết</string>
     <string name="poll_detail">Chi tiết biểu quyết</string>

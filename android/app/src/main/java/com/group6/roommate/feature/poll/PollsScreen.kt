@@ -22,7 +22,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -41,7 +40,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.group6.roommate.R
 import com.group6.roommate.ui.components.RmButton
 import com.group6.roommate.ui.components.RmButtonVariant
-import com.group6.roommate.ui.components.RmSegmented
 import com.group6.roommate.ui.navigation.RoomPageColumn
 import com.group6.roommate.ui.theme.RoomMateTheme
 import java.time.Duration
@@ -54,25 +52,6 @@ import kotlinx.coroutines.delay
 internal val PollZone: ZoneId = ZoneId.of("Asia/Ho_Chi_Minh")
 private val deadlineFormat = DateTimeFormatter.ofPattern("HH:mm · dd/MM/yyyy", Locale.forLanguageTag("vi-VN"))
     .withZone(PollZone)
-
-@Composable
-internal fun PollsBoardScreen(roomId: String, onCreate: () -> Unit, onDetail: (String) -> Unit) {
-    var tab by rememberSaveable { mutableIntStateOf(1) }
-    Column(Modifier.fillMaxWidth()) {
-        RmSegmented(
-            listOf(stringResource(R.string.poll_board_announcements), stringResource(R.string.poll_tab)),
-            tab,
-            { tab = it },
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        )
-        if (tab == 1) PollsTab(roomId, onCreate, onDetail)
-        else Text(
-            stringResource(R.string.poll_board_pending),
-            Modifier.padding(16.dp),
-            color = RoomMateTheme.colors.textSecondary,
-        )
-    }
-}
 
 @Composable
 internal fun PollsTab(
