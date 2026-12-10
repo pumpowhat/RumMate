@@ -217,7 +217,7 @@ internal fun ChatScreen(roomId: String, open: (RmRoutes.Feature) -> Unit, model:
                                 message,
                                 model::photoUrl,
                                 onLongPress = { selectedMessageId = message.id },
-                                openExpense = { message.expense?.let { open(RmRoutes.ExpenseDetail(it.id)) } },
+                                openCard = { route -> open(route) },
                             )
                             if (message.id == latestId) {
                                 val readers = state.room?.readers.orEmpty().filter {
@@ -276,7 +276,7 @@ internal fun ChatScreen(roomId: String, open: (RmRoutes.Feature) -> Unit, model:
                 },
                 receipt = { open(RmRoutes.Receipt) },
                 newExpense = { open(RmRoutes.NewExpense) },
-                poll = { open(RmRoutes.BoardAndPolls) },
+                poll = { open(RmRoutes.NewPoll(fromChat = true)) },
             )
         }
     }
@@ -511,7 +511,7 @@ private fun ChatBubble(
     message: ChatMessage,
     loadPhoto: suspend (String) -> String?,
     onLongPress: () -> Unit,
-    openExpense: () -> Unit,
+    openCard: (RmRoutes.Feature) -> Unit,
 ) {
     val theme = MaterialTheme.colorScheme
     val content = message.content
@@ -556,8 +556,10 @@ private fun ChatBubble(
             }
             val actionsLabel = stringResource(R.string.chat_message_actions)
             val currentLongPress by rememberUpdatedState(onLongPress)
-            val gestures = if (message.expense != null) {
-                Modifier.combinedClickable(onClick = openExpense, onLongClickLabel = actionsLabel, onLongClick = onLongPress)
+            val card = message.poll?.let { RmRoutes.PollDetail(it.id) }
+                ?: message.expense?.let { RmRoutes.ExpenseDetail(it.id) }
+            val gestures = if (card != null) {
+                Modifier.combinedClickable(onClick = { openCard(card) }, onLongClickLabel = actionsLabel, onLongClick = onLongPress)
             } else {
                 Modifier.pointerInput(message.id) { detectTapGestures(onLongPress = { currentLongPress() }) }
                     .semantics { onLongClick(actionsLabel) { currentLongPress(); true } }
@@ -575,6 +577,20 @@ private fun ChatBubble(
                     )
                 }
                 message.expense?.let { ChatExpenseCard(it) }
+                message.poll?.let { poll ->
+                    Column(
+                        Modifier.width(232.dp).background(theme.surface, shape).padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Text(stringResource(R.string.poll_tab), color = theme.primary, style = MaterialTheme.typography.labelMedium)
+                        Text(poll.question, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            stringResource(R.string.poll_votes, poll.voterCount),
+                            color = RoomMateTheme.colors.textSecondary,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
                 if (message.type == "EXPENSE_CARD" && message.expense == null) {
                     // The server drops the details of a deleted expense.
                     Text(

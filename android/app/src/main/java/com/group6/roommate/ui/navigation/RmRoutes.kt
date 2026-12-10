@@ -44,6 +44,8 @@ internal object RmRoutes {
 
     @Serializable data object Home : Feature
     @Serializable data object BoardAndPolls : Feature
+    @Serializable data class NewPoll(val fromChat: Boolean = false) : Feature
+    @Serializable data class PollDetail(val pollId: String) : Feature
     @Serializable data object AssetLoans : Feature
     @Serializable data object Issues : Feature
 

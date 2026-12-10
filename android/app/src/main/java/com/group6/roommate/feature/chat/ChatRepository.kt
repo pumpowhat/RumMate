@@ -50,6 +50,7 @@ internal data class ChatMessage(
     val reactions: List<ChatReaction> = emptyList(),
     val pin: ChatPin? = null,
     val expense: ChatExpense? = null,
+    val poll: ChatPoll? = null,
 )
 
 @Serializable
@@ -60,6 +61,9 @@ internal data class ChatPin(val pinnedByMemberId: String, val pinnedAt: String)
 
 @Serializable
 internal data class ChatExpense(val id: String, val title: String, val amount: Long, val payerName: String)
+
+@Serializable
+internal data class ChatPoll(val id: String, val question: String, val voterCount: Int)
 
 @Serializable
 internal data class PinnedChatMessage(
