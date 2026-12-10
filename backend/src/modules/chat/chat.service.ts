@@ -31,9 +31,11 @@ import {
   messageAttachments,
   messageReactions,
   messages,
+  polls,
   roomMembers,
   rooms,
   users,
+  votes,
 } from '../../database/schema/index.js';
 import type {
   ChatStateDto,
@@ -185,9 +187,36 @@ export class ChatService {
       );
       return message;
     });
+    this.publishNewMessage(message);
+    return message;
+  }
+
+  async insertPollCard(
+    tx: Transaction,
+    member: RoomMembership,
+    pollId: string,
+  ) {
+    const [{ id }] = await tx
+      .insert(messages)
+      .values({
+        roomId: member.roomId,
+        senderMemberId: member.id,
+        type: 'POLL_CARD',
+        pollId,
+      })
+      .returning({ id: messages.id });
+    const [message] = await this.readMessages(
+      tx,
+      member,
+      eq(messages.id, id),
+      1,
+    );
+    return message;
+  }
+
+  publishNewMessage(message: MessageDto) {
     const { isMine: _isMine, ...payload } = message;
     this.events.publish('message:new', payload);
-    return message;
   }
 
   async react(userId: string, id: string, emoji: string) {
@@ -342,13 +371,19 @@ export class ChatService {
       .select({
         id: messages.id,
         type: messages.type,
-        content: messages.content,
+        content: sql<
+          string | null
+        >`coalesce(${messages.content}, ${polls.question})`,
         expenseTitle: expenses.title,
       })
       .from(messages)
       .leftJoin(
         expenses,
         and(eq(expenses.id, messages.expenseId), isNull(expenses.deletedAt)),
+      )
+      .leftJoin(
+        polls,
+        and(eq(polls.roomId, messages.roomId), eq(polls.id, messages.pollId)),
       )
       .where(
         and(
@@ -411,6 +446,11 @@ export class ChatService {
           avatarUrl: users.avatarUrl,
         },
         replyTo: { id: reply.id, type: reply.type, content: reply.content },
+        pollId: polls.id,
+        pollQuestion: polls.question,
+        pollVoterCount: sql<number>`case when ${polls.id} is not null then
+          (select count(distinct ${votes.memberId})::int from ${votes}
+           where ${votes.pollId} = ${polls.id}) else 0 end`,
         expense: {
           id: expenses.id,
           title: expenses.title,
@@ -425,6 +465,10 @@ export class ChatService {
       .leftJoin(
         expenses,
         and(eq(expenses.id, messages.expenseId), isNull(expenses.deletedAt)),
+      )
+      .leftJoin(
+        polls,
+        and(eq(polls.roomId, messages.roomId), eq(polls.id, messages.pollId)),
       )
       .leftJoin(expensePayer, eq(expensePayer.id, expenses.payerMemberId))
       .leftJoin(expensePayerUser, eq(expensePayerUser.id, expensePayer.userId))
@@ -466,7 +510,16 @@ export class ChatService {
     const attachmentsByMessage = groupByMessage(attachments);
     const reactionsByMessage = groupByMessage(reactions);
     return rows.map(
-      ({ pinnedAt, pinnedByMemberId, sender, expense, ...message }) => ({
+      ({
+        pinnedAt,
+        pinnedByMemberId,
+        sender,
+        expense,
+        pollId,
+        pollQuestion,
+        pollVoterCount,
+        ...message
+      }) => ({
         ...message,
         sender:
           sender?.memberId && sender.userId && sender.displayName != null
@@ -487,6 +540,14 @@ export class ChatService {
               title: expense.title,
               amount: expense.amount,
               payerName: expense.payerName,
+            },
+          }),
+        ...(pollId &&
+          pollQuestion != null && {
+            poll: {
+              id: pollId,
+              question: pollQuestion,
+              voterCount: pollVoterCount,
             },
           }),
         pin:
