@@ -17,7 +17,7 @@ import {
 } from 'class-validator';
 import { messageType } from '../../database/schema/enums.js';
 
-const sendableTypes = ['TEXT', 'IMAGE'] as const;
+const sendableTypes = ['TEXT', 'IMAGE', 'EXPENSE_CARD'] as const;
 
 export class ListMessagesDto {
   @ApiPropertyOptional({
@@ -63,6 +63,14 @@ export class SendMessageDto {
   @IsUUID(undefined, { each: true })
   @ArrayUnique((id: unknown) => String(id).toLowerCase())
   fileIds?: string[];
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Required for EXPENSE_CARD',
+  })
+  @IsOptional()
+  @IsUUID()
+  expenseId?: string;
 
   @ApiPropertyOptional({ format: 'uuid' })
   @IsOptional()
@@ -131,6 +139,20 @@ export class MessagePinDto {
   pinnedAt: Date;
 }
 
+class MessageExpenseDto {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  title: string;
+
+  @ApiProperty({ type: 'integer' })
+  amount: number;
+
+  @ApiProperty()
+  payerName: string;
+}
+
 export class MessageDto extends ReplyDto {
   @ApiProperty({ format: 'uuid' })
   roomId: string;
@@ -155,6 +177,9 @@ export class MessageDto extends ReplyDto {
 
   @ApiProperty({ type: MessagePinDto, nullable: true })
   pin: MessagePinDto | null;
+
+  @ApiPropertyOptional({ type: MessageExpenseDto })
+  expense?: MessageExpenseDto;
 }
 
 export class ReadStateDto {
@@ -163,4 +188,34 @@ export class ReadStateDto {
 
   @ApiProperty({ format: 'date-time', type: String })
   updatedAt: Date;
+}
+
+export class ChatReaderDto extends ReadStateDto {
+  @ApiProperty({ format: 'uuid' })
+  memberId: string;
+
+  @ApiProperty()
+  displayName: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  avatarUrl: string | null;
+}
+
+export class PinnedMessageDto extends ReplyDto {
+  @ApiProperty({ type: String, nullable: true })
+  expenseTitle: string | null;
+}
+
+export class ChatStateDto {
+  @ApiProperty({ format: 'uuid' })
+  memberId: string;
+
+  @ApiProperty()
+  canPin: boolean;
+
+  @ApiProperty({ type: PinnedMessageDto, nullable: true })
+  pinnedMessage: PinnedMessageDto | null;
+
+  @ApiProperty({ type: [ChatReaderDto] })
+  readers: ChatReaderDto[];
 }
