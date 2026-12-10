@@ -4,11 +4,13 @@ import { ChatGateway } from './chat.gateway.js';
 const roomId = '7f1c2a3e-1d2b-4c5d-8e9f-0a1b2c3d4e5f';
 
 function setUp(query: () => Promise<{ userId: string }[]>) {
-  const socket = { data: { userId: 'u1' }, leave: vi.fn() };
+  const socket = { id: 's1', data: { userId: 'u1' }, leave: vi.fn() };
+  const subscribers = new Set([socket.id]);
   const emit = vi.fn();
   const namespace = {
+    adapter: { rooms: new Map([[`chat:${roomId}`, subscribers]]) },
     in: () => ({ fetchSockets: () => Promise.resolve([socket]) }),
-    to: () => ({ emit }),
+    to: vi.fn(() => ({ emit })),
     use: vi.fn(),
   };
   const db = { select: () => ({ from: () => ({ where: query }) }) };
@@ -26,7 +28,7 @@ function setUp(query: () => Promise<{ userId: string }[]>) {
     )
     .mockImplementation(() => undefined);
   const flush = () => (gateway as unknown as { outbox: Promise<void> }).outbox;
-  return { gateway, emit, socket, logger, flush };
+  return { gateway, emit, socket, logger, flush, namespace, subscribers };
 }
 
 describe('ChatGateway.publish', () => {
@@ -49,6 +51,24 @@ describe('ChatGateway.publish', () => {
     expect(socket.leave).not.toHaveBeenCalled();
   });
 
+  it('targets only checked sockets that are still subscribed', async () => {
+    const { gateway, namespace, subscribers, flush } = setUp(() => {
+      subscribers.add('joined-during-check');
+      return Promise.resolve([{ userId: 'u1' }]);
+    });
+    const read = { roomId, reader: { memberId: 'm1' } } as never;
+    gateway.publish('message:read', read);
+    await flush();
+
+    expect(namespace.to).toHaveBeenCalledExactlyOnceWith(['s1']);
+
+    subscribers.delete('s1');
+    gateway.publish('message:read', read);
+    await flush();
+
+    expect(namespace.to).toHaveBeenCalledOnce();
+  });
+
   it('removes former members from the topic before sending', async () => {
     const { gateway, emit, socket, flush } = setUp(() => Promise.resolve([]));
     gateway.publish('message:read', {
@@ -57,6 +77,6 @@ describe('ChatGateway.publish', () => {
     } as never);
     await flush();
     expect(socket.leave).toHaveBeenCalledWith(`chat:${roomId}`);
-    expect(emit).toHaveBeenCalledOnce();
+    expect(emit).not.toHaveBeenCalled();
   });
 });

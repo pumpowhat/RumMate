@@ -144,17 +144,22 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection {
     // An event goes out only once its recipients are checked; if the check fails, it is dropped
     // rather than sent to sockets that may have lost access, and later events still go out.
     this.outbox = this.outbox
-      .then(() => this.dropFormerMembers(roomId))
-      .then(() => {
-        this.namespace?.to(topic(roomId)).emit(event, ...args);
+      .then(async () => {
+        const namespace = this.namespace;
+        if (!namespace) return;
+        const recipients = await this.checkedRecipients(namespace, roomId);
+        // The adapter is local. Check current subscriptions and emit in the same turn.
+        const subscribers = namespace.adapter.rooms.get(topic(roomId));
+        const ids = recipients.filter((id) => subscribers?.has(id));
+        if (ids.length) namespace.to(ids).emit(event, ...args);
       })
       .catch((error: unknown) => this.logger.error(error));
   }
 
-  /** Members who left or were removed stop getting the room's events, whichever path ended their membership. */
-  private async dropFormerMembers(roomId: string) {
-    const sockets = await this.namespace?.in(topic(roomId)).fetchSockets();
-    if (!sockets?.length) return;
+  private async checkedRecipients(namespace: ChatNamespace, roomId: string) {
+    const room = topic(roomId);
+    const sockets = await namespace.in(room).fetchSockets();
+    if (!sockets.length) return [];
     const userIds = [...new Set(sockets.map((socket) => socket.data.userId))];
     const active = await this.db
       .select({ userId: roomMembers.userId })
@@ -167,8 +172,11 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection {
         ),
       );
     const stillIn = new Set(active.map(({ userId }) => userId));
+    const recipients: string[] = [];
     for (const socket of sockets) {
-      if (!stillIn.has(socket.data.userId)) socket.leave(topic(roomId));
+      if (stillIn.has(socket.data.userId)) recipients.push(socket.id);
+      else socket.leave(room);
     }
+    return recipients;
   }
 }
