@@ -52,6 +52,9 @@ import com.group6.roommate.feature.chore.ChoresScreen
 import com.group6.roommate.feature.expense.ExpenseDetailScreen
 import com.group6.roommate.feature.expense.ExpenseFormScreen
 import com.group6.roommate.feature.expense.ExpensesScreen
+import com.group6.roommate.feature.poll.PollDetailScreen
+import com.group6.roommate.feature.poll.PollFormScreen
+import com.group6.roommate.feature.poll.PollsBoardScreen
 import com.group6.roommate.feature.home.HomeScreen
 import com.group6.roommate.feature.invite.InviteScreen
 import com.group6.roommate.feature.room.MemberPermissionsScreen
@@ -213,7 +216,21 @@ private fun RoomTabsHost(
             }
             navigation<RmRoutes.HomeTab>(startDestination = RmRoutes.Home) {
                 roomPage<RmRoutes.Home>(R.string.nav_home_title, theme) { HomeScreen(open) }
-                roomPage<RmRoutes.BoardAndPolls>(R.string.nav_board_and_polls, theme, back)
+                roomPage<RmRoutes.BoardAndPolls>(R.string.nav_board_and_polls, theme, back) {
+                    if (room.roomId != DEMO_ROOM_ID) {
+                        PollsBoardScreen(
+                            room.roomId,
+                            onCreate = { open(RmRoutes.NewPoll()) },
+                            onDetail = { open(RmRoutes.PollDetail(it)) },
+                        )
+                    }
+                }
+                roomPageOf<RmRoutes.NewPoll>(R.string.poll_new, theme, back) { route ->
+                    PollFormScreen(room.roomId, route.fromChat, onDone = back)
+                }
+                roomPageOf<RmRoutes.PollDetail>(R.string.poll_detail, theme, back) { route ->
+                    PollDetailScreen(room.roomId, route.pollId)
+                }
                 roomPage<RmRoutes.AssetLoans>(R.string.nav_asset_loans, theme, back)
                 roomPage<RmRoutes.Issues>(R.string.nav_issues, theme, back)
             }
