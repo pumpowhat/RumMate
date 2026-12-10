@@ -24,7 +24,7 @@ class AnnouncementsRepositoryTest {
             .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
             .build()
         val call = ApiCall(json)
-        AnnouncementsRepository(retrofit, call, ChatRepository(retrofit, call))
+        AnnouncementsRepository(retrofit, call, ChatRepository(retrofit, call, json))
     }
 
     private val feed = "/api/v1/rooms/r1/announcements"
