@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -36,6 +37,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -65,6 +67,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
@@ -507,6 +510,44 @@ private fun ChatExpenseCard(expense: ChatExpense) {
 }
 
 @Composable
+private fun ChatPollCard(poll: ChatPoll, shape: RoundedCornerShape) {
+    val theme = MaterialTheme.colorScheme
+    val colors = RoomMateTheme.colors
+    Surface(
+        modifier = Modifier.width(252.dp),
+        shape = shape,
+        color = theme.surface,
+        border = BorderStroke(1.dp, colors.separator),
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_chat_poll),
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = colors.accent,
+                )
+                Text(
+                    stringResource(R.string.poll_tab).uppercase(),
+                    color = colors.accent,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            Text(poll.question, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(
+                stringResource(R.string.poll_votes, poll.voterCount),
+                color = colors.textSecondary,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+}
+
+@Composable
 private fun ChatBubble(
     message: ChatMessage,
     loadPhoto: suspend (String) -> String?,
@@ -534,8 +575,8 @@ private fun ChatBubble(
     val shape = RoundedCornerShape(
         topStart = radius,
         topEnd = radius,
-        bottomStart = if (mine) radius else 5.dp,
-        bottomEnd = if (mine) 5.dp else radius,
+        bottomStart = if (mine || message.poll != null) radius else 5.dp,
+        bottomEnd = if (mine && message.poll == null) 5.dp else radius,
     )
     val senderName = message.sender?.displayName.orEmpty()
     Row(
@@ -577,20 +618,7 @@ private fun ChatBubble(
                     )
                 }
                 message.expense?.let { ChatExpenseCard(it) }
-                message.poll?.let { poll ->
-                    Column(
-                        Modifier.width(232.dp).background(theme.surface, shape).padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        Text(stringResource(R.string.poll_tab), color = theme.primary, style = MaterialTheme.typography.labelMedium)
-                        Text(poll.question, style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            stringResource(R.string.poll_votes, poll.voterCount),
-                            color = RoomMateTheme.colors.textSecondary,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                }
+                message.poll?.let { ChatPollCard(it, shape) }
                 if (message.type == "EXPENSE_CARD" && message.expense == null) {
                     // The server drops the details of a deleted expense.
                     Text(
