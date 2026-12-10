@@ -70,11 +70,15 @@ def find(label, tries=5):
     raise AssertionError(f"{label!r} missing from {labels!r}")
 
 
-def tap(label, last=False, tries=5):
-    nodes = find(label, tries)
-    x1, y1, x2, y2 = map(int, re.findall(r"\d+", nodes[-1 if last else 0].get("bounds")))
+def tap_node(node):
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
     adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
     time.sleep(0.6)
+
+
+def tap(label, last=False, tries=5):
+    nodes = find(label, tries)
+    tap_node(nodes[-1 if last else 0])
 
 
 def field(label, text):
@@ -134,12 +138,13 @@ field("Lựa chọn 1", "Kitchen")
 field("Lựa chọn 2", "Hallway")
 tap("Cho chọn nhiều")
 tap("Chọn ngày hết hạn")
-for day in ("28", "27", "26"):
-    try:
-        tap(day, tries=1)
-        break
-    except AssertionError:
-        continue
+dates = [
+    node for node in xml().iter("node")
+    if node.get("enabled") == "true" and node.get("clickable") == "true"
+    and re.search(r"\b\d{1,2}, \d{4}$", node.get("content-desc", ""))
+]
+assert dates, "No selectable deadline visible"
+tap_node(dates[-1])
 tap("Chọn ngày")
 try:
     tap("Tạo", tries=1)
