@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="board_announcements">Thông báo</string>
+    <string name="board_polls">Biểu quyết</string>
+    <string name="board_polls_pending">Tab Biểu quyết chưa khả dụng.</string>
+    <string name="announcement_create">Đăng thông báo</string>
+    <string name="announcement_empty">Chưa có thông báo nào.</string>
+    <string name="announcement_feed_failed">Không tải được thông báo.</string>
+    <string name="announcement_more">Xem thêm</string>
+    <string name="announcement_pinned">Đã ghim</string>
+    <string name="announcement_actions">Thao tác thông báo</string>
+    <string name="announcement_edit">Sửa thông báo</string>
+    <string name="announcement_pin">Ghim</string>
+    <string name="announcement_unpin">Bỏ ghim</string>
+    <string name="announcement_delete">Xoá</string>
+    <string name="announcement_delete_confirm">Xoá thông báo này?</string>
+    <string name="announcement_read_count">Đã đọc %1$d/%2$d</string>
+    <string name="announcement_readers">Người đã đọc</string>
+    <string name="announcement_no_readers">Chưa có ai đọc.</string>
+    <string name="announcement_readers_failed">Không tải được danh sách người đã đọc.</string>
+    <string name="announcement_photo">Ảnh thông báo</string>
+    <string name="announcement_pick_photo">Thêm ảnh</string>
+    <string name="announcement_remove_photo">Bỏ ảnh</string>
+    <string name="announcement_photo_failed">Không tải được ảnh.</string>
+    <string name="announcement_title">Tiêu đề (không bắt buộc)</string>
+    <string name="announcement_content">Nội dung</string>
+    <string name="announcement_submit">Đăng</string>
+    <string name="announcement_save">Lưu</string>
+    <string name="announcement_close">Đóng</string>
+    <string name="announcement_gone">Thông báo đã bị xoá</string>
+    <string name="announcement_action_failed">Thao tác chưa thành công. Vui lòng thử lại.</string>
+    <string name="announcement_upload_failed">Không tải được ảnh, thử lại</string>
+</resources>
