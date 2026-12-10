@@ -4,6 +4,10 @@ on:
   push:
     branches: [test/f9-polls-acceptance]
 
+concurrency:
+  group: f9-android-acceptance
+  cancel-in-progress: true
+
 permissions:
   contents: read
 

@@ -141,7 +141,7 @@ tap("Chọn ngày hết hạn")
 dates = [
     node for node in xml().iter("node")
     if node.get("enabled") == "true" and node.get("clickable") == "true"
-    and re.search(r"\b\d{1,2}, \d{4}$", node.get("content-desc", ""))
+    and re.search(r"\b\d{1,2}, \d{4}$", (node.get("text") or node.get("content-desc") or ""))
 ]
 assert dates, "No selectable deadline visible"
 tap_node(dates[-1])
