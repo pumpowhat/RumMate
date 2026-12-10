@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.group6.roommate.R
 import com.group6.roommate.core.util.formatVnd
+import com.group6.roommate.feature.balance.MyBalanceCard
 import com.group6.roommate.ui.components.RmButton
 import com.group6.roommate.ui.components.RmButtonVariant
 import com.group6.roommate.ui.components.RmListGroup
@@ -39,6 +40,7 @@ internal fun ExpensesScreen(roomId: String, open: (RmRoutes.Feature) -> Unit, mo
 
     RoomPageColumn {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            MyBalanceCard(roomId)
             // Equal heights even when the longer label wraps at large font sizes.
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 RmButton(stringResource(R.string.expense_add), { open(RmRoutes.NewExpense) }, Modifier.weight(1f).fillMaxHeight())
