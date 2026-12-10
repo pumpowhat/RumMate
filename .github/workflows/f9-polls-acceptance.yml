@@ -37,6 +37,8 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
       - name: Build backend and migrate test database
         working-directory: backend
         run: |
@@ -45,7 +47,7 @@ jobs:
           npm run db:migrate
       - name: Build and verify integrated Android
         working-directory: android
-        run: ./gradlew assembleDebug testDebugUnitTest lintDebug --console=plain
+        run: ./gradlew assembleDebug testDebugUnitTest lintDebug --console=plain --build-cache
       - name: Grant emulator access to KVM
         run: sudo setfacl -m "u:$(id -un):rw" /dev/kvm
       - name: Run polls and announcements against NestJS and PostgreSQL

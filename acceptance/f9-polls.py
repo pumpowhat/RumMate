@@ -59,9 +59,13 @@ def xml():
 def find(label, tries=5):
     for _ in range(tries):
         tree = xml()
-        nodes = [n for n in tree.iter("node") if label in (n.get("text"), n.get("content-desc"))]
-        if nodes:
-            return nodes
+        nodes = list(tree.iter("node"))
+        exact = [n for n in nodes if label in (n.get("text"), n.get("content-desc"))]
+        if exact:
+            return exact
+        merged = [n for n in nodes if any(label in (n.get(key) or "").splitlines() for key in ("text", "content-desc"))]
+        if merged:
+            return merged
     labels = sorted({s for n in tree.iter("node") for s in (n.get("text"), n.get("content-desc")) if s})
     raise AssertionError(f"{label!r} missing from {labels!r}")
 
@@ -137,7 +141,12 @@ for day in ("28", "27", "26"):
     except AssertionError:
         continue
 tap("Chọn ngày")
-tap("Tạo")
+try:
+    tap("Tạo", tries=1)
+except AssertionError:
+    width, height = map(int, re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))[-1])
+    adb("shell", "input", "swipe", str(width // 2), str(height * 3 // 4), str(width // 2), str(height // 2), "350")
+    tap("Tạo")
 tap("Cleanup teams")
 tap("Kitchen")
 tap("Hallway")
