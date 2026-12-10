@@ -1,6 +1,6 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { CursorPage } from '../../common/dto/cursor-page.dto.js';
 import type { RoomMembership } from '../../common/guards/access.types.js';
 import { decodeCursor, encodeCursor } from '../../common/utils/cursor.js';
@@ -53,6 +53,8 @@ const settlementCreatedAt = sql<string>`to_char(${settlements.createdAt} at time
 
 @Injectable()
 export class BalancesService {
+  private readonly logger = new Logger(BalancesService.name);
+
   constructor(@InjectDrizzle() private readonly db: Database) {}
 
   /** Every active member's balance, plus former members who still have one. */
@@ -206,33 +208,47 @@ export class BalancesService {
 
   /**
    * Saves a `PERIOD` snapshot of every active room's balances and suggested
-   * transfers for `month` (`YYYY-MM`). A room that already has one for that
-   * month keeps it, so running twice changes nothing. Returns how many were saved.
+   * transfers for `month` (`YYYY-MM`), or only of `roomIds` when given. A room
+   * that already has one for that month keeps it, so running twice changes
+   * nothing. A room that fails is logged and skipped, so it does not stop the
+   * others. Returns how many were saved.
    */
-  async snapshotPeriod(month: string): Promise<number> {
+  async snapshotPeriod(month: string, roomIds?: string[]): Promise<number> {
     const { from, to } = monthRange(month);
     const active = await this.db
       .select({ id: rooms.id })
       .from(rooms)
-      .where(eq(rooms.status, 'ACTIVE'));
+      .where(
+        and(
+          eq(rooms.status, 'ACTIVE'),
+          roomIds ? inArray(rooms.id, roomIds) : undefined,
+        ),
+      );
     let saved = 0;
     for (const room of active) {
-      const balances = (await this.roomBalances(room.id)).map(
-        ({ memberId, net }) => ({ memberId, net }),
-      );
-      const inserted = await this.db
-        .insert(settlements)
-        .values({
-          roomId: room.id,
-          kind: 'PERIOD',
-          periodStart: from,
-          periodEnd: to,
-          balances,
-          transfers: settleUp(balances),
-        })
-        .onConflictDoNothing()
-        .returning({ id: settlements.id });
-      saved += inserted.length;
+      try {
+        const balances = (await this.roomBalances(room.id)).map(
+          ({ memberId, net }) => ({ memberId, net }),
+        );
+        const inserted = await this.db
+          .insert(settlements)
+          .values({
+            roomId: room.id,
+            kind: 'PERIOD',
+            periodStart: from,
+            periodEnd: to,
+            balances,
+            transfers: settleUp(balances),
+          })
+          .onConflictDoNothing()
+          .returning({ id: settlements.id });
+        saved += inserted.length;
+      } catch (error) {
+        this.logger.error(
+          `Could not save the ${month} reconciliation of room ${room.id}`,
+          error instanceof Error ? error.stack : String(error),
+        );
+      }
     }
     return saved;
   }
