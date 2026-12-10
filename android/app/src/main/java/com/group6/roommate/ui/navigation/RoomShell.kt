@@ -47,6 +47,7 @@ import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.group6.roommate.R
+import com.group6.roommate.feature.announcement.BoardAndPollsScreen
 import com.group6.roommate.feature.balance.BalanceDetailsScreen
 import com.group6.roommate.feature.balance.SettleUpScreen
 import com.group6.roommate.feature.chat.ChatScreen
@@ -222,7 +223,9 @@ private fun RoomTabsHost(
             }
             navigation<RmRoutes.HomeTab>(startDestination = RmRoutes.Home) {
                 roomPage<RmRoutes.Home>(R.string.nav_home_title, theme) { HomeScreen(open) }
-                roomPage<RmRoutes.BoardAndPolls>(R.string.nav_board_and_polls, theme, back)
+                roomPage<RmRoutes.BoardAndPolls>(R.string.nav_board_and_polls, theme, back) {
+                    if (room.roomId != DEMO_ROOM_ID) BoardAndPollsScreen(room.roomId)
+                }
                 roomPage<RmRoutes.AssetLoans>(R.string.nav_asset_loans, theme, back)
                 roomPage<RmRoutes.Issues>(R.string.nav_issues, theme, back)
             }

@@ -10,6 +10,7 @@ import com.group6.roommate.core.auth.AuthInterceptor
 import com.group6.roommate.core.auth.RefreshApi
 import com.group6.roommate.core.auth.TokenAuthenticator
 import com.group6.roommate.core.auth.TokenStore
+import com.group6.roommate.feature.room.RoomDirectoryCache
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -46,6 +47,13 @@ object NetworkModule {
     @Provides
     @Singleton
     fun json(): Json = Json { ignoreUnknownKeys = true }
+
+    @Provides
+    @Singleton
+    internal fun roomDirectory(@ApplicationContext context: Context, tokens: TokenStore, json: Json) =
+        RoomDirectoryCache(PreferenceDataStoreFactory.create {
+            context.noBackupFilesDir.resolve("room_directory.preferences_pb")
+        }, tokens, json)
 
     @Provides
     @Singleton

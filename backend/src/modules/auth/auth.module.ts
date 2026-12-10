@@ -40,6 +40,6 @@ import { SessionService } from './session.service.js';
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
   ],
-  exports: [JwtModule],
+  exports: [JwtModule, JwtStrategy],
 })
 export class AuthModule {}

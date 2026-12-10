@@ -25,7 +25,7 @@ class ChatRepositoryTest {
         val retrofit = Retrofit.Builder().baseUrl(server.url("/api/v1/"))
             .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
             .build()
-        ChatRepository(retrofit, ApiCall(json))
+        ChatRepository(retrofit, ApiCall(json), json)
     }
 
     @Test
@@ -69,6 +69,27 @@ class ChatRepositoryTest {
 
     private fun response(body: String, status: Int = 200) {
         server.enqueue(MockResponse().setResponseCode(status).setHeader("Content-Type", "application/json").setBody(body))
+    }
+
+    @Test
+    fun readsExpenseCardAndUsesRestForChatActions() = runBlocking<Unit> {
+        response("""[{"id":"m1","type":"EXPENSE_CARD","createdAt":"2026-12-08T08:00:00.000Z","expense":{"id":"e1","title":"Tiền điện","amount":450000,"payerName":"An"}}]""")
+        response("""{"memberId":"an","canPin":true,"readers":[]}""")
+        response("""{"reaction":{"memberId":"an","emoji":"👍"}}""")
+        response("""{"pin":null}""")
+        response("""{"lastReadMessageId":"m1"}""")
+
+        assertEquals(ChatExpense("e1", "Tiền điện", 450_000, "An"), (chat.messages("r1") as ApiResult.Success).value?.single()?.expense)
+        assertTrue((chat.state("r1") as ApiResult.Success).value?.canPin == true)
+        assertEquals(ChatReaction("an", "👍"), (chat.react("m1", "👍") as ApiResult.Success).value?.reaction)
+        assertTrue(chat.pin("m1") is ApiResult.Success)
+        assertTrue(chat.markRead("r1", "m1") is ApiResult.Success)
+
+        next("GET", "/api/v1/rooms/r1/messages?limit=20")
+        next("GET", "/api/v1/rooms/r1/messages/state")
+        assertEquals("""{"emoji":"👍"}""", next("POST", "/api/v1/messages/m1/reactions").body.readUtf8())
+        next("POST", "/api/v1/messages/m1/pin")
+        assertEquals("""{"lastReadMessageId":"m1"}""", next("POST", "/api/v1/rooms/r1/messages/read").body.readUtf8())
     }
 
     private fun next(method: String, path: String): RecordedRequest {
