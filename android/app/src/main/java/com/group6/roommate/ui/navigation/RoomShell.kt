@@ -225,7 +225,7 @@ private fun RoomTabsHost(
                         )
                     }
                 }
-                roomPageOf<RmRoutes.NewPoll>(R.string.poll_new, theme, back) { route ->
+                roomPageOf<RmRoutes.NewPoll>(R.string.poll_new, theme, back, compact = true) { route ->
                     PollFormScreen(room.roomId, route.fromChat, onDone = back)
                 }
                 roomPageOf<RmRoutes.PollDetail>(R.string.poll_detail, theme, back) { route ->
@@ -267,11 +267,12 @@ private inline fun <reified T : RmRoutes.Feature> NavGraphBuilder.roomPageOf(
     @StringRes title: Int,
     theme: ThemeControls,
     noinline back: (() -> Unit)?,
+    compact: Boolean = false,
     noinline content: @Composable (T) -> Unit,
 ) {
     composable<T> { entry ->
         val route = entry.toRoute<T>()
-        RoomPage(title, theme, back, { content(route) })
+        RoomPage(title, theme, back, { content(route) }, compact)
     }
 }
 
