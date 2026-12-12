@@ -55,6 +55,9 @@ import com.group6.roommate.feature.chore.ChoresScreen
 import com.group6.roommate.feature.expense.ExpenseDetailScreen
 import com.group6.roommate.feature.expense.ExpenseFormScreen
 import com.group6.roommate.feature.expense.ExpensesScreen
+import com.group6.roommate.feature.poll.PollDetailScreen
+import com.group6.roommate.feature.poll.PollFormScreen
+import com.group6.roommate.feature.poll.PollsTab
 import com.group6.roommate.feature.home.HomeScreen
 import com.group6.roommate.feature.invite.InviteScreen
 import com.group6.roommate.feature.room.MemberPermissionsScreen
@@ -224,7 +227,21 @@ private fun RoomTabsHost(
             navigation<RmRoutes.HomeTab>(startDestination = RmRoutes.Home) {
                 roomPage<RmRoutes.Home>(R.string.nav_home_title, theme) { HomeScreen(open) }
                 roomPage<RmRoutes.BoardAndPolls>(R.string.nav_board_and_polls, theme, back) {
-                    if (room.roomId != DEMO_ROOM_ID) BoardAndPollsScreen(room.roomId)
+                    if (room.roomId != DEMO_ROOM_ID) {
+                        BoardAndPollsScreen(room.roomId) {
+                            PollsTab(
+                                room.roomId,
+                                onCreate = { open(RmRoutes.NewPoll()) },
+                                onDetail = { open(RmRoutes.PollDetail(it)) },
+                            )
+                        }
+                    }
+                }
+                roomPageOf<RmRoutes.NewPoll>(R.string.poll_new, theme, back, compact = true) { route ->
+                    PollFormScreen(room.roomId, route.fromChat, onDone = back)
+                }
+                roomPageOf<RmRoutes.PollDetail>(R.string.poll_detail, theme, back) { route ->
+                    PollDetailScreen(room.roomId, route.pollId)
                 }
                 roomPage<RmRoutes.AssetLoans>(R.string.nav_asset_loans, theme, back)
                 roomPage<RmRoutes.Issues>(R.string.nav_issues, theme, back)
@@ -262,11 +279,12 @@ private inline fun <reified T : RmRoutes.Feature> NavGraphBuilder.roomPageOf(
     @StringRes title: Int,
     theme: ThemeControls,
     noinline back: (() -> Unit)?,
+    compact: Boolean = false,
     noinline content: @Composable (T) -> Unit,
 ) {
     composable<T> { entry ->
         val route = entry.toRoute<T>()
-        RoomPage(title, theme, back, { content(route) })
+        RoomPage(title, theme, back, { content(route) }, compact)
     }
 }
 

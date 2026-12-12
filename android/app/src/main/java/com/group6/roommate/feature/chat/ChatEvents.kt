@@ -35,6 +35,14 @@ internal sealed interface ChatEvent {
 
     @Serializable
     data class Read(val roomId: String, val reader: ChatReader) : ChatEvent
+
+    @Serializable
+    data class PollUpdated(
+        val roomId: String,
+        val pollId: String,
+        val status: String,
+        val voterCount: Int,
+    ) : ChatEvent
 }
 
 /**
@@ -69,6 +77,10 @@ internal fun ChatState.applyEvent(event: ChatEvent): ChatState = when (event) {
         if (previous != null && previous.updatedAt > event.reader.updatedAt) this
         else copy(room = room?.copy(readers = room.readers.filterNot { it.memberId == event.reader.memberId } + event.reader))
     }
+    is ChatEvent.PollUpdated -> copy(messages = messages.map { message ->
+        val poll = message.poll
+        if (poll?.id == event.pollId) message.copy(poll = poll.copy(voterCount = event.voterCount)) else message
+    })
     ChatEvent.Joined, is ChatEvent.Disconnected -> this
 }
 
@@ -127,6 +139,7 @@ internal fun chatEvents(url: HttpUrl, roomId: String, token: String, json: Json)
     event("message:reaction") { json.decodeFromString<ChatEvent.Reaction>(it).takeIf { it.roomId == roomId } }
     event("message:pin") { json.decodeFromString<ChatEvent.Pin>(it).takeIf { it.roomId == roomId } }
     event("message:read") { json.decodeFromString<ChatEvent.Read>(it).takeIf { it.roomId == roomId } }
+    event("poll:updated") { json.decodeFromString<ChatEvent.PollUpdated>(it).takeIf { it.roomId == roomId } }
     socket.connect()
     awaitClose {
         socket.off()

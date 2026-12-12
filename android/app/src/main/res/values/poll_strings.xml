@@ -1,0 +1,32 @@
+<resources>
+    <string name="poll_tab">Biểu quyết</string>
+    <string name="poll_new">Tạo biểu quyết</string>
+    <string name="poll_detail">Chi tiết biểu quyết</string>
+    <string name="poll_empty">Phòng chưa có cuộc biểu quyết nào.</string>
+    <string name="poll_more">Xem biểu quyết cũ hơn</string>
+    <string name="poll_open">Đang mở</string>
+    <string name="poll_closed">Đã đóng</string>
+    <string name="poll_vote">Bỏ phiếu</string>
+    <string name="poll_withdraw">Rút phiếu</string>
+    <string name="poll_close">Đóng biểu quyết</string>
+    <string name="poll_close_confirm">Đóng biểu quyết này?</string>
+    <string name="poll_close_message">Các thành viên sẽ không thể thay đổi lá phiếu sau khi đóng.</string>
+    <string name="poll_cancel">Hủy</string>
+    <string name="poll_votes">%1$d phiếu</string>
+    <string name="poll_participation">Đã bỏ phiếu %1$d/%2$d</string>
+    <string name="poll_deadline_value">Hạn chót %1$s</string>
+    <string name="poll_deadline_note">Biểu quyết kết thúc lúc 23:59 ngày đã chọn theo giờ Việt Nam.</string>
+    <string name="poll_failed">Không tải hoặc lưu được biểu quyết. Vui lòng thử lại.</string>
+    <string name="poll_already_closed">Biểu quyết đã đóng.</string>
+    <string name="poll_no_access">Bạn không có quyền truy cập biểu quyết của phòng này.</string>
+    <string name="poll_retry">Thử lại</string>
+    <string name="poll_question">Câu hỏi</string>
+    <string name="poll_option">Lựa chọn %1$d</string>
+    <string name="poll_remove_option">Xóa lựa chọn %1$d</string>
+    <string name="poll_add_option">Thêm lựa chọn</string>
+    <string name="poll_multiple">Cho chọn nhiều</string>
+    <string name="poll_choose_deadline">Chọn ngày hết hạn</string>
+    <string name="poll_post_to_chat">Cuộc biểu quyết sẽ được đăng vào Chat.</string>
+    <string name="poll_create">Tạo</string>
+    <string name="poll_confirm_date">Chọn ngày</string>
+</resources>
