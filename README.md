@@ -130,7 +130,7 @@ The 25 features are organised into 6 groups. Supporting features that are not co
 | # | Feature | Summary |
 | --- | --- | --- |
 | F12 | Expenses and splitting | Payer, amount, category, receipt photo. Split **equally / by percentage / by fixed amount / by days of stay**. Splits must add up to the total |
-| F13 | Automatic receipt recognition | Chat photo → on-device OCR → extract total, date and store → suggest category → draft expense (payer = sender) → sender confirms. Duplicate warning, manual fallback |
+| F13 | Automatic receipt recognition | Chat photo → server OCR (Gemini) → extract total, date and store → suggest category → draft expense (payer = sender) → sender confirms. Duplicate warning, manual fallback |
 | F14 | Recurring charges | Rent, internet, etc. Cycle, due day, split mode, automatic periods, reminders, pause/end |
 | F15 | Utilities by meter | Start/end indexes with meter photo, configurable tiered price, automatic calculation and split, reading history |
 | F16 | Debt reconciliation | Net balance per member, suggested **minimum transfers**, drill-down into the items behind each balance |
@@ -321,7 +321,7 @@ flowchart TB
         API["NestJS REST API<br/>JWT, Guards, ValidationPipe"]
         GW["WebSocket gateway<br/>Socket.IO, one channel per room"]
         JOBS["Scheduler<br/>@nestjs/schedule"]
-        OCR["Receipt OCR<br/>Tesseract"]
+        OCR["Receipt OCR<br/>ReceiptReader → Gemini API"]
         DOM["Domain modules<br/>rooms, finance, chores, inventory..."]
         API --> DOM
         GW --> DOM
@@ -351,7 +351,7 @@ flowchart TB
 
 - **No BaaS for app data.** All app data lives in our PostgreSQL. Firebase is used **only** to deliver push notifications, and no app data is stored there.
 - **The server is the source of truth for money.** The client never computes final balances. It only displays what the server returns.
-- **OCR and parsing run on the server.** The app only takes the photo and uploads it, so it needs no on-device ML library and stays within the course scope. The server reads the text with Tesseract and extracts the fields with rules that can be fixed without releasing a new app version.
+- **OCR and parsing run on the server.** The app only takes the photo and uploads it, so it needs no on-device ML library and stays within the course scope. The server sends the photo to the Gemini API, which returns the fields as JSON that matches a fixed schema. The server validates that JSON before it trusts it, so the prompt, schema and model can change without releasing a new app version.
 - **REST for commands, WebSocket for events.** All writes go through REST, where they are validated, authorized and transactional. The gateway only broadcasts what changed.
 
 ### 5.2 Tech stack
@@ -368,7 +368,7 @@ flowchart TB
 | Database | PostgreSQL |
 | Realtime | `@nestjs/websockets` + Socket.IO |
 | Jobs | `@nestjs/schedule` (cron) |
-| Receipt OCR | Tesseract (Vietnamese + English) on the server |
+| Receipt OCR | Gemini API via `@google/genai` (Google AI Studio key, model set by `GEMINI_MODEL`, a Flash-tier model), called from the server with structured JSON output |
 | Push | Firebase Cloud Messaging via `firebase-admin` |
 | File storage | MinIO (S3-compatible) or server disk |
 | API docs | Swagger / OpenAPI via `@nestjs/swagger` |
@@ -1453,29 +1453,31 @@ Finding the true global minimum is NP-hard in general. The greedy approach is th
 
 ```mermaid
 flowchart TB
-    A["Photo from chat<br/>uploaded"] --> B["Server OCR (Tesseract)<br/>text lines"]
-    B --> C{"Any text?"}
-    C -->|"no"| M["Manual expense form<br/>photo attached"]
-    C -->|"yes"| D["Server-side rule parser"]
-    D --> D1["Total: lines near keywords<br/>'Tổng cộng', 'Thành tiền', 'Total', 'Cộng'<br/>+ VND pattern 125.000 / 125,000đ / 125k"]
-    D --> D2["Date: dd/mm/yyyy, dd-mm-yy..."]
-    D --> D3["Store: top lines, known chains"]
-    D1 --> E["Category guess<br/>store and keyword dictionary"]
-    D2 --> E
-    D3 --> E
-    E --> F{"Duplicate?"}
+    A["Photo from chat<br/>uploaded"] --> B["ReceiptReader → Gemini API<br/>photo + prompt + JSON schema"]
+    B --> C{"Valid JSON<br/>with a total?"}
+    C -->|"no, or Gemini error,<br/>timeout, quota"| M["Manual expense form<br/>photo attached"]
+    C -->|"yes"| D["Server validation"]
+    D --> D1["Total: integer VND > 0"]
+    D --> D2["Date: ISO date, not in the future"]
+    D --> D3["Store: trimmed text or null"]
+    D --> D4["Category: one of the expense categories, else OTHER"]
+    D1 --> F{"Duplicate?"}
+    D2 --> F
+    D3 --> F
+    D4 --> F
     F -->|"same image hash, or same<br/>total + date + store in 7 days"| W["Warn: possible duplicate<br/>link to the existing expense"]
     F -->|"no"| G["Draft expense<br/>payer = sender<br/>room's default split"]
     W --> G
     G --> H{"Sender confirms?"}
     H -->|"edit + confirm"| I["CONFIRMED: expense + splits<br/>balances updated, room notified"]
     H -->|"cancel"| J["CANCELLED"]
-    D1 -->|"no total found"| M
 ```
 
-- **Confidence** combines OCR confidence with whether a keyword was matched. Fields with low confidence are highlighted for the sender to check.
-- When several amounts are candidates, the parser picks the one closest to a total keyword, or else the largest amount near the bottom of the receipt.
-- The raw text is stored, so rule improvements can be tested against real receipts.
+- **Reader.** `ReceiptReader` is an interface. The production implementation calls the Gemini API through `@google/genai` with `GEMINI_API_KEY` and the model in `GEMINI_MODEL` (a Flash-tier model from Google AI Studio). It sends the photo with a prompt and a `responseSchema`: `{ total, date, time, store, category, confidence: { total, date, store, category } }`. Unit and E2E tests use a fake reader and never call the real API.
+- **Trust nothing as is.** The model's JSON is checked like user input. A missing or non-positive total means the photo is unreadable, a category outside the enum becomes `OTHER`, and every confidence is clamped to `[0, 1]`. Fields with a confidence below 0.6 are highlighted for the sender to check.
+- **Failures.** A Gemini error, a timeout (15 s) or an exhausted quota counts as an unreadable photo: the API returns 422 and the app opens the manual form with the photo attached. No draft is created.
+- **Raw output.** The model's JSON response is stored in `raw_text`, so prompt or model changes can be compared on real receipts.
+- **Privacy.** The free tier of the Gemini API may use submitted content to improve Google's products. Receipt photos sent in the demo are treated as non-sensitive.
 
 ```mermaid
 stateDiagram-v2
@@ -1609,7 +1611,7 @@ sequenceDiagram
     App->>API: POST /files (image)
     API-->>App: fileId
     App->>API: POST /rooms/:id/receipts { fileId }
-    API->>API: OCR (Tesseract), parse total, date, store, guess category
+    API->>API: Gemini reads the photo → total, date, store, category (JSON)
     API->>DB: Duplicate check (hash, total+date+store)
     API->>DB: TX: insert MESSAGE(RECEIPT) + RECEIPT_SCAN(DRAFT)
     API-->>WS: message:new → room:id (pending card)
@@ -1869,6 +1871,8 @@ To reach the local backend, debug builds use `http://10.0.2.2:3000` from the emu
 
 To test Google sign-in, set `rummateGoogleWebClientId` in `~/.gradle/gradle.properties` and set `GOOGLE_CLIENT_ID` in the backend environment to the same Web OAuth client ID. Build again after setting the Android property. Without the configuration, the app shows that Google sign-in is unavailable and still supports email and password.
 
+To test receipt OCR (F13), create a key in [Google AI Studio](https://aistudio.google.com/apikey) and set `GEMINI_API_KEY` and `GEMINI_MODEL`. Never commit the key. Without it, every receipt falls back to the manual expense form.
+
 ### Environment variables (`backend/.env.example`)
 
 ```dotenv
@@ -1886,6 +1890,10 @@ STORAGE_ACCESS_KEY=
 STORAGE_SECRET_KEY=
 STORAGE_BUCKET=roommate
 FIREBASE_CREDENTIALS_PATH=./firebase-admin.json
+# Receipt OCR (F13). Key from Google AI Studio; empty makes every scan fall back to manual entry.
+GEMINI_API_KEY=
+# Pick a current Flash-tier model from AI Studio.
+GEMINI_MODEL=
 TZ=Asia/Ho_Chi_Minh
 ```
 
@@ -1919,6 +1927,6 @@ TZ=Asia/Ho_Chi_Minh
 - [NestJS documentation](https://docs.nestjs.com) ([WebSockets](https://docs.nestjs.com/websockets/gateways), [Task scheduling](https://docs.nestjs.com/techniques/task-scheduling), [OpenAPI](https://docs.nestjs.com/openapi/introduction))
 - [PostgreSQL documentation](https://www.postgresql.org/docs/)
 - [Firebase Cloud Messaging](https://firebase.google.com/docs/cloud-messaging)
-- [Tesseract OCR](https://github.com/tesseract-ocr/tesseract)
+- [Gemini API](https://ai.google.dev/gemini-api/docs) ([structured output](https://ai.google.dev/gemini-api/docs/structured-output))
 - [Android deep links](https://developer.android.com/training/app-links/deep-linking)
 - [MPAndroidChart](https://github.com/PhilJay/MPAndroidChart)

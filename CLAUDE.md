@@ -19,7 +19,7 @@ Android app for managing shared expenses and daily life among roommates (student
 - Realtime: WebSocket gateways (`@nestjs/websockets`, Socket.IO) for chat and status updates; scheduled jobs (`@nestjs/schedule`) for recurring charges, chore rotation, reminders
 - Push: Firebase Cloud Messaging (`firebase-admin`) as a delivery channel only (no app data stored there)
 - Images: server storage or MinIO; the app takes/picks photos with the system camera or photo picker and uploads them
-- OCR: on the server (Tesseract); the app only uploads the receipt photo, the server reads and parses it
+- OCR: on the server with the Gemini API (`@google/genai`, model from `GEMINI_MODEL`, structured JSON output); the app only uploads the receipt photo, the server sends it to Gemini and validates the result. Tests use a fake `ReceiptReader`, never the real API
 - QR invites: the server renders a QR of the deep link `roommate://join?code=…`; the phone's own camera opens the app through an `intent-filter` (no in-app scanner); charts: MPAndroidChart (F19)
 - API docs: Swagger/OpenAPI via `@nestjs/swagger`; packaging: Docker
 
@@ -28,7 +28,7 @@ Android app for managing shared expenses and daily life among roommates (student
 - Roles: room owner, member, system admin. A room always has exactly one owner; on owner leave/lock, ownership must transfer (chosen successor, else longest-staying member).
 - Expense split modes: equal, percentage, fixed amount, by days of stay. Split totals must equal the expense amount.
 - Debt reconciliation minimizes the number of transfers; balance updates run in a single DB transaction.
-- Receipt flow: photo in chat -> upload -> server OCR -> draft expense (payer = sender) -> sender confirms. Detect duplicate receipts; fall back to manual entry if OCR fails.
+- Receipt flow: photo in chat -> upload -> server OCR -> draft expense (payer = sender) -> sender confirms. Detect duplicate receipts; fall back to manual entry if OCR fails (unreadable photo, Gemini error, timeout or quota).
 - Chore rotation skips absent members (data from the stay/absence calendar).
 - Requests (join room, absence, payment, chore completion, leave room) follow a submit -> approve flow with status, notification and history.
 
