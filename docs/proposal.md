@@ -37,7 +37,7 @@
 
 - **Dữ liệu và realtime:** PostgreSQL lưu dữ liệu quan hệ giữa phòng, thành viên, khoản chi, công nợ; dùng transaction để số dư không bị lệch khi nhiều người thao tác cùng lúc. WebSocket cho chat nhóm; scheduled job sinh kỳ thu định kỳ, xoay lịch trực, nhắc hạn. Thông báo đẩy gửi qua Firebase Cloud Messaging, chỉ làm kênh truyền tới điện thoại, không lưu dữ liệu ứng dụng.
 
-- **Lưu trữ ảnh, OCR và triển khai:** ảnh hóa đơn và minh chứng lưu trên server của nhóm (hoặc MinIO); ứng dụng chỉ chụp và tải ảnh hóa đơn lên, server nhận diện chữ bằng Tesseract OCR; đóng gói bằng Docker, tài liệu API bằng Swagger/OpenAPI.
+- **Lưu trữ ảnh, OCR và triển khai:** ảnh hóa đơn và minh chứng lưu trên server của nhóm (hoặc MinIO); ứng dụng chỉ chụp và tải ảnh hóa đơn lên, server gửi ảnh cho Gemini API (Google AI Studio) để đọc hóa đơn; đóng gói bằng Docker, tài liệu API bằng Swagger/OpenAPI.
 
 - **Vai trò người dùng:**
 
@@ -65,7 +65,7 @@
 
   * **Chia chi phí và đối soát công nợ:** nhiều quy tắc chia (đều, tỷ lệ, số tiền cố định, số ngày ở) và thuật toán rút gọn số lần chuyển tiền giữa các thành viên; cập nhật số dư trong transaction.
 
-  * **Nhận diện hóa đơn:** dùng OCR đọc chữ trên ảnh hóa đơn, trích xuất tổng tiền, ngày, cửa hàng bằng bộ quy tắc (từ khóa "Tổng cộng", "Thành tiền", định dạng tiền Việt Nam), gợi ý danh mục, phát hiện hóa đơn gửi trùng và tạo khoản chi nháp gắn với tin nhắn chat.
+  * **Nhận diện hóa đơn:** server gửi ảnh hóa đơn cho Gemini và nhận lại tổng tiền, ngày, cửa hàng, danh mục gợi ý dưới dạng JSON theo schema cố định, rồi kiểm tra lại kết quả; phát hiện hóa đơn gửi trùng và tạo khoản chi nháp gắn với tin nhắn chat.
 
   * **Lịch trực luân phiên:** chủ phòng phân chia việc nhà cho các thành viên; hệ thống tự xoay vòng, bỏ qua người vắng mặt, gửi nhắc nhở đến từng người và báo cho chủ phòng khi việc đã xong hoặc trễ hạn.
 
@@ -257,7 +257,7 @@
 
 - Firebase Cloud Messaging – kênh gửi thông báo đẩy tới Android: https\://firebase.google.com/docs/cloud-messaging
 
-- Tesseract OCR – nhận diện chữ trên hóa đơn ở server: https\://github.com/tesseract-ocr/tesseract
+- Gemini API – đọc ảnh hóa đơn ở server: https\://ai.google.dev/gemini-api/docs
 
 - Android deep links – mở ứng dụng từ mã QR mời: https\://developer.android.com/training/app-links/deep-linking
 
