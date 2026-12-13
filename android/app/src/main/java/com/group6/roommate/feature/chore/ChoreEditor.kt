@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.group6.roommate.R
 import com.group6.roommate.feature.room.RoomMember
@@ -105,7 +106,14 @@ internal fun ChoreEditor(
                         onClick = { model.change { it.copy(priority = priority) } },
                         enabled = !busy,
                         shape = SegmentedButtonDefaults.itemShape(index = index, count = ChorePriority.entries.size),
-                        label = { Text(stringResource(priority.label())) },
+                        label = {
+                            Text(
+                                stringResource(priority.label()),
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
                     )
                 }
             }
