@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chore_all">Tất cả</string>
+    <string name="chore_mine">Của tôi</string>
+    <string name="chore_todo">Chưa làm</string>
+    <string name="chore_submitted">Chờ duyệt</string>
+    <string name="chore_done">Xong</string>
+    <string name="chore_low">Thấp</string>
+    <string name="chore_normal">Bình thường</string>
+    <string name="chore_high">Cao</string>
+    <string name="chore_overdue">Quá hạn</string>
+    <string name="chore_empty">Không có việc nào</string>
+    <string name="chore_list_failed">Không tải được việc nhà</string>
+    <string name="chore_members_retry">Không tải được thành viên · Thử lại</string>
+    <string name="chore_more">Tải thêm</string>
+    <string name="chore_loading_more">Đang tải thêm</string>
+    <string name="chore_create">Tạo việc nhà</string>
+    <string name="chore_edit">Sửa việc nhà</string>
+    <string name="chore_delete">Xoá</string>
+    <string name="chore_delete_prompt">Xoá việc nhà này?</string>
+    <string name="chore_title">Tên việc nhà</string>
+    <string name="chore_description">Mô tả (không bắt buộc)</string>
+    <string name="chore_deadline">Hạn chót</string>
+    <string name="chore_priority">Mức ưu tiên</string>
+    <string name="chore_pick_date">Chọn ngày</string>
+    <string name="chore_pick_time">Chọn giờ</string>
+    <string name="chore_save">Lưu</string>
+    <string name="chore_confirm">Xác nhận</string>
+    <string name="chore_unassigned">Chưa giao</string>
+    <string name="chore_due_value">Hạn chót · %1$s</string>
+    <string name="chore_assignee_value">Người làm · %1$s</string>
+    <string name="chore_no_permission">Bạn không có quyền giao việc</string>
+    <string name="chore_already_submitted">Việc đã được nộp, không thể sửa</string>
+    <string name="chore_fixed_assignee">Không thể đổi người làm của việc luân phiên</string>
+    <string name="chore_invalid_assignee">Người làm phải là thành viên đang ở trong phòng</string>
+    <string name="chore_future_deadline">Hạn chót phải ở trong tương lai</string>
+    <string name="chore_missing">Việc nhà không còn trong danh sách</string>
+    <string name="chore_failed">Không lưu được thay đổi. Thử lại.</string>
+</resources>
