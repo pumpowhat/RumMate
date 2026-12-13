@@ -43,6 +43,7 @@ interface ChatEvents {
     pinnedMessage: PinnedMessageDto | null;
   }) => void;
   'message:read': (change: { roomId: string; reader: ChatReaderDto }) => void;
+  'chore:changed': (change: { roomId: string; choreId: string }) => void;
   'poll:updated': (change: {
     roomId: string;
     pollId: string;

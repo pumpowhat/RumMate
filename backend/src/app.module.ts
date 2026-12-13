@@ -12,6 +12,7 @@ import { AnnouncementsModule } from './modules/announcements/announcements.modul
 import { AuthModule } from './modules/auth/auth.module.js';
 import { BalancesModule } from './modules/balances/balances.module.js';
 import { ChatModule } from './modules/chat/chat.module.js';
+import { ChoresModule } from './modules/chores/chores.module.js';
 import { ExpensesModule } from './modules/expenses/expenses.module.js';
 import { FilesModule } from './modules/files/files.module.js';
 import { InvitesModule } from './modules/invites/invites.module.js';
@@ -36,6 +37,7 @@ import { StaysModule } from './modules/stays/stays.module.js';
     BalancesModule,
     FilesModule,
     ChatModule,
+    ChoresModule,
     AnnouncementsModule,
     PollsModule,
   ],
