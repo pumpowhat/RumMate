@@ -9,7 +9,7 @@ import { SplitService } from './split.service.js';
   imports: [MembersModule, StaysModule],
   controllers: [ExpensesController],
   providers: [ExpensesService, SplitService],
-  // F13, F14, F15 and F23 reuse the split when they create expenses.
-  exports: [SplitService],
+  // F13, F14, F15 and F23 reuse expenses/splits inside their own transactions.
+  exports: [ExpensesService, SplitService],
 })
 export class ExpensesModule {}

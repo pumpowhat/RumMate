@@ -50,6 +50,18 @@ interface ChatEvents {
     status: 'OPEN' | 'CLOSED';
     voterCount: number;
   }) => void;
+  'expense:created': (event: {
+    roomId: string;
+    expenseId: string;
+    messageId?: string;
+    receiptId?: string;
+    expense?: {
+      id: string;
+      title: string;
+      amount: number;
+      payerName: string;
+    };
+  }) => void;
 }
 
 type ChatSocketData = { userId: string; expiresAt: number };

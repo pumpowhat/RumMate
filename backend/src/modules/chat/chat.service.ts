@@ -32,6 +32,7 @@ import {
   messageReactions,
   messages,
   polls,
+  receiptScans,
   roomMembers,
   rooms,
   users,
@@ -209,6 +210,42 @@ export class ChatService {
       tx,
       member,
       eq(messages.id, id),
+      1,
+    );
+    return message;
+  }
+
+  async insertReceiptMessage(
+    tx: Transaction,
+    member: RoomMembership,
+    fileId: string,
+  ): Promise<string> {
+    const [{ id }] = await tx
+      .insert(messages)
+      .values({
+        roomId: member.roomId,
+        senderMemberId: member.id,
+        type: 'RECEIPT',
+      })
+      .returning({ id: messages.id });
+    await tx.insert(messageAttachments).values({
+      messageId: id,
+      roomId: member.roomId,
+      fileId,
+      position: 1,
+    });
+    return id;
+  }
+
+  async readMessageById(
+    db: Database | Transaction,
+    member: RoomMembership,
+    messageId: string,
+  ): Promise<MessageDto> {
+    const [message] = await this.readMessages(
+      db,
+      member,
+      eq(messages.id, messageId),
       1,
     );
     return message;
@@ -457,6 +494,14 @@ export class ChatService {
           amount: expenses.amount,
           payerName: expensePayerUser.displayName,
         },
+        receipt: {
+          id: receiptScans.id,
+          status: receiptScans.status,
+          total: receiptScans.total,
+          store: receiptScans.store,
+          fileId: receiptScans.fileId,
+          senderMemberId: messages.senderMemberId,
+        },
       })
       .from(messages)
       .leftJoin(roomMembers, eq(roomMembers.id, messages.senderMemberId))
@@ -470,6 +515,7 @@ export class ChatService {
         polls,
         and(eq(polls.roomId, messages.roomId), eq(polls.id, messages.pollId)),
       )
+      .leftJoin(receiptScans, eq(receiptScans.messageId, messages.id))
       .leftJoin(expensePayer, eq(expensePayer.id, expenses.payerMemberId))
       .leftJoin(expensePayerUser, eq(expensePayerUser.id, expensePayer.userId))
       .leftJoin(
@@ -515,6 +561,7 @@ export class ChatService {
         pinnedByMemberId,
         sender,
         expense,
+        receipt,
         pollId,
         pollQuestion,
         pollVoterCount,
@@ -548,6 +595,21 @@ export class ChatService {
               id: pollId,
               question: pollQuestion,
               voterCount: pollVoterCount,
+            },
+          }),
+        ...(receipt?.id &&
+          receipt.status != null &&
+          receipt.total != null &&
+          receipt.fileId != null &&
+          receipt.senderMemberId != null &&
+          message.type === 'RECEIPT' && {
+            receipt: {
+              id: receipt.id,
+              status: receipt.status,
+              total: receipt.total,
+              store: receipt.store,
+              fileId: receipt.fileId,
+              senderMemberId: receipt.senderMemberId,
             },
           }),
         pin:
