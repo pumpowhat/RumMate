@@ -152,11 +152,19 @@ private fun HistoryCard(
                 ),
                 style = MaterialTheme.typography.bodyMedium,
             )
-            Text(
-                stringResource(R.string.utility_usage, displayQuantity(reading.usage), stringResource(kind.unit())),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    stringResource(R.string.utility_usage, displayQuantity(reading.usage), stringResource(kind.unit())),
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    stringResource(if (reading.expenseId == null) R.string.utility_expense_pending else R.string.utility_expense_created),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 RmButton(
                     stringResource(if (photoOpen) R.string.utility_hide_photo else R.string.utility_view_photo),

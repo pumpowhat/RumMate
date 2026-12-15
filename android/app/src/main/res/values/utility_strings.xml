@@ -21,6 +21,8 @@
     <string name="utility_replace_photo">Đổi ảnh công tơ</string>
     <string name="utility_view_expense">Xem khoản chi</string>
     <string name="utility_create_expense">Tạo khoản chi</string>
+    <string name="utility_expense_pending">Chưa tạo khoản chi</string>
+    <string name="utility_expense_created">Đã tạo khoản chi</string>
     <string name="utility_expense_amount">%1$s · Kỳ %2$s</string>
     <string name="utility_split_percent">%1$s (%%)</string>
     <string name="utility_split_fixed">%1$s (₫)</string>
