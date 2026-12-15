@@ -1,6 +1,6 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { mkdir, open, rm } from 'node:fs/promises';
+import { mkdir, open, readFile, rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import type { EnvironmentVariables } from '../../config/env.validation.js';
 
@@ -35,6 +35,17 @@ export class StorageService {
     try {
       const handle = await open(resolve(this.directory, key), 'r');
       return handle.createReadStream();
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        throw new NotFoundException('File not found');
+      }
+      throw error;
+    }
+  }
+
+  async readBytes(key: string): Promise<Buffer> {
+    try {
+      return await readFile(resolve(this.directory, key));
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
         throw new NotFoundException('File not found');

@@ -16,6 +16,7 @@ import { ExpensesModule } from './modules/expenses/expenses.module.js';
 import { FilesModule } from './modules/files/files.module.js';
 import { InvitesModule } from './modules/invites/invites.module.js';
 import { PollsModule } from './modules/polls/polls.module.js';
+import { ReceiptsModule } from './modules/receipts/receipts.module.js';
 import { RoomsModule } from './modules/rooms/rooms.module.js';
 import { StaysModule } from './modules/stays/stays.module.js';
 
@@ -38,6 +39,7 @@ import { StaysModule } from './modules/stays/stays.module.js';
     ChatModule,
     AnnouncementsModule,
     PollsModule,
+    ReceiptsModule,
   ],
   controllers: [AppController],
   providers: [

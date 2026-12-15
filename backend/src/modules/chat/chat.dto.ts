@@ -15,7 +15,7 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
-import { messageType } from '../../database/schema/enums.js';
+import { messageType, receiptStatus } from '../../database/schema/enums.js';
 
 const sendableTypes = ['TEXT', 'IMAGE', 'EXPENSE_CARD'] as const;
 
@@ -164,6 +164,26 @@ class MessagePollDto {
   voterCount: number;
 }
 
+class MessageReceiptDto {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ enum: receiptStatus.enumValues })
+  status: (typeof receiptStatus.enumValues)[number];
+
+  @ApiProperty({ type: 'integer' })
+  total: number;
+
+  @ApiProperty({ nullable: true, type: String })
+  store: string | null;
+
+  @ApiProperty({ format: 'uuid' })
+  fileId: string;
+
+  @ApiProperty({ format: 'uuid' })
+  senderMemberId: string;
+}
+
 export class MessageDto extends ReplyDto {
   @ApiProperty({ format: 'uuid' })
   roomId: string;
@@ -194,6 +214,9 @@ export class MessageDto extends ReplyDto {
 
   @ApiPropertyOptional({ type: MessagePollDto })
   poll?: MessagePollDto;
+
+  @ApiPropertyOptional({ type: MessageReceiptDto })
+  receipt?: MessageReceiptDto;
 }
 
 export class ReadStateDto {

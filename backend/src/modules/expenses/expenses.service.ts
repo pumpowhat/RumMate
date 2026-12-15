@@ -30,6 +30,7 @@ import { balanceChanges, type ExpenseEffect } from './balance-effect.js';
 import type {
   CreateExpenseDto,
   ExpenseDetailDto,
+  ExpenseSource,
   ExpenseSummaryDto,
   ListExpensesQueryDto,
   UpdateExpenseDto,
@@ -109,43 +110,59 @@ export class ExpensesService {
     member: RoomMembership,
     dto: CreateExpenseDto,
   ): Promise<ExpenseDetailDto> {
+    const id = await this.db.transaction((tx) =>
+      this.createInTransaction(tx, member, dto),
+    );
+    return this.get(member, id);
+  }
+
+  /**
+   * Records an expense with its splits and updates member balances inside an
+   * existing transaction, so callers (e.g., F13 receipt confirmation) can link
+   * the expense atomically with their own state transition.
+   */
+  async createInTransaction(
+    tx: Transaction,
+    member: RoomMembership,
+    dto: CreateExpenseDto,
+    origin?: { source: Exclude<ExpenseSource, 'MANUAL'>; sourceId: string },
+  ): Promise<string> {
     checkSpentOn(dto.spentOn);
     const payerMemberId = (dto.payerMemberId ?? member.id).toLowerCase();
-    const id = await this.db.transaction(async (tx) => {
-      const shares = await this.computeShares(member.roomId, dto, tx);
-      const after = { payerMemberId, amount: dto.amount, splits: shares };
-      const changes = balanceChanges(null, after);
-      const locked = await lockBalances(tx, member.roomId, [...changes.keys()]);
-      await this.requireActive(tx, member.roomId, changes, locked, {
-        payerMemberId,
-        splits: shares,
-      });
-      if (dto.receiptFileId) {
-        await requireRoomFile(tx, member.roomId, dto.receiptFileId);
-      }
-
-      const [row] = await tx
-        .insert(expenses)
-        .values({
-          roomId: member.roomId,
-          payerMemberId,
-          createdByMemberId: member.id,
-          title: dto.title,
-          amount: dto.amount,
-          category: dto.category ?? 'OTHER',
-          spentOn: dto.spentOn,
-          splitMode: dto.splitMode,
-          stayFrom: dto.stayFrom ?? null,
-          stayTo: dto.stayTo ?? null,
-          receiptFileId: dto.receiptFileId?.toLowerCase() ?? null,
-          note: dto.note ?? null,
-        })
-        .returning({ id: expenses.id });
-      await insertSplits(tx, member.roomId, row.id, shares);
-      await applyBalanceChanges(tx, changes);
-      return row.id;
+    const shares = await this.computeShares(member.roomId, dto, tx);
+    const after = { payerMemberId, amount: dto.amount, splits: shares };
+    const changes = balanceChanges(null, after);
+    const locked = await lockBalances(tx, member.roomId, [...changes.keys()]);
+    await this.requireActive(tx, member.roomId, changes, locked, {
+      payerMemberId,
+      splits: shares,
     });
-    return this.get(member, id);
+    if (dto.receiptFileId) {
+      await requireRoomFile(tx, member.roomId, dto.receiptFileId);
+    }
+
+    const [row] = await tx
+      .insert(expenses)
+      .values({
+        roomId: member.roomId,
+        payerMemberId,
+        createdByMemberId: member.id,
+        title: dto.title,
+        amount: dto.amount,
+        category: dto.category ?? 'OTHER',
+        spentOn: dto.spentOn,
+        splitMode: dto.splitMode,
+        stayFrom: dto.stayFrom ?? null,
+        stayTo: dto.stayTo ?? null,
+        source: origin?.source ?? 'MANUAL',
+        sourceId: origin?.sourceId?.toLowerCase() ?? null,
+        receiptFileId: dto.receiptFileId?.toLowerCase() ?? null,
+        note: dto.note ?? null,
+      })
+      .returning({ id: expenses.id });
+    await insertSplits(tx, member.roomId, row.id, shares);
+    await applyBalanceChanges(tx, changes);
+    return row.id;
   }
 
   /** The room's live expenses, newest purchase first (README §6.2 ledger). */
