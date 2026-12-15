@@ -43,11 +43,24 @@ interface ChatEvents {
     pinnedMessage: PinnedMessageDto | null;
   }) => void;
   'message:read': (change: { roomId: string; reader: ChatReaderDto }) => void;
+  'chore:changed': (change: { roomId: string; choreId: string }) => void;
   'poll:updated': (change: {
     roomId: string;
     pollId: string;
     status: 'OPEN' | 'CLOSED';
     voterCount: number;
+  }) => void;
+  'expense:created': (event: {
+    roomId: string;
+    expenseId: string;
+    messageId?: string;
+    receiptId?: string;
+    expense?: {
+      id: string;
+      title: string;
+      amount: number;
+      payerName: string;
+    };
   }) => void;
 }
 
