@@ -196,7 +196,7 @@ describe('F17 payments (e2e)', () => {
       http().get('/api/v1/me/bank-account').set('Authorization', auth(AN));
     await me()
       .expect(200)
-      .expect(({ body }) => expect(body).toEqual({}));
+      .expect(({ body }) => expect(body).toEqual({ account: null }));
     await http()
       .put('/api/v1/me/bank-account')
       .set('Authorization', auth(AN))
@@ -221,7 +221,9 @@ describe('F17 payments (e2e)', () => {
       );
     await me()
       .expect(200)
-      .expect(({ body }) => expect(body.accountNumber).toBe('0123456789'));
+      .expect(({ body }) =>
+        expect(body.account.accountNumber).toBe('0123456789'),
+      );
 
     const qr = (memberId: string, user = CHI, query = '?amount=100000') =>
       http()

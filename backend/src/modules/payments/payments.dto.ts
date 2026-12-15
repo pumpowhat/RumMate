@@ -178,6 +178,11 @@ export class BankAccountDto {
   accountName!: string;
 }
 
+export class MyBankAccountDto {
+  @ApiProperty({ type: BankAccountDto, nullable: true })
+  account!: BankAccountDto | null;
+}
+
 export class PayeeBankAccountDto extends BankAccountDto {
   @ApiProperty({
     example: 'RM Binh',

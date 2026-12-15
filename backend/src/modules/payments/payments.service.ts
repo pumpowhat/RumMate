@@ -33,6 +33,7 @@ import type {
   BankAccountInputDto,
   CreatePaymentDto,
   ListPaymentsDto,
+  MyBankAccountDto,
   PaymentDto,
   PaymentPageDto,
   RejectPaymentDto,
@@ -373,7 +374,7 @@ export class PaymentsService {
     };
   }
 
-  async bankAccount(userId: string): Promise<BankAccountDto | null> {
+  async bankAccount(userId: string): Promise<MyBankAccountDto> {
     const [row] = await this.db
       .select({
         bankBin: users.bankBin,
@@ -382,7 +383,7 @@ export class PaymentsService {
       })
       .from(users)
       .where(eq(users.id, userId));
-    return toBankAccount(row);
+    return { account: toBankAccount(row) };
   }
 
   async saveBankAccount(

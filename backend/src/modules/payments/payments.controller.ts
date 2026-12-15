@@ -43,6 +43,7 @@ import {
   BankDto,
   CreatePaymentDto,
   ListPaymentsDto,
+  MyBankAccountDto,
   PayeeBankAccountDto,
   PaymentDto,
   PaymentPageDto,
@@ -224,9 +225,9 @@ export class BankAccountController {
   @Get('me/bank-account')
   @ApiOperation({
     summary: 'My bank account for VietQR',
-    description: 'null when none is set.',
+    description: '`account` is null when none is set.',
   })
-  @ApiOkResponse({ type: BankAccountDto })
+  @ApiOkResponse({ type: MyBankAccountDto })
   bankAccount(@CurrentUser() user: AccessUser) {
     return this.payments.bankAccount(user.sub);
   }
