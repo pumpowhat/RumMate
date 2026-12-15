@@ -2,6 +2,7 @@
 <resources>
     <!-- F17 payments -->
     <string name="nav_pay_member">Trả tiền</string>
+    <string name="nav_payment_detail">Chi tiết thanh toán</string>
     <string name="nav_bank_account">Tài khoản nhận tiền</string>
 
     <string name="payment_box_inbox">Chờ tôi</string>

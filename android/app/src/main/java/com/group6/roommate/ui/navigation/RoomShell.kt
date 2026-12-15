@@ -233,7 +233,7 @@ private fun RoomTabsHost(
                         )
                     }
                 }
-                roomPageOf<RmRoutes.ConfirmPayment>(R.string.nav_confirm_payment, theme, back) { route ->
+                roomPageOf<RmRoutes.ConfirmPayment>(R.string.nav_payment_detail, theme, back) { route ->
                     if (route.paymentId != DEMO_PAYMENT_ID) {
                         PaymentDetailScreen(route.paymentId, onResend = { payment ->
                             open(RmRoutes.PayMember(payment.to.memberId, payment.to.displayName, payment.amount, payment.id))

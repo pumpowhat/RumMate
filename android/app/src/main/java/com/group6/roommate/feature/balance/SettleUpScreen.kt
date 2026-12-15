@@ -209,14 +209,27 @@ private fun TransferRow(
             )
             MemberInitial(transfer.to.displayName)
         }
-        Text(
-            "$from → $to",
-            Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = if (mine) FontWeight.SemiBold else FontWeight.Normal,
-        )
-        Text(formatVnd(transfer.amount), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-        if (transfer.from.memberId == myMemberId) {
+        val payable = transfer.from.memberId == myMemberId
+        if (payable) {
+            // Stacked so the "Trả" button never squeezes the names on a narrow phone or at large font sizes.
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "$from → $to",
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(formatVnd(transfer.amount), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+            }
+        } else {
+            Text(
+                "$from → $to",
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = if (mine) FontWeight.SemiBold else FontWeight.Normal,
+            )
+            Text(formatVnd(transfer.amount), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+        }
+        if (payable) {
             val payDescription = stringResource(
                 R.string.payment_pay_action_description,
                 formatVnd(transfer.amount),

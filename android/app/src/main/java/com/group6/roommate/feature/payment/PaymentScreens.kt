@@ -67,7 +67,6 @@ import coil.request.ImageRequest
 import com.group6.roommate.R
 import com.group6.roommate.core.util.formatVnd
 import com.group6.roommate.feature.balance.MemberInitial
-import com.group6.roommate.ui.components.MoneyText
 import com.group6.roommate.ui.components.RmButton
 import com.group6.roommate.ui.components.RmButtonVariant
 import com.group6.roommate.ui.components.RmCard
@@ -243,14 +242,32 @@ private fun PaymentRow(payment: Payment, myMemberId: String?, divider: Boolean, 
     val you = stringResource(R.string.payment_you)
     val from = if (payment.from.memberId == myMemberId) you else payment.from.displayName
     val to = if (payment.to.memberId == myMemberId) you else payment.to.displayName
-    RmListRow(
-        title = stringResource(R.string.payment_row_title, from, to),
-        subtitle = listOfNotNull(formatVnd(payment.amount), paymentTime(payment.createdAt)).joinToString(" · "),
-        leading = { MemberInitial(payment.from.displayName) },
-        trailing = { PaymentChip(payment, mine = payment.canRespond) },
-        onClick = onClick,
-        showDivider = divider,
-    )
+    // The chip sits under the text, so long names never get squeezed at large font sizes.
+    Column {
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            MemberInitial(payment.from.displayName)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    stringResource(R.string.payment_row_title, from, to),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    formatVnd(payment.amount),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                paymentTime(payment.createdAt)?.let { Note(it) }
+                PaymentChip(payment, mine = payment.canRespond)
+            }
+        }
+        if (divider) {
+            Box(Modifier.fillMaxWidth().padding(start = 64.dp).height(0.5.dp).background(RoomMateTheme.colors.separator))
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -290,7 +307,7 @@ internal fun PayScreen(
                 enabled = state.sent == null,
                 trailingContent = { Text("₫", color = RoomMateTheme.colors.textSecondary) },
             )
-            if (state.amountValue > 0) MoneyText(state.amountValue)
+            if (state.amountValue > 0) Note(formatVnd(state.amountValue))
 
             when {
                 state.loadingPayee -> Loading()
@@ -502,7 +519,8 @@ private fun PaymentHeader(payment: Payment) {
             MemberInitial(payment.to.displayName)
         }
         Text(heading, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-        MoneyText(payment.amount)
+        // A payment is neither income nor debt, so no sign or colour.
+        Text(formatVnd(payment.amount), style = RoomMateTheme.amount.copy(fontFeatureSettings = "tnum"))
         PaymentChip(payment, mine = payment.canRespond)
         paymentTime(payment.createdAt)?.let { Note(it) }
     }
@@ -520,6 +538,7 @@ private fun Timeline(payment: Payment) {
                     if (received) stringResource(R.string.payment_step_waiting_me) else stringResource(R.string.payment_step_waiting, toName),
                     stringResource(R.string.payment_step_waiting_note),
                     done = false,
+                    current = true,
                 ),
             )
             PaymentStatus.Confirmed -> add(
@@ -554,7 +573,8 @@ private fun Timeline(payment: Payment) {
                     val color = when {
                         step.failed -> MaterialTheme.colorScheme.error
                         step.done -> RoomMateTheme.colors.success
-                        else -> RoomMateTheme.colors.warning
+                        step.current -> RoomMateTheme.colors.warning
+                        else -> RoomMateTheme.colors.separator
                     }
                     Box(Modifier.padding(top = 4.dp).size(12.dp).clip(CircleShape).background(color))
                     if (index < steps.lastIndex) Box(Modifier.width(2.dp).height(32.dp).background(RoomMateTheme.colors.separator))
@@ -568,7 +588,13 @@ private fun Timeline(payment: Payment) {
     }
 }
 
-private data class TimelineStep(val title: String, val detail: String?, val done: Boolean, val failed: Boolean = false)
+private data class TimelineStep(
+    val title: String,
+    val detail: String?,
+    val done: Boolean,
+    val failed: Boolean = false,
+    val current: Boolean = false,
+)
 
 private val RejectReason.label: Int
     get() = when (this) {
