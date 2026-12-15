@@ -20,6 +20,7 @@ import { PollsModule } from './modules/polls/polls.module.js';
 import { ReceiptsModule } from './modules/receipts/receipts.module.js';
 import { RoomsModule } from './modules/rooms/rooms.module.js';
 import { StaysModule } from './modules/stays/stays.module.js';
+import { UtilitiesModule } from './modules/utilities/utilities.module.js';
 
 @Module({
   imports: [
@@ -42,6 +43,7 @@ import { StaysModule } from './modules/stays/stays.module.js';
     AnnouncementsModule,
     PollsModule,
     ReceiptsModule,
+    UtilitiesModule,
   ],
   controllers: [AppController],
   providers: [

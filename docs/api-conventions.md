@@ -154,6 +154,19 @@ After a committed change, joined room members receive `chore:changed` with
 `{ roomId, choreId }` on the shared `/chat` Socket.IO namespace. Reload the filtered
 list on this event and on reconnect.
 
+## Utilities (F15)
+
+| Route | Behavior |
+| --- | --- |
+| `GET /rooms/:roomId/tariffs?kind=ELECTRIC` | Returns the latest tariff effective on or before the first day of the current month in Vietnam. Send `periodStart=YYYY-MM-01` to look up an earlier or future billing month. `kind` can be `ELECTRIC` or `WATER`. |
+| `PUT /rooms/:roomId/tariffs/:kind` | Owner only. Saves a version on `effectiveFrom` and returns `200`; reusing that date for the same utility returns `409`. Use `flatUnitPrice` for `FLAT` or ordered `tiers` for `TIERED`. The first tier starts at zero, each upper bound is the next lower bound, and the final tier has an omitted or null `upperUsage`. |
+| `POST /rooms/:roomId/meter-readings/preview` | Takes `kind`, `startIndex`, `endIndex` and optional `periodStart`. Returns `201` with `usage`, `amount` and the billed tier rows in `breakdown`. |
+| `POST /rooms/:roomId/meter-readings` | Saves one reading for a utility per billing month. Takes `kind`, `periodStart`, `endIndex`, and a `photoFileId` from `POST /files` in the same room. If `startIndex` is absent, use the nearest earlier reading's end index. A first reading requires an explicit start index. A duplicate month returns `409 Reading already exists`. |
+| `GET /rooms/:roomId/meter-readings` | Returns `{ items, canCreateExpense, canManageTariffs }`. Each item includes indexes, usage, the original tariff's breakdown, the photo ID and any linked expense ID. Filter by `kind`. Items are newest billing month first. |
+| `POST /rooms/:roomId/meter-readings/:id/expense` | Requires `expense.create`. Takes `splitMode` and optional `splits: [{ memberId, weight? }]`. `EQUAL` and `DAYS` default to active members, and `DAYS` uses the full billing month. `PERCENT` and `FIXED` require weighted splits. Returns the F12 expense with category `UTILITIES` and attaches the meter photo. A second conversion returns `409`. |
+
+Indexes and usage support three decimal places. The end index may equal the start index. Tier subtotals retain fractional VND, and the final amount rounds once, half up to whole VND. A reading can be saved with a zero amount. Converting it to an expense returns `422`. Preview and save return `422 Tariff not set` when the billing month has no applicable tariff.
+
 ## Expenses (F12)
 
 | Route under `/api/v1` | Response |
