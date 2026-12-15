@@ -37,6 +37,8 @@ internal object RmRoutes {
     @Serializable data class ConfirmPayment(val paymentId: String) : Feature
     @Serializable data object RecurringAndFund : Feature
     @Serializable data object Utilities : Feature
+    @Serializable data class UtilityTariff(val kind: String) : Feature
+    @Serializable data class UtilityReading(val kind: String) : Feature
     @Serializable data object Reports : Feature
 
     @Serializable data object Chores : Feature
