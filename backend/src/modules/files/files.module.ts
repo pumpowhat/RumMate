@@ -9,5 +9,6 @@ import { StorageService } from './storage.service.js';
   imports: [MembersModule],
   controllers: [FilesController],
   providers: [FilesService, StorageService, FilesCleanupService],
+  exports: [StorageService],
 })
 export class FilesModule {}

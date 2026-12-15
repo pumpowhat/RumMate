@@ -66,4 +66,18 @@ describe('validateEnv', () => {
       validateEnv({ ...required, GOOGLE_CLIENT_ID: '' }).GOOGLE_CLIENT_ID,
     ).toBe('');
   });
+
+  it('allows omitted or empty Gemini config so the server starts without OCR', () => {
+    const omitted = validateEnv({ ...required });
+    expect(omitted.GEMINI_API_KEY).toBeUndefined();
+    expect(omitted.GEMINI_MODEL).toBeUndefined();
+
+    const empty = validateEnv({
+      ...required,
+      GEMINI_API_KEY: '',
+      GEMINI_MODEL: '',
+    });
+    expect(empty.GEMINI_API_KEY).toBe('');
+    expect(empty.GEMINI_MODEL).toBe('');
+  });
 });

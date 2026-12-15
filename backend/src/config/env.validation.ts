@@ -59,6 +59,14 @@ export class EnvironmentVariables {
   @Matches(/^\S*$/, { message: 'GOOGLE_CLIENT_ID must not contain whitespace' })
   GOOGLE_CLIENT_ID?: string;
 
+  @IsOptional()
+  @IsString()
+  GEMINI_API_KEY?: string;
+
+  @IsOptional()
+  @IsString()
+  GEMINI_MODEL?: string;
+
   @IsString()
   @Matches(/\S/, { message: 'FILE_STORAGE_DIR must not be empty' })
   FILE_STORAGE_DIR = './storage';
