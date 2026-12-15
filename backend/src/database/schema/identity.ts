@@ -31,6 +31,11 @@ export const users = snakeCase.table(
     systemRole: systemRole().notNull().default('USER'),
     status: userStatus().notNull().default('ACTIVE'),
     emailVerifiedAt: timestamptz(),
+    // F17: where roommates transfer money to this user (VietQR). All three are
+    // set together, or none.
+    bankBin: text(),
+    bankAccountNumber: text(),
+    bankAccountName: text(),
     createdAt: timestamptz().notNull().defaultNow(),
   },
   (t) => [
@@ -46,6 +51,16 @@ export const users = snakeCase.table(
     check(
       'users_google_sub_nonblank',
       sql`${t.googleSub} is null or ${nonBlank(t.googleSub)}`,
+    ),
+    check(
+      'users_bank_account_complete',
+      sql`${setTogether(t.bankBin, t.bankAccountNumber)} and ${setTogether(t.bankBin, t.bankAccountName)}`,
+    ),
+    check(
+      'users_bank_account_format',
+      sql`${t.bankBin} is null or (${t.bankBin} ~ '^[0-9]{6}$'
+        and ${t.bankAccountNumber} ~ '^[0-9A-Za-z]{4,19}$'
+        and ${nonBlank(t.bankAccountName)})`,
     ),
   ],
 );
