@@ -239,6 +239,12 @@ export class PaymentDto {
   @ApiProperty({ type: String, format: 'uuid', nullable: true })
   resendOfPaymentId!: string | null;
 
+  @ApiProperty({
+    enum: ['SENT', 'RECEIVED', 'OTHER'],
+    description: 'Whether I sent it, received it, or neither',
+  })
+  direction!: 'SENT' | 'RECEIVED' | 'OTHER';
+
   @ApiProperty({ description: 'I received it and it is still pending' })
   canRespond!: boolean;
 

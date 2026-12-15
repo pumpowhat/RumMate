@@ -346,16 +346,19 @@ describe('F17 payments (e2e)', () => {
           .get(`/api/v1/payments/${body.id}`)
           .set('Authorization', auth(user))
           .expect(200)
-      ).body as { canRespond: boolean; canCancel: boolean };
+      ).body as { direction: string; canRespond: boolean; canCancel: boolean };
     expect(await view(AN)).toMatchObject({
+      direction: 'RECEIVED',
       canRespond: true,
       canCancel: false,
     });
     expect(await view(BINH)).toMatchObject({
+      direction: 'SENT',
       canRespond: false,
       canCancel: true,
     });
     expect(await view(CHI)).toMatchObject({
+      direction: 'OTHER',
       canRespond: false,
       canCancel: false,
     });

@@ -491,6 +491,12 @@ function toPayment(row: PaymentRow, viewerMemberId: string): PaymentDto {
     rejectReason: row.rejectReason,
     rejectNote: row.rejectNote,
     resendOfPaymentId: row.resendOfPaymentId,
+    direction:
+      row.fromId === viewerMemberId
+        ? 'SENT'
+        : row.toId === viewerMemberId
+          ? 'RECEIVED'
+          : 'OTHER',
     canRespond: pending && row.toId === viewerMemberId,
     canCancel: pending && row.fromId === viewerMemberId,
     canResend:
