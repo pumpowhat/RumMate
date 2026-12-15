@@ -61,6 +61,10 @@ import com.group6.roommate.feature.poll.PollFormScreen
 import com.group6.roommate.feature.poll.PollsTab
 import com.group6.roommate.feature.home.HomeScreen
 import com.group6.roommate.feature.invite.InviteScreen
+import com.group6.roommate.feature.payment.BankAccountScreen
+import com.group6.roommate.feature.payment.PayScreen
+import com.group6.roommate.feature.payment.PaymentDetailScreen
+import com.group6.roommate.feature.payment.PaymentsScreen
 import com.group6.roommate.feature.room.MemberPermissionsScreen
 import com.group6.roommate.feature.room.RoomRole
 import com.group6.roommate.feature.room.RoomScreen
@@ -209,14 +213,40 @@ private fun RoomTabsHost(
                 }
                 roomPage<RmRoutes.SettleUp>(R.string.nav_settle_up, theme, back) {
                     if (room.roomId != DEMO_ROOM_ID) {
-                        SettleUpScreen(room.roomId, onMember = { id, name -> open(RmRoutes.BalanceDetails(id, name)) })
+                        SettleUpScreen(
+                            room.roomId,
+                            onMember = { id, name -> open(RmRoutes.BalanceDetails(id, name)) },
+                            onPay = { id, name, amount -> open(RmRoutes.PayMember(id, name, amount)) },
+                            onPayments = { open(RmRoutes.Payment) },
+                        )
                     }
                 }
                 roomPageOf<RmRoutes.BalanceDetails>(R.string.nav_balance_details, theme, back) { route ->
                     BalanceDetailsScreen(room.roomId, route.memberId, route.name, onExpense = { open(RmRoutes.ExpenseDetail(it)) })
                 }
-                roomPage<RmRoutes.Payment>(R.string.nav_payment, theme, back)
-                roomPage<RmRoutes.ConfirmPayment>(R.string.nav_confirm_payment, theme, back)
+                roomPage<RmRoutes.Payment>(R.string.nav_payment, theme, back) {
+                    if (room.roomId != DEMO_ROOM_ID) {
+                        PaymentsScreen(
+                            room.roomId,
+                            onOpen = { open(RmRoutes.ConfirmPayment(it)) },
+                            onBankAccount = { open(RmRoutes.BankAccount) },
+                        )
+                    }
+                }
+                roomPageOf<RmRoutes.ConfirmPayment>(R.string.nav_confirm_payment, theme, back) { route ->
+                    if (route.paymentId != DEMO_PAYMENT_ID) {
+                        PaymentDetailScreen(route.paymentId, onResend = { payment ->
+                            open(RmRoutes.PayMember(payment.to.memberId, payment.to.displayName, payment.amount, payment.id))
+                        })
+                    }
+                }
+                roomPageOf<RmRoutes.PayMember>(R.string.nav_pay_member, theme, back) { route ->
+                    PayScreen(
+                        room.roomId, route.memberId, route.name, route.amount, route.resendOf,
+                        onSent = { open(RmRoutes.ConfirmPayment(it)) },
+                    )
+                }
+                roomPage<RmRoutes.BankAccount>(R.string.nav_bank_account, theme, back) { BankAccountScreen() }
                 roomPage<RmRoutes.RecurringAndFund>(R.string.nav_recurring_and_fund, theme, back)
                 roomPage<RmRoutes.Utilities>(R.string.nav_utilities, theme, back)
                 roomPage<RmRoutes.Reports>(R.string.nav_reports, theme, back)

@@ -40,6 +40,9 @@ internal sealed interface ChatEvent {
     data class ChoreChanged(val roomId: String, val choreId: String) : ChatEvent
 
     @Serializable
+    data class PaymentChanged(val roomId: String, val paymentId: String) : ChatEvent
+
+    @Serializable
     data class PollUpdated(
         val roomId: String,
         val pollId: String,
@@ -84,7 +87,7 @@ internal fun ChatState.applyEvent(event: ChatEvent): ChatState = when (event) {
         val poll = message.poll
         if (poll?.id == event.pollId) message.copy(poll = poll.copy(voterCount = event.voterCount)) else message
     })
-    ChatEvent.Joined, is ChatEvent.Disconnected, is ChatEvent.ChoreChanged -> this
+    ChatEvent.Joined, is ChatEvent.Disconnected, is ChatEvent.ChoreChanged, is ChatEvent.PaymentChanged -> this
 }
 
 internal fun chatEvents(url: HttpUrl, roomId: String, token: String, json: Json): Flow<ChatEvent> = callbackFlow {
@@ -144,6 +147,7 @@ internal fun chatEvents(url: HttpUrl, roomId: String, token: String, json: Json)
     event("message:read") { json.decodeFromString<ChatEvent.Read>(it).takeIf { it.roomId == roomId } }
     event("poll:updated") { json.decodeFromString<ChatEvent.PollUpdated>(it).takeIf { it.roomId == roomId } }
     event("chore:changed") { json.decodeFromString<ChatEvent.ChoreChanged>(it).takeIf { it.roomId == roomId } }
+    event("payment:status") { json.decodeFromString<ChatEvent.PaymentChanged>(it).takeIf { it.roomId == roomId } }
     socket.connect()
     awaitClose {
         socket.off()

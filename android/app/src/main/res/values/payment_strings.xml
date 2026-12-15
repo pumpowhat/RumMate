@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- F17 payments -->
+    <string name="nav_pay_member">Trả tiền</string>
+    <string name="nav_bank_account">Tài khoản nhận tiền</string>
+
+    <string name="payment_box_inbox">Chờ tôi</string>
+    <string name="payment_box_inbox_count">Chờ tôi (%1$d)</string>
+    <string name="payment_box_sent">Đã gửi</string>
+    <string name="payment_box_all">Tất cả</string>
+    <string name="payment_empty_inbox">Không có thanh toán nào chờ bạn xác nhận.</string>
+    <string name="payment_empty">Chưa có thanh toán nào.</string>
+    <string name="payment_load_more">Xem thêm</string>
+    <string name="payment_retry">Thử lại</string>
+    <string name="payment_row_title">%1$s → %2$s</string>
+    <string name="payment_you">Bạn</string>
+
+    <string name="payment_status_pending_mine">Chờ bạn xác nhận</string>
+    <string name="payment_status_pending">Chờ xác nhận</string>
+    <string name="payment_status_confirmed">Đã xác nhận</string>
+    <string name="payment_status_rejected">Đã từ chối</string>
+    <string name="payment_status_cancelled">Đã hủy</string>
+
+    <!-- Pay -->
+    <string name="payment_pay_title">Thanh toán cho %1$s</string>
+    <string name="payment_amount">Số tiền chuyển</string>
+    <string name="payment_amount_placeholder">0</string>
+    <string name="payment_qr_description">Mã VietQR để chuyển khoản cho %1$s</string>
+    <string name="payment_qr_hint">Mở app ngân hàng, quét mã để điền sẵn tài khoản, số tiền và nội dung.</string>
+    <string name="payment_qr_failed">Không tải được mã QR.</string>
+    <string name="payment_bank">Ngân hàng</string>
+    <string name="payment_account_number">Số tài khoản</string>
+    <string name="payment_account_name">Chủ tài khoản</string>
+    <string name="payment_transfer_message">Nội dung chuyển khoản</string>
+    <string name="payment_copy">Sao chép</string>
+    <string name="payment_copied">Đã sao chép</string>
+    <string name="payment_no_bank">%1$s chưa thêm tài khoản ngân hàng. Hãy chuyển theo cách hai bạn đã thống nhất rồi đính kèm minh chứng.</string>
+    <string name="payment_note">Ghi chú (không bắt buộc)</string>
+    <string name="payment_attach_proof">Đính kèm ảnh chuyển khoản</string>
+    <string name="payment_change_proof">Đổi ảnh</string>
+    <string name="payment_proof_uploading">Đang tải ảnh lên…</string>
+    <string name="payment_proof_description">Ảnh minh chứng chuyển khoản</string>
+    <string name="payment_send">Gửi cho %1$s xác nhận</string>
+    <string name="payment_send_note">Số dư chỉ thay đổi khi %1$s xác nhận đã nhận tiền.</string>
+    <string name="payment_sent">Đã gửi. %1$s sẽ nhận được yêu cầu xác nhận.</string>
+    <string name="payment_view_sent">Xem thanh toán</string>
+    <string name="payment_resending">Gửi lại minh chứng cho khoản bị từ chối</string>
+
+    <!-- Detail -->
+    <string name="payment_heading_to_me">%1$s chuyển cho bạn</string>
+    <string name="payment_heading_from_me">Bạn chuyển cho %1$s</string>
+    <string name="payment_heading_other">%1$s chuyển cho %2$s</string>
+    <string name="payment_method">Hình thức</string>
+    <string name="payment_method_bank">Chuyển khoản ngân hàng</string>
+    <string name="payment_content">Nội dung</string>
+    <string name="payment_proof">Minh chứng</string>
+    <string name="payment_proof_open">Chạm để xem ảnh</string>
+    <string name="payment_close">Đóng</string>
+    <string name="payment_step_sent">Đã gửi thanh toán</string>
+    <string name="payment_step_waiting_me">Chờ bạn xác nhận</string>
+    <string name="payment_step_waiting">Chờ %1$s xác nhận</string>
+    <string name="payment_step_waiting_note">Công nợ chỉ cập nhật sau khi xác nhận.</string>
+    <string name="payment_step_confirmed_me">Bạn đã xác nhận</string>
+    <string name="payment_step_confirmed">%1$s đã xác nhận</string>
+    <string name="payment_step_rejected_me">Bạn đã từ chối</string>
+    <string name="payment_step_rejected">%1$s đã từ chối</string>
+    <string name="payment_step_cancelled">Người gửi đã hủy</string>
+    <string name="payment_step_done">Hoàn tất</string>
+    <string name="payment_reason_line">Lý do: %1$s</string>
+    <string name="payment_confirm">Xác nhận đã nhận tiền</string>
+    <string name="payment_reject">Từ chối</string>
+    <string name="payment_cancel">Hủy thanh toán</string>
+    <string name="payment_resend">Gửi lại minh chứng</string>
+    <string name="payment_reject_title">Từ chối thanh toán</string>
+    <string name="payment_reject_note">Mô tả thêm</string>
+    <string name="payment_reject_note_required">Hãy ghi rõ lý do</string>
+    <string name="payment_reason_not_received">Chưa nhận được tiền</string>
+    <string name="payment_reason_wrong_amount">Sai số tiền</string>
+    <string name="payment_reason_unclear_proof">Ảnh không rõ</string>
+    <string name="payment_reason_other">Lý do khác</string>
+    <string name="payment_dialog_cancel">Quay lại</string>
+    <string name="payment_done_confirmed">Rum đã cập nhật sổ: %1$s hết nợ bạn khoản này.</string>
+    <string name="payment_done_rejected">%1$s sẽ được thông báo kèm lý do và có thể gửi lại minh chứng.</string>
+    <string name="payment_done_cancelled">Đã hủy thanh toán.</string>
+    <string name="payment_pay_action">Trả</string>
+    <string name="payment_pay_action_description">Trả %1$s cho %2$s</string>
+    <string name="payment_open_list">Lịch sử thanh toán</string>
+
+    <!-- Bank account -->
+    <string name="bank_intro">Bạn cùng phòng quét mã VietQR của bạn để chuyển tiền đúng tài khoản, đúng số tiền.</string>
+    <string name="bank_pick">Chọn ngân hàng</string>
+    <string name="bank_account_number_hint">Chỉ gồm chữ và số, 4–19 ký tự</string>
+    <string name="bank_account_name_hint">Viết như trên thẻ, ví dụ NGUYEN VAN AN</string>
+    <string name="bank_save">Lưu tài khoản</string>
+    <string name="bank_remove">Xóa tài khoản</string>
+    <string name="bank_saved">Đã lưu tài khoản nhận tiền.</string>
+    <string name="bank_removed">Đã xóa tài khoản nhận tiền.</string>
+
+    <!-- Errors -->
+    <string name="payment_error_network">Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.</string>
+    <string name="payment_error_forbidden">Bạn không có quyền thực hiện thao tác này.</string>
+    <string name="payment_error_not_found">Không tìm thấy thanh toán.</string>
+    <string name="payment_error_resolved">Thanh toán này đã được xử lý.</string>
+    <string name="payment_error_member_left">Thành viên này không còn trong phòng hoặc dữ liệu không hợp lệ.</string>
+    <string name="payment_error_upload">Không tải được ảnh lên. Hãy chọn ảnh khác.</string>
+    <string name="payment_error_generic">Có lỗi xảy ra. Thử lại sau.</string>
+</resources>
