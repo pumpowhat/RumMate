@@ -166,9 +166,7 @@ export class PaymentsService {
         .returning({ id: payments.id });
       return row.id;
     });
-    const payment = await this.read(this.db, id);
-    this.publish(payment);
-    return payment;
+    return this.resolved(id, member.id);
   }
 
   async list(
@@ -193,7 +191,9 @@ export class PaymentsService {
       )
       .orderBy(desc(payments.createdAt), desc(payments.id))
       .limit(query.limit + 1);
-    const items = rows.slice(0, query.limit).map(toPayment);
+    const items = rows
+      .slice(0, query.limit)
+      .map((row) => toPayment(row, member.id));
     const last = items.at(-1);
     const [{ pending }] = await this.db
       .select({ pending: count() })
@@ -220,9 +220,9 @@ export class PaymentsService {
   }
 
   async get(userId: string, id: string): Promise<PaymentDto> {
-    const payment = await this.read(this.db, id.toLowerCase());
-    await this.requireMember(payment.roomId, userId);
-    return payment;
+    const row = await this.readRow(id.toLowerCase());
+    const member = await this.requireMember(row.roomId, userId);
+    return toPayment(row, member.id);
   }
 
   /** Only the receiver confirms; both balances move in this transaction. */
@@ -256,7 +256,7 @@ export class PaymentsService {
       await moveBalance(tx, locked.fromMemberId, locked.amount);
       await moveBalance(tx, locked.toMemberId, -locked.amount);
     });
-    return this.resolved(paymentId);
+    return this.resolved(paymentId, member.id);
   }
 
   async reject(
@@ -282,7 +282,7 @@ export class PaymentsService {
         })
         .where(eq(payments.id, paymentId));
     });
-    return this.resolved(paymentId);
+    return this.resolved(paymentId, member.id);
   }
 
   async cancel(userId: string, id: string): Promise<PaymentDto> {
@@ -299,7 +299,7 @@ export class PaymentsService {
         .set({ status: 'CANCELLED', resolvedAt: sql`clock_timestamp()` })
         .where(eq(payments.id, paymentId));
     });
-    return this.resolved(paymentId);
+    return this.resolved(paymentId, member.id);
   }
 
   /**
@@ -416,8 +416,11 @@ export class PaymentsService {
   }
 
   /** Reads a payment after its transaction and tells the room. */
-  private async resolved(paymentId: string): Promise<PaymentDto> {
-    const payment = await this.read(this.db, paymentId);
+  private async resolved(
+    paymentId: string,
+    viewerMemberId: string,
+  ): Promise<PaymentDto> {
+    const payment = toPayment(await this.readRow(paymentId), viewerMemberId);
     this.publish(payment);
     return payment;
   }
@@ -433,13 +436,10 @@ export class PaymentsService {
     });
   }
 
-  private async read(
-    db: Database | Transaction,
-    id: string,
-  ): Promise<PaymentDto> {
-    const [row] = await selectPayments(db).where(eq(payments.id, id));
+  private async readRow(id: string): Promise<PaymentRow> {
+    const [row] = await selectPayments(this.db).where(eq(payments.id, id));
     if (!row) throw new NotFoundException('Payment not found');
-    return toPayment(row);
+    return row;
   }
 
   /** The caller's active membership in the payment's room. */
@@ -467,7 +467,9 @@ export class PaymentsService {
   }
 }
 
-function toPayment(row: PaymentRow): PaymentDto {
+/** `viewerMemberId` decides which actions the caller sees. */
+function toPayment(row: PaymentRow, viewerMemberId: string): PaymentDto {
+  const pending = row.status === 'PENDING';
   return {
     id: row.id,
     roomId: row.roomId,
@@ -489,7 +491,12 @@ function toPayment(row: PaymentRow): PaymentDto {
     rejectReason: row.rejectReason,
     rejectNote: row.rejectNote,
     resendOfPaymentId: row.resendOfPaymentId,
-    canResend: row.status === 'REJECTED' && row.resentId === null,
+    canRespond: pending && row.toId === viewerMemberId,
+    canCancel: pending && row.fromId === viewerMemberId,
+    canResend:
+      row.status === 'REJECTED' &&
+      row.resentId === null &&
+      row.fromId === viewerMemberId,
     createdAt: row.createdAt,
     resolvedAt: row.resolvedAt,
   };

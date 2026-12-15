@@ -308,9 +308,14 @@ describe('F17 payments (e2e)', () => {
           status: 'REJECTED',
           rejectReason: 'UNCLEAR_PROOF',
           rejectNote: null,
-          canResend: true,
+          canResend: false, // only the sender resends
         }),
       );
+    await http()
+      .get(`/api/v1/payments/${sent.id}`)
+      .set('Authorization', auth(BINH))
+      .expect(200)
+      .expect(({ body }) => expect(body.canResend).toBe(true));
     await action(sent.id, 'confirm', AN).expect(409);
 
     await pay({ toMemberId: an, resendOfPaymentId: sent.id }, CHI).expect(422);
@@ -321,7 +326,7 @@ describe('F17 payments (e2e)', () => {
     await pay({ toMemberId: an, resendOfPaymentId: sent.id }, BINH).expect(409);
     await http()
       .get(`/api/v1/payments/${sent.id}`)
-      .set('Authorization', auth(CHI))
+      .set('Authorization', auth(BINH))
       .expect(200)
       .expect(({ body }) => expect(body.canResend).toBe(false));
     await action(again.id, 'cancel', BINH).expect(200);
@@ -335,6 +340,25 @@ describe('F17 payments (e2e)', () => {
     ).expect(201)) as { body: PaymentBody };
     await action(body.id, 'confirm', BINH).expect(403);
     await action(body.id, 'confirm', CHI).expect(403);
+    const view = async (user: number) =>
+      (
+        await http()
+          .get(`/api/v1/payments/${body.id}`)
+          .set('Authorization', auth(user))
+          .expect(200)
+      ).body as { canRespond: boolean; canCancel: boolean };
+    expect(await view(AN)).toMatchObject({
+      canRespond: true,
+      canCancel: false,
+    });
+    expect(await view(BINH)).toMatchObject({
+      canRespond: false,
+      canCancel: true,
+    });
+    expect(await view(CHI)).toMatchObject({
+      canRespond: false,
+      canCancel: false,
+    });
 
     const results = await Promise.all([
       action(body.id, 'confirm', AN),

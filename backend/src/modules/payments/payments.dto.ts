@@ -239,8 +239,14 @@ export class PaymentDto {
   @ApiProperty({ type: String, format: 'uuid', nullable: true })
   resendOfPaymentId!: string | null;
 
+  @ApiProperty({ description: 'I received it and it is still pending' })
+  canRespond!: boolean;
+
+  @ApiProperty({ description: 'I sent it and it is still pending' })
+  canCancel!: boolean;
+
   @ApiProperty({
-    description: 'A rejected payment that the sender has not resent yet',
+    description: 'I sent it, it was rejected and I have not resent it yet',
   })
   canResend!: boolean;
 
