@@ -37,7 +37,7 @@ import type {
   PaymentPageDto,
   RejectPaymentDto,
 } from './payments.dto.js';
-import { findBank, vietQrPayload } from './vietqr.js';
+import { findBank, vietQrMessage, vietQrPayload } from './vietqr.js';
 
 function unprocessable(field: string, message: string) {
   return new UnprocessableEntityException({
@@ -310,6 +310,36 @@ export class PaymentsService {
     memberId: string,
     amount: number | undefined,
   ): Promise<Buffer> {
+    const { account, message } = await this.payee(member, memberId);
+    const payload = vietQrPayload({
+      bankBin: account.bankBin,
+      accountNumber: account.accountNumber,
+      amount,
+      message,
+    });
+    return toBuffer(payload, { type: 'png', width: 512, margin: 2 });
+  }
+
+  /**
+   * The bank account to pay `memberId` at, for the payer to read or copy, and
+   * the transfer message the QR carries. 404 when they have none.
+   */
+  async memberBankAccount(
+    member: RoomMembership,
+    memberId: string,
+  ): Promise<BankAccountDto & { transferMessage: string }> {
+    const { account, message } = await this.payee(member, memberId);
+    const { bankBin, bankName, accountNumber, accountName } = account;
+    return {
+      bankBin,
+      bankName,
+      accountNumber,
+      accountName,
+      transferMessage: message,
+    };
+  }
+
+  private async payee(member: RoomMembership, memberId: string) {
     const ids = [member.id, memberId.toLowerCase()];
     const rows = await this.db
       .select({
@@ -317,6 +347,7 @@ export class PaymentsService {
         displayName: users.displayName,
         bankBin: users.bankBin,
         accountNumber: users.bankAccountNumber,
+        accountName: users.bankAccountName,
       })
       .from(roomMembers)
       .innerJoin(users, eq(users.id, roomMembers.userId))
@@ -332,16 +363,14 @@ export class PaymentsService {
     if (!receiver || receiver.id === member.id) {
       throw new NotFoundException('Member not found');
     }
-    if (!receiver.bankBin || !receiver.accountNumber) {
+    const account = toBankAccount(receiver);
+    if (!account) {
       throw new NotFoundException('This member has not added a bank account');
     }
-    const payload = vietQrPayload({
-      bankBin: receiver.bankBin,
-      accountNumber: receiver.accountNumber,
-      amount,
-      message: `RM ${payer?.displayName ?? ''}`,
-    });
-    return toBuffer(payload, { type: 'png', width: 512, margin: 2 });
+    return {
+      account,
+      message: vietQrMessage(`RM ${payer?.displayName ?? ''}`),
+    };
   }
 
   async bankAccount(userId: string): Promise<BankAccountDto | null> {

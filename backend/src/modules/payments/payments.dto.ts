@@ -178,6 +178,14 @@ export class BankAccountDto {
   accountName!: string;
 }
 
+export class PayeeBankAccountDto extends BankAccountDto {
+  @ApiProperty({
+    example: 'RM Binh',
+    description: 'Transfer message the VietQR carries, to copy when typing',
+  })
+  transferMessage!: string;
+}
+
 export class PaymentMemberDto {
   @ApiProperty({ format: 'uuid' })
   memberId!: string;

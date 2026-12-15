@@ -43,6 +43,7 @@ import {
   BankDto,
   CreatePaymentDto,
   ListPaymentsDto,
+  PayeeBankAccountDto,
   PaymentDto,
   PaymentPageDto,
   RejectPaymentDto,
@@ -93,6 +94,24 @@ export class RoomPaymentsController {
     @Query() query: ListPaymentsDto,
   ) {
     return this.payments.list(member, query);
+  }
+
+  @Get('members/:memberId/bank-account')
+  @ApiParam({ name: 'memberId', format: 'uuid' })
+  @ApiOperation({
+    summary: 'Bank account to transfer money to a member',
+    description:
+      'For the payer to read or copy, with the message the VietQR carries.',
+  })
+  @ApiOkResponse({ type: PayeeBankAccountDto })
+  @ApiNotFoundResponse({
+    description: 'No such active member, or they have no bank account',
+  })
+  memberBankAccount(
+    @CurrentMember() member: RoomMembership,
+    @Param('memberId', ParseUUIDPipe) memberId: string,
+  ) {
+    return this.payments.memberBankAccount(member, memberId);
   }
 
   @Get('members/:memberId/vietqr')

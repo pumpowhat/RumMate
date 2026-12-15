@@ -239,6 +239,23 @@ describe('F17 payments (e2e)', () => {
     expect((res.body as Buffer).subarray(1, 4).toString()).toBe('PNG');
     await qr(an, CHI, '').expect(200);
     await qr(an, CHI, '?amount=0').expect(400);
+    await http()
+      .get(roomPath(`/members/${an}/bank-account`))
+      .set('Authorization', auth(BINH))
+      .expect(200)
+      .expect(({ body }) =>
+        expect(body).toEqual({
+          bankBin: '970436',
+          bankName: 'Vietcombank',
+          accountNumber: '0123456789',
+          accountName: 'NGUYEN VAN AN',
+          transferMessage: 'RM Binh',
+        }),
+      );
+    await http()
+      .get(roomPath(`/members/${binh}/bank-account`))
+      .set('Authorization', auth(AN))
+      .expect(404);
     await qr(binh).expect(404); // Bình has no bank account
     await qr(an, AN).expect(404); // yourself
     await qr(dung).expect(404); // left the room
@@ -378,11 +395,13 @@ describe('F17 payments (e2e)', () => {
     const seen: string[] = [];
     let cursor: string | null = null;
     do {
-      const { body } = await list(
-        `?limit=2${cursor ? `&cursor=${cursor}` : ''}`,
-        BINH,
-      ).expect(200);
-      seen.push(...body.items.map((p: { id: string }) => p.id));
+      const {
+        body,
+      }: { body: { items: { id: string }[]; nextCursor: string | null } } =
+        await list(`?limit=2${cursor ? `&cursor=${cursor}` : ''}`, BINH).expect(
+          200,
+        );
+      seen.push(...body.items.map((p) => p.id));
       cursor = body.nextCursor;
     } while (cursor);
     const { rows } = await pool.query<{ id: string }>(
