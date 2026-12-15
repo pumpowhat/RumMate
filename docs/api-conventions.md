@@ -133,6 +133,27 @@ the corresponding changes are saved:
 | `message:pin` | `{ roomId, messageId, pin, pinnedMessage }`. `pin` is null when removed. `pinnedMessage` is the newest remaining pin or null. |
 | `message:read` | `{ roomId, reader }`. The reader has `memberId`, `displayName`, `avatarUrl`, `lastReadMessageId` and `updatedAt`. |
 
+## Chores (F20)
+
+`GET /rooms/:roomId/chores` returns `{ items, nextCursor, myMemberId, canAssign }`
+for active room members. It sorts live chores by `dueAt`, then ID, both ascending.
+Pass `assigneeId` (a membership ID), `status` (`TODO`, `SUBMITTED`, `DONE`),
+and the previous page's `cursor` as needed. Each item includes `assignee`
+(`{ id, name, avatarUrl }` or null) and `rotationId`. Overdue is derived from
+`dueAt` for `TODO` chores.
+
+The owner and members with `chore.assign` can POST, PATCH or DELETE. POST accepts
+`title`, optional `description`, `dueAt` (a future ISO 8601 timestamp with
+offset), `priority` (`LOW`, `NORMAL`, `HIGH`) and optional `assigneeMemberId`.
+PATCH leaves omitted fields alone. Null clears the description or manual
+assignment. An inactive or foreign assignee gives 422. PATCH and DELETE return
+409 for a submitted or completed chore. Reassigning a rotation chore also gives
+409. DELETE sets `deletedAt` and returns 204.
+
+After a committed change, joined room members receive `chore:changed` with
+`{ roomId, choreId }` on the shared `/chat` Socket.IO namespace. Reload the filtered
+list on this event and on reconnect.
+
 ## Expenses (F12)
 
 | Route under `/api/v1` | Response |
