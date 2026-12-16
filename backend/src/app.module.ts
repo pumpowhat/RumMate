@@ -16,10 +16,12 @@ import { ChoresModule } from './modules/chores/chores.module.js';
 import { ExpensesModule } from './modules/expenses/expenses.module.js';
 import { FilesModule } from './modules/files/files.module.js';
 import { InvitesModule } from './modules/invites/invites.module.js';
+import { PaymentsModule } from './modules/payments/payments.module.js';
 import { PollsModule } from './modules/polls/polls.module.js';
 import { ReceiptsModule } from './modules/receipts/receipts.module.js';
 import { RoomsModule } from './modules/rooms/rooms.module.js';
 import { StaysModule } from './modules/stays/stays.module.js';
+import { UtilitiesModule } from './modules/utilities/utilities.module.js';
 
 @Module({
   imports: [
@@ -41,7 +43,9 @@ import { StaysModule } from './modules/stays/stays.module.js';
     ChoresModule,
     AnnouncementsModule,
     PollsModule,
+    PaymentsModule,
     ReceiptsModule,
+    UtilitiesModule,
   ],
   controllers: [AppController],
   providers: [

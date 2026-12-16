@@ -25,7 +25,6 @@ import com.group6.roommate.ui.components.RmButton
 import com.group6.roommate.ui.components.RmButtonVariant
 import com.group6.roommate.ui.components.RmListGroup
 import com.group6.roommate.ui.components.RmListRow
-import com.group6.roommate.ui.navigation.DEMO_PAYMENT_ID
 import com.group6.roommate.ui.navigation.FeatureLinks
 import com.group6.roommate.ui.navigation.RmRoutes
 import com.group6.roommate.ui.navigation.RoomPageColumn
@@ -91,7 +90,6 @@ internal fun ExpensesScreen(roomId: String, open: (RmRoutes.Feature) -> Unit, mo
                 FeatureLinks(
                     open,
                     R.string.nav_payment to RmRoutes.Payment,
-                    R.string.nav_confirm_payment to RmRoutes.ConfirmPayment(DEMO_PAYMENT_ID),
                     R.string.nav_recurring_and_fund to RmRoutes.RecurringAndFund,
                     R.string.nav_utilities to RmRoutes.Utilities,
                     R.string.nav_reports to RmRoutes.Reports,

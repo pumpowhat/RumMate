@@ -82,9 +82,10 @@ export const expenses = snakeCase.table(
       columns: [t.roomId, t.createdByMemberId],
       foreignColumns: [roomMembers.roomId, roomMembers.id],
     }),
+    // A deleted expense frees its source, so a utility reading can be billed again.
     uniqueIndex('expenses_source_once')
       .on(t.source, t.sourceId)
-      .where(sql`${t.source} <> 'MANUAL'`),
+      .where(sql`${t.source} <> 'MANUAL' and ${t.deletedAt} is null`),
     index('expenses_ledger_idx')
       .on(t.roomId, t.spentOn.desc(), t.createdAt.desc(), t.id.desc())
       .where(sql`${t.deletedAt} is null`),

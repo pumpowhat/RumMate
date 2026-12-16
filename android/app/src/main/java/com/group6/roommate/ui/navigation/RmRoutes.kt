@@ -35,6 +35,13 @@ internal object RmRoutes {
     @Serializable data class BalanceDetails(val memberId: String, val name: String) : Feature
     @Serializable data object Payment : Feature
     @Serializable data class ConfirmPayment(val paymentId: String) : Feature
+    @Serializable data class PayMember(
+        val memberId: String,
+        val name: String,
+        val amount: Long = 0,
+        val resendOf: String? = null,
+    ) : Feature
+    @Serializable data object BankAccount : Feature
     @Serializable data object RecurringAndFund : Feature
     @Serializable data object Utilities : Feature
     @Serializable data class UtilityTariff(val kind: String) : Feature

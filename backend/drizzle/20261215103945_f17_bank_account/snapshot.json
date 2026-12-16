@@ -1,0 +1,177 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "aa1424bf-c5c6-4c2e-aa88-7c4df2686675",
+  "prevIds": [
+    "629f6d16-cd0d-485d-a4e5-ea02af173de5"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "users",
+        "bank_bin"
+      ],
+      "writes": [
+        "s|col|public.users.bank_bin",
+        "n|col|public.users.bank_bin",
+        "e|col|public.users.bank_bin"
+      ],
+      "reads": [
+        "n|tbl|public.users",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "users",
+        "bank_account_number"
+      ],
+      "writes": [
+        "s|col|public.users.bank_account_number",
+        "n|col|public.users.bank_account_number",
+        "e|col|public.users.bank_account_number"
+      ],
+      "reads": [
+        "n|tbl|public.users",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "users",
+        "bank_account_name"
+      ],
+      "writes": [
+        "s|col|public.users.bank_account_name",
+        "n|col|public.users.bank_account_name",
+        "e|col|public.users.bank_account_name"
+      ],
+      "reads": [
+        "n|tbl|public.users",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "users"
+      ],
+      "writes": [
+        "s|ck|public.users.users_bank_account_complete",
+        "n|ck|public.users.users_bank_account_complete",
+        "e|ck|public.users.users_bank_account_complete",
+        "n|con|public.users.users_bank_account_complete"
+      ],
+      "reads": [
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.users.bank_bin",
+        "n|col|public.users.bank_account_number",
+        "n|col|public.users.bank_account_name"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "users"
+      ],
+      "writes": [
+        "s|ck|public.users.users_bank_account_format",
+        "n|ck|public.users.users_bank_account_format",
+        "e|ck|public.users.users_bank_account_format",
+        "n|con|public.users.users_bank_account_format"
+      ],
+      "reads": [
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.users.bank_bin",
+        "n|col|public.users.bank_account_number",
+        "n|col|public.users.bank_account_name"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "users",
+        "name": "bank_bin",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "users",
+        "name": "bank_account_number",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "users",
+        "name": "bank_account_name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "users",
+        "name": "users_bank_account_complete",
+        "value": "(\"bank_bin\" is null) = (\"bank_account_number\" is null) and (\"bank_bin\" is null) = (\"bank_account_name\" is null)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "users",
+        "name": "users_bank_account_format",
+        "value": "\"bank_bin\" is null or (\"bank_bin\" ~ '^[0-9]{6}$'\n        and \"bank_account_number\" ~ '^[0-9A-Za-z]{4,19}$'\n        and btrim(coalesce(\"bank_account_name\", '')) <> '')",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

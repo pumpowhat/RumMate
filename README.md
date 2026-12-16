@@ -134,7 +134,7 @@ The 25 features are organised into 6 groups. Supporting features that are not co
 | F14 | Recurring charges | Rent, internet, etc. Cycle, due day, split mode, automatic periods, reminders, pause/end |
 | F15 | Utilities by meter | Start/end indexes with meter photo, configurable tiered price, automatic calculation and split, reading history |
 | F16 | Debt reconciliation | Net balance per member, suggested **minimum transfers**, drill-down into the items behind each balance |
-| F17 | Payment confirmation | Payer uploads proof, receiver confirms/rejects with a reason, balances update |
+| F17 | Payment confirmation | Payer transfers with the receiver's **VietQR** (bank, amount and message prefilled), uploads proof, receiver confirms/rejects with a reason, balances update |
 | F18 | Shared fund | Contribute, spend with a reason, balance, history, monthly contribution target |
 | F19 | Financial reports | Charts by month, category and member, period comparison, PDF/CSV export |
 
@@ -568,6 +568,9 @@ erDiagram
         enum system_role "USER | ADMIN"
         enum status "ACTIVE | LOCKED"
         timestamptz email_verified_at
+        text bank_bin "optional, F17"
+        text bank_account_number "optional, F17"
+        text bank_account_name "optional, F17"
         timestamptz created_at
     }
     ROOM {
@@ -696,7 +699,7 @@ erDiagram
 
 | Table | Nulls, defaults and foreign keys | Constraints, indexes and transactions |
 | --- | --- | --- |
-| `USER` | `password_hash`, `google_sub`, `avatar_url` and `email_verified_at` are nullable. Defaults are `system_role = USER`, `status = ACTIVE` and `created_at = now()`. | Store a nonblank, trimmed, lowercase email with a unique key. Require a nonblank display name and at least one login method. A present `google_sub` is nonblank and unique. |
+| `USER` | `password_hash`, `google_sub`, `avatar_url`, `email_verified_at` and the three `bank_*` columns are nullable. Defaults are `system_role = USER`, `status = ACTIVE` and `created_at = now()`. | Store a nonblank, trimmed, lowercase email with a unique key. Require a nonblank display name and at least one login method. A present `google_sub` is nonblank and unique. The bank account (F17 VietQR) is all set or all null: a 6-digit NAPAS `bank_bin`, a 4–19 character alphanumeric `bank_account_number` and a nonblank `bank_account_name`. |
 | `REFRESH_TOKEN` | `replaced_token_id`, `revoked_at` and `revoke_reason` are nullable. `issued_at` defaults to `now()`. `user_id` references `USER` with `CASCADE`. The optional predecessor FK targets the unique `(user_id, family_id, id)` and uses deferred `NO ACTION` so a whole family can be deleted together. | Unique `token_hash`, unique `replaced_token_id`, and partial unique `(user_id, family_id)` where `revoked_at IS NULL`. A root has no predecessor and is unique per `(user_id, family_id)`. Require `expires_at > issued_at` and set the revocation reason and time together, with `revoked_at >= issued_at`. Index `(user_id, family_id, issued_at)` for revocation and `(expires_at)` for cleanup. |
 | `DEVICE_TOKEN` | `user_id` references `USER` with `CASCADE`. `created_at` and `last_seen_at` default to `now()`. | `fcm_token` is globally unique and nonblank. Registration upserts by token and updates `last_seen_at`, so an installation that switches accounts only receives pushes for its current user. Index `(user_id)` for delivery. |
 | `ACCOUNT_ACTION_TOKEN` | `consumed_at` is nullable and `created_at` defaults to `now()`. `user_id` references `USER` with `CASCADE`. | The token hash is unique. `expires_at > created_at`. Consume once in the same transaction as verifying the current email or resetting the password. Match the purpose and current email against the issued token. Index `(user_id, purpose, created_at DESC)` for invalidating previous links and `(expires_at)` for cleanup. |
@@ -925,7 +928,7 @@ erDiagram
 
 | Table | Nulls, defaults and foreign keys | Constraints, indexes and transactions |
 | --- | --- | --- |
-| `EXPENSE` | `stay_from`, `stay_to`, `source_id`, `receipt_file_id`, `note` and `deleted_at` are nullable. Defaults are `category = OTHER`, `source = MANUAL` and `created_at = updated_at = now()`. Payer and recorder are same-room `ROOM_MEMBER` FKs; `receipt_file_id` references a same-room `FILE` with `SET NULL (receipt_file_id)`. | Nonblank `title` and `amount > 0`. `stay_from` and `stay_to` are required exactly for `DAYS`, with `stay_to >= stay_from`. `source_id` is null exactly for `MANUAL`; partial unique `(source, source_id)` where `source <> 'MANUAL'` makes posting from a receipt, period, reading, shopping item or issue idempotent. Every live expense has at least one split, and the splits add up to `amount`: a deferred constraint trigger on `EXPENSE` and `EXPENSE_SPLIT` checks it at commit (the API returns `422` before that). Index live rows `(room_id, spent_on DESC, created_at DESC, id DESC)` for the ledger, `(room_id, category, spent_on)` for F19, and `(room_id, payer_member_id, spent_on DESC)` for the balance drill-down. Create, edit and delete run in one transaction that locks the `MEMBER_BALANCE` rows of the payer and every old and new split member in `member_id` order, reverses the old effect and applies the new one. Delete sets `deleted_at`; a hidden expense keeps its splits for history. |
+| `EXPENSE` | `stay_from`, `stay_to`, `source_id`, `receipt_file_id`, `note` and `deleted_at` are nullable. Defaults are `category = OTHER`, `source = MANUAL` and `created_at = updated_at = now()`. Payer and recorder are same-room `ROOM_MEMBER` FKs; `receipt_file_id` references a same-room `FILE` with `SET NULL (receipt_file_id)`. | Nonblank `title` and `amount > 0`. `stay_from` and `stay_to` are required exactly for `DAYS`, with `stay_to >= stay_from`. `source_id` is null exactly for `MANUAL`; partial unique `(source, source_id)` where `source <> 'MANUAL'` and `deleted_at IS NULL` makes posting from a receipt, period, reading, shopping item or issue idempotent; deleting the expense frees its source, and deleting a `UTILITY` expense also clears the reading's `expense_id` so the reading can be posted again. A `UTILITY` expense keeps the reading's amount on edit. Every live expense has at least one split, and the splits add up to `amount`: a deferred constraint trigger on `EXPENSE` and `EXPENSE_SPLIT` checks it at commit (the API returns `422` before that). Index live rows `(room_id, spent_on DESC, created_at DESC, id DESC)` for the ledger, `(room_id, category, spent_on)` for F19, and `(room_id, payer_member_id, spent_on DESC)` for the balance drill-down. Create, edit and delete run in one transaction that locks the `MEMBER_BALANCE` rows of the payer and every old and new split member in `member_id` order, reverses the old effect and applies the new one. Delete sets `deleted_at`; a hidden expense keeps its splits for history. |
 | `EXPENSE_SPLIT` | `weight` is nullable. Reference the expense with `CASCADE` and the member, both including `room_id`. | PK `(expense_id, member_id)` and `share >= 0`. `weight` is null for `EQUAL` and `FIXED`, a percentage in `(0, 100]` for `PERCENT` (the weights add up to 100), and the whole number of days present for `DAYS` (the expense's total days are positive). The day count is a snapshot of §7.2 at save time. Split members must be active members when the expense is recorded. Index `(room_id, member_id, expense_id)` for "my share" lists and the drill-down. |
 | `RECURRING_CHARGE` | `ends_on` is nullable. Defaults are `category = RENT`, `cycle = MONTHLY`, `remind_days_before = 3`, `split_mode = EQUAL`, `all_members = true`, `status = ACTIVE` and `created_at = updated_at = now()`. Payer and creator are same-room members. | Nonblank `name`, `amount > 0` and `remind_days_before` between 0 and 14. `due_day` is 1–31 for `MONTHLY` (a short month uses its last day) and 1–7 for `WEEKLY`. `ends_on >= starts_on` when set. `all_members` is allowed only for `EQUAL` and `DAYS`, and means every active member at posting time. Otherwise the share rows list the participants. `ENDED` is final. Partial index `(status, room_id)` for `ACTIVE` charges serves the daily job. |
 | `RECURRING_CHARGE_SHARE` | `weight` is nullable. Reference the charge with `CASCADE` and the member, both including `room_id`. | PK `(charge_id, member_id)`. `weight` is null for `EQUAL` and `DAYS`, a percentage adding up to 100 for `PERCENT`, and VND adding up to the charge amount for `FIXED`. Edit the charge and its shares in one transaction. When a member leaves (F6), delete their row; a `PERCENT` or `FIXED` charge then becomes `PAUSED` and the owner is notified to fix the shares. The same transaction pauses every charge that is not `ENDED` and uses the leaving member as payer, whatever its split mode or `all_members` setting, so no later period credits a `LEFT` membership. The owner picks an active payer before resuming it. |
@@ -1476,6 +1479,7 @@ flowchart TB
 - **Reader.** `ReceiptReader` is an interface. The production implementation calls the Gemini API through `@google/genai` with `GEMINI_API_KEY` and the model in `GEMINI_MODEL` (a Flash-tier model from Google AI Studio). It sends the photo with a prompt and a `responseSchema`: `{ total, date, time, store, category, confidence: { total, date, store, category } }`. Unit and E2E tests use a fake reader and never call the real API.
 - **Trust nothing as is.** The model's JSON is checked like user input. A missing or non-positive total means the photo is unreadable, a category outside the enum becomes `OTHER`, and every confidence is clamped to `[0, 1]`. Fields with a confidence below 0.6 are highlighted for the sender to check.
 - **Failures.** A Gemini error, a timeout (15 s) or an exhausted quota counts as an unreadable photo: the API returns 422 and the app opens the manual form with the photo attached. No draft is created.
+- **Rate limiting.** `POST /rooms/:roomId/receipts` uses an in-memory `@nestjs/throttler` guard scoped to that endpoint only: by default 5 scans/minute per user (`RECEIPT_SCAN_LIMIT_PER_MINUTE`) and 30 scans/hour per room (`RECEIPT_SCAN_LIMIT_PER_HOUR`), because Gemini quota is shared across the project. Exceeding either limit returns `429 Too Many Requests` with a `Retry-After` header and skips Gemini; other endpoints are not throttled.
 - **Raw output.** The model's JSON response is stored in `raw_text`, so prompt or model changes can be compared on real receipts.
 - **Privacy.** The free tier of the Gemini API may use submitted content to improve Google's products. Receipt photos sent in the demo are treated as non-sensitive.
 
@@ -1636,6 +1640,9 @@ sequenceDiagram
 
     P->>API: GET /rooms/:id/balances/settle-up
     API-->>P: [ Payer → Receiver: 150,000 ]
+    P->>API: GET /rooms/:id/members/:receiver/vietqr?amount=150000
+    API-->>P: VietQR PNG (receiver's bank, amount, "RM <payer>")
+    Note over P: Scans it with a banking app and transfers
     P->>API: POST /rooms/:id/payments { to, amount, proofFileId }
     API->>DB: Insert PAYMENT (PENDING)
     API-->>R: Push + payment:status
@@ -1696,7 +1703,7 @@ The base path is `/api/v1`. Full interactive docs are generated by Swagger at **
 | Receipts | `POST /rooms/:roomId/receipts` · `POST /receipts/:id/confirm` · `POST /receipts/:id/cancel` |
 | Recurring / utilities | `/rooms/:roomId/recurring-charges` (`/pause`, `/end`) · `/rooms/:roomId/tariffs` · `/rooms/:roomId/meter-readings` |
 | Balances | `GET /rooms/:roomId/balances` · `GET /rooms/:roomId/balances/settle-up` · `GET /rooms/:roomId/balances/:memberId/details` · `GET /rooms/:roomId/settlements` |
-| Payments | `POST /rooms/:roomId/payments` · `POST /payments/:id/confirm\|reject\|cancel` |
+| Payments | `GET\|POST /rooms/:roomId/payments` · `GET /payments/:id` · `POST /payments/:id/confirm\|reject\|cancel` · `GET /rooms/:roomId/members/:memberId/vietqr?amount=` (PNG) · `GET /rooms/:roomId/members/:memberId/bank-account` · `GET /banks` · `GET\|PUT\|DELETE /me/bank-account` |
 | Fund | `GET /rooms/:roomId/fund` · `POST /rooms/:roomId/fund/transactions` |
 | Reports | `GET /rooms/:roomId/reports/summary?from=&to=&groupBy=` · `GET /rooms/:roomId/reports/export?format=pdf\|csv` |
 | Chores | `/rooms/:roomId/chores` · `/rooms/:roomId/rotations` · `POST /chores/:id/submissions` · `POST /submissions/:id/approve\|redo` |
@@ -1894,6 +1901,9 @@ FIREBASE_CREDENTIALS_PATH=./firebase-admin.json
 GEMINI_API_KEY=
 # Pick a current Flash-tier model from AI Studio.
 GEMINI_MODEL=
+# Receipt scan rate limits (F13).
+RECEIPT_SCAN_LIMIT_PER_MINUTE=5
+RECEIPT_SCAN_LIMIT_PER_HOUR=30
 TZ=Asia/Ho_Chi_Minh
 ```
 
