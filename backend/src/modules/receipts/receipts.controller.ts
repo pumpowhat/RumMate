@@ -7,6 +7,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
@@ -19,6 +20,7 @@ import {
   ApiOperation,
   ApiParam,
   ApiTags,
+  ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
@@ -39,6 +41,7 @@ import {
   ReceiptDraftDto,
   ScanReceiptDto,
 } from './receipts.dto.js';
+import { ReceiptScanThrottlerGuard } from './receipt-scan-throttler.guard.js';
 import { ReceiptsService } from './receipts.service.js';
 
 @ApiTags('Receipts')
@@ -54,6 +57,8 @@ export class RoomReceiptsController {
   ) {}
 
   @Post()
+  // Placed above @RoomScoped so membership/permission checks run before rate limiting.
+  @UseGuards(ReceiptScanThrottlerGuard)
   @RoomScoped(Permission.ExpenseCreate)
   @ApiOperation({
     summary: 'Scan an uploaded receipt image and create a chat draft',
@@ -62,6 +67,9 @@ export class RoomReceiptsController {
   @ApiBadRequestResponse({ description: 'Invalid fileId' })
   @ApiNotFoundResponse({ description: 'File not found in this room' })
   @ApiUnprocessableEntityResponse({ description: 'Receipt not readable' })
+  @ApiTooManyRequestsResponse({
+    description: 'Too many receipt scan requests (includes Retry-After header)',
+  })
   scan(
     @CurrentMember() member: RoomMembership,
     @Body() dto: ScanReceiptDto,
