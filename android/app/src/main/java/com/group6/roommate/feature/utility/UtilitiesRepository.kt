@@ -9,6 +9,7 @@ import kotlinx.serialization.Serializable
 import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.POST
 import retrofit2.http.PUT
@@ -80,6 +81,7 @@ internal data class MeterReading(
     val amount: Long,
     val photoFileId: String,
     val expenseId: String? = null,
+    val recordedByMemberId: String? = null,
 )
 
 @Serializable
@@ -110,6 +112,9 @@ private interface UtilitiesApi {
     @POST("rooms/{roomId}/meter-readings")
     suspend fun saveReading(@Path("roomId") roomId: String, @Body input: MeterInput): Response<MeterReading>
 
+    @DELETE("rooms/{roomId}/meter-readings/{id}")
+    suspend fun deleteReading(@Path("roomId") roomId: String, @Path("id") id: String): Response<Unit>
+
     @POST("rooms/{roomId}/meter-readings/{id}/expense")
     suspend fun createExpense(
         @Path("roomId") roomId: String, @Path("id") id: String, @Body input: MeterExpenseInput,
@@ -124,5 +129,6 @@ internal class UtilitiesRepository @Inject constructor(retrofit: Retrofit, priva
     suspend fun preview(roomId: String, input: MeterPreviewInput) = call { api.preview(roomId, input) }
     suspend fun saveTariff(roomId: String, kind: UtilityKind, input: TariffInput) = call { api.saveTariff(roomId, kind, input) }
     suspend fun saveReading(roomId: String, input: MeterInput) = call { api.saveReading(roomId, input) }
+    suspend fun deleteReading(roomId: String, id: String) = call { api.deleteReading(roomId, id) }
     suspend fun createExpense(roomId: String, id: String, input: MeterExpenseInput) = call { api.createExpense(roomId, id, input) }
 }

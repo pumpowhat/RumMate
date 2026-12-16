@@ -16,9 +16,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -28,17 +25,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.group6.roommate.R
 import com.group6.roommate.core.network.ApiResult
 import com.group6.roommate.core.util.formatVnd
-import com.group6.roommate.feature.expense.ExpenseRoster
 import com.group6.roommate.feature.expense.SplitCheck
-import com.group6.roommate.feature.expense.SplitDraft
 import com.group6.roommate.feature.expense.SplitMode
 import com.group6.roommate.feature.expense.UiText
 import com.group6.roommate.feature.expense.checkSplit
-import com.group6.roommate.feature.expense.evenSplit
 import com.group6.roommate.feature.expense.longLabel
 import com.group6.roommate.ui.components.RmTextField
-import java.time.LocalDate
-import java.time.YearMonth
 
 @Composable
 internal fun UtilityExpenseDialog(
@@ -49,24 +41,18 @@ internal fun UtilityExpenseDialog(
     onSaved: (String) -> Unit,
 ) {
     val write by model.write.collectAsStateWithLifecycle()
-    var retry by remember { mutableStateOf(0) }
-    var roster by remember { mutableStateOf<ApiResult<ExpenseRoster>?>(null) }
-    val month = YearMonth.from(LocalDate.parse(reading.periodStart))
-    var draft by remember(reading.id) {
-        mutableStateOf(SplitDraft(mode = SplitMode.Days, stayFrom = month.atDay(1), stayTo = month.atEndOfMonth()))
-    }
-    LaunchedEffect(roomId, retry) {
-        roster = null
-        val response = model.roster(roomId)
-        roster = response
-        if (response is ApiResult.Success) {
-            val ids = response.value.members.map { it.id }
-            draft = draft.copy(included = ids.toSet(), percents = evenSplit(100, ids), fixed = evenSplit(reading.amount, ids))
-        }
+    val rosterState by model.roster.collectAsStateWithLifecycle()
+    val draftState by model.expenseDraft.collectAsStateWithLifecycle()
+    val result = rosterState?.takeIf { it.first == roomId }?.second
+    val roster = (result as? ApiResult.Success)?.value
+    val draft = draftState?.takeIf { it.readingId == reading.id }?.split
+    LaunchedEffect(roomId) { model.loadRoster(roomId) }
+    LaunchedEffect(reading.id, roster) {
+        if (roster != null) model.prepareExpenseDraft(reading, roster)
     }
 
-    val members = (roster as? ApiResult.Success)?.value?.members
-    val input = members?.let { checkSplit(reading.amount, draft, members.map { it.id }) }
+    val members = roster?.members
+    val input = if (members != null && draft != null) checkSplit(reading.amount, draft, members.map { it.id }) else null
     AlertDialog(
         onDismissRequest = { if (!write.busy) onDismiss() },
         title = { Text(stringResource(R.string.utility_create_expense)) },
@@ -77,15 +63,16 @@ internal fun UtilityExpenseDialog(
             ) {
                 Text(stringResource(R.string.utility_expense_amount, formatVnd(reading.amount), monthLabel(reading.periodStart)))
                 when {
-                    roster == null -> UtilityLoading()
-                    members == null -> UtilityRetry(roster?.utilityError() ?: UiText(R.string.utility_request_error)) { retry++ }
+                    result == null -> UtilityLoading()
+                    members == null -> UtilityRetry(result.utilityError()) { model.loadRoster(roomId, force = true) }
+                    draft == null -> UtilityLoading()
                     else -> {
                         SplitMode.entries.chunked(2).forEach { options ->
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 options.forEach { mode ->
                                     FilterChip(
                                         selected = draft.mode == mode,
-                                        onClick = { draft = draft.copy(mode = mode); model.clearError() },
+                                        onClick = { model.changeExpenseDraft(draft.copy(mode = mode)) },
                                         label = { Text(stringResource(mode.longLabel)) },
                                         enabled = !write.busy,
                                     )
@@ -98,8 +85,9 @@ internal fun UtilityExpenseDialog(
                                     Checkbox(
                                         member.id in draft.included,
                                         onCheckedChange = { checked ->
-                                            draft = draft.copy(included = if (checked) draft.included + member.id else draft.included - member.id)
-                                            model.clearError()
+                                            model.changeExpenseDraft(
+                                                draft.copy(included = if (checked) draft.included + member.id else draft.included - member.id),
+                                            )
                                         },
                                         enabled = !write.busy,
                                     )
@@ -110,9 +98,10 @@ internal fun UtilityExpenseDialog(
                                     RmTextField(
                                         (if (percent) draft.percents else draft.fixed)[member.id].orEmpty(),
                                         { value ->
-                                            draft = if (percent) draft.copy(percents = draft.percents + (member.id to value))
-                                            else draft.copy(fixed = draft.fixed + (member.id to value))
-                                            model.clearError()
+                                            model.changeExpenseDraft(
+                                                if (percent) draft.copy(percents = draft.percents + (member.id to value))
+                                                else draft.copy(fixed = draft.fixed + (member.id to value)),
+                                            )
                                         },
                                         stringResource(
                                             if (percent) R.string.utility_split_percent else R.string.utility_split_fixed,

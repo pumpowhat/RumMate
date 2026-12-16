@@ -3,6 +3,7 @@ package com.group6.roommate.feature.utility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,13 +11,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -27,6 +29,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.group6.roommate.R
 import com.group6.roommate.core.network.ApiResult
@@ -49,15 +52,20 @@ internal fun UtilitiesScreen(
     model: UtilitiesViewModel = hiltViewModel(),
 ) {
     var kind by rememberSaveable { mutableStateOf(UtilityKind.ELECTRIC) }
-    var reload by remember { mutableIntStateOf(0) }
-    var result by remember(kind) { mutableStateOf<ApiResult<MeterHistory?>?>(null) }
-    var createExpense by remember { mutableStateOf<MeterReading?>(null) }
+    var expenseReadingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var deleteReadingId by rememberSaveable { mutableStateOf<String?>(null) }
     var showAll by rememberSaveable(kind) { mutableStateOf(false) }
-    LaunchedEffect(roomId, kind, reload) {
-        result = null
-        result = model.history(roomId, kind)
-    }
+    val key = UtilityRoomKind(roomId, kind)
+    val historyState by model.history.collectAsStateWithLifecycle()
+    val rosterState by model.roster.collectAsStateWithLifecycle()
+    val result = historyState?.takeIf { it.first == key }?.second
     val history = (result as? ApiResult.Success)?.value
+    val roster = rosterState?.takeIf { it.first == roomId }?.second
+    val myMemberId = (roster as? ApiResult.Success)?.value?.myMemberId
+    LaunchedEffect(key) { model.loadHistory(key) }
+    LaunchedEffect(roomId, history?.canManageTariffs) {
+        if (history?.canManageTariffs == false) model.loadRoster(roomId)
+    }
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
@@ -73,12 +81,15 @@ internal fun UtilitiesScreen(
         when {
             result == null -> item { UtilityLoading() }
             history == null -> item {
-                UtilityRetry(result?.utilityError() ?: UiText(R.string.utility_request_error)) { reload++ }
+                UtilityRetry(result.utilityError()) { model.loadHistory(key, force = true) }
             }
             else -> {
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        RmButton(stringResource(R.string.utility_new_reading), { onReading(kind) }, Modifier.weight(1f))
+                        RmButton(stringResource(R.string.utility_new_reading), {
+                            model.invalidateHistory()
+                            onReading(kind)
+                        }, Modifier.weight(1f))
                         if (history.canManageTariffs) {
                             RmButton(
                                 stringResource(R.string.utility_tariff), { onTariff(kind) }, Modifier.weight(1f),
@@ -97,10 +108,23 @@ internal fun UtilitiesScreen(
                     Text(stringResource(R.string.utility_no_readings), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 items(if (showAll) history.items else history.items.take(6), key = { it.id }) { reading ->
-                    HistoryCard(reading, kind, history.canCreateExpense, model, onExpense) {
-                        model.clearError()
-                        createExpense = reading
-                    }
+                    HistoryCard(
+                        reading, kind, history.canCreateExpense, model,
+                        onExpense = { id ->
+                            model.invalidateHistory()
+                            onExpense(id)
+                        },
+                        onCreate = {
+                            model.clearExpenseDraft()
+                            expenseReadingId = reading.id
+                        },
+                        onDelete = if (history.canDelete(reading, myMemberId)) {
+                            {
+                                model.clearError()
+                                deleteReadingId = reading.id
+                            }
+                        } else null,
+                    )
                 }
                 if (history.items.size > 6) item {
                     RmButton(
@@ -111,13 +135,67 @@ internal fun UtilitiesScreen(
             }
         }
     }
-    createExpense?.let { reading ->
-        UtilityExpenseDialog(roomId, reading, model, onDismiss = { createExpense = null }) { id ->
-            createExpense = null
-            reload++
+    history?.items?.firstOrNull { it.id == expenseReadingId }?.let { reading ->
+        UtilityExpenseDialog(roomId, reading, model, onDismiss = {
+            expenseReadingId = null
+            model.clearExpenseDraft()
+        }) { id ->
+            expenseReadingId = null
+            model.clearExpenseDraft()
+            model.invalidateHistory()
             onExpense(id)
         }
     }
+    history?.items?.firstOrNull { it.id == deleteReadingId }?.let { reading ->
+        DeleteReadingDialog(
+            reading, model,
+            onDismiss = { stale ->
+                deleteReadingId = null
+                model.clearError()
+                if (stale) model.loadHistory(key, force = true)
+            },
+            onConfirm = { model.deleteReading(key, reading.id) { deleteReadingId = null } },
+        )
+    }
+}
+
+@Composable
+private fun DeleteReadingDialog(
+    reading: MeterReading,
+    model: UtilitiesViewModel,
+    onDismiss: (Boolean) -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val write by model.write.collectAsStateWithLifecycle()
+    val dismiss = {
+        if (!write.busy) {
+            val stale = when (write.error?.id) {
+                R.string.utility_delete_expense_first, R.string.utility_delete_latest_only,
+                R.string.utility_reading_not_found -> true
+                else -> false
+            }
+            onDismiss(stale)
+        }
+    }
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text(stringResource(R.string.utility_delete_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.utility_delete_message, monthLabel(reading.periodStart)))
+                write.error?.let { UtilityError(it) }
+            }
+        },
+        confirmButton = {
+            RmButton(
+                stringResource(R.string.utility_delete_reading), onConfirm,
+                variant = RmButtonVariant.Destructive, loading = write.busy,
+            )
+        },
+        dismissButton = {
+            TextButton(onClick = dismiss, enabled = !write.busy) { Text(stringResource(R.string.utility_cancel)) }
+        },
+    )
 }
 
 @Composable
@@ -128,6 +206,7 @@ private fun HistoryCard(
     model: UtilitiesViewModel,
     onExpense: (String) -> Unit,
     onCreate: () -> Unit,
+    onDelete: (() -> Unit)?,
 ) {
     var photoOpen by rememberSaveable(reading.id) { mutableStateOf(false) }
     RmCard(Modifier.fillMaxWidth()) {
@@ -165,7 +244,7 @@ private fun HistoryCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 RmButton(
                     stringResource(if (photoOpen) R.string.utility_hide_photo else R.string.utility_view_photo),
                     { photoOpen = !photoOpen }, variant = RmButtonVariant.Link,
@@ -177,6 +256,11 @@ private fun HistoryCard(
                     )
                 } else if (canCreateExpense && reading.amount > 0 && reading.usage > 0) {
                     RmButton(stringResource(R.string.utility_create_expense), onCreate, variant = RmButtonVariant.Secondary)
+                }
+                if (onDelete != null) {
+                    RmButton(
+                        stringResource(R.string.utility_delete_reading), onDelete, variant = RmButtonVariant.Destructive,
+                    )
                 }
             }
             if (photoOpen) ReadingPhoto(model, reading.photoFileId)

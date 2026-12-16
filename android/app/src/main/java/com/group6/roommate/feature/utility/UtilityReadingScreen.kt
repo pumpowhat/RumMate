@@ -1,6 +1,5 @@
 package com.group6.roommate.feature.utility
 
-import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -8,7 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -16,9 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -29,6 +25,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
@@ -43,9 +40,6 @@ import com.group6.roommate.ui.components.RmCard
 import com.group6.roommate.ui.navigation.RoomPageColumn
 import java.time.LocalDate
 import java.time.YearMonth
-import kotlinx.coroutines.delay
-
-private data class CurrentPreview(val input: MeterPreviewInput, val result: ApiResult<MeterPreview?>)
 
 @Composable
 internal fun UtilityReadingScreen(
@@ -64,33 +58,26 @@ internal fun UtilityReadingScreen(
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) { photo = uri.toString(); model.clearError() }
     }
-    var history by remember { mutableStateOf<ApiResult<MeterHistory?>?>(null) }
-    var historyRetry by remember { mutableIntStateOf(0) }
-    LaunchedEffect(roomId, kind, historyRetry) {
-        history = null
-        history = model.history(roomId, kind)
-    }
+    val key = UtilityRoomKind(roomId, kind)
+    val historyState by model.history.collectAsStateWithLifecycle()
+    val history = historyState?.takeIf { it.first == key }?.second
+    LaunchedEffect(key) { model.loadHistory(key) }
 
     val date = LocalDate.parse(period)
     val loaded = (history as? ApiResult.Success)?.value
+    val periodError = readingPeriodError(loaded?.items?.firstOrNull(), period)
     val previous = loaded?.let { previousReading(it.items, date) }
     val start = startOverride ?: previous?.endIndex?.let(::inputValue).orEmpty()
     val startValue = meterValue(start)
     val endValue = meterValue(end)
     val reversed = startValue != null && endValue != null && endValue < startValue
-    val input = if (startValue != null && endValue != null && !reversed) {
+    val input = if (loaded != null && periodError == null && startValue != null && endValue != null && !reversed) {
         MeterPreviewInput(kind, period, startValue, endValue)
     } else null
-    var preview by remember { mutableStateOf<CurrentPreview?>(null) }
-    var previewRetry by remember { mutableIntStateOf(0) }
-    LaunchedEffect(roomId, input, previewRetry) {
-        preview = null
-        if (input != null) {
-            delay(300)
-            preview = CurrentPreview(input, model.preview(roomId, input))
-        }
-    }
-    val previewResult = preview?.takeIf { it.input == input }?.result
+    val previewKey = input?.let { roomId to it }
+    val previewState by model.preview.collectAsStateWithLifecycle()
+    LaunchedEffect(previewKey) { model.loadPreview(previewKey) }
+    val previewResult = previewState?.takeIf { it.first == previewKey }?.second
     val quote = (previewResult as? ApiResult.Success)?.value
     val missing = previewResult?.tariffMissing() == true || write.error?.id == R.string.utility_tariff_missing
     val unit = stringResource(kind.unit())
@@ -98,13 +85,14 @@ internal fun UtilityReadingScreen(
     RoomPageColumn {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(kind.label()), style = MaterialTheme.typography.titleMedium)
-            UtilityDateControl(
+            UtilityMonthControl(
                 date, stringResource(R.string.utility_billing_month),
-                monthOnly = true, enabled = !write.busy,
+                enabled = !write.busy,
             ) { period = it.toString(); model.clearError() }
 
             if (history == null) UtilityLoading()
-            else if (loaded == null) UtilityRetry(history?.utilityError() ?: UiText(R.string.utility_request_error)) { historyRetry++ }
+            else if (loaded == null) UtilityRetry(history.utilityError()) { model.loadHistory(key, force = true) }
+            periodError?.let { UtilityError(UiText(it)) }
 
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 UtilityNumberField(
@@ -135,7 +123,7 @@ internal fun UtilityReadingScreen(
                 )
                 photo?.let {
                     AsyncImage(
-                        Uri.parse(it), stringResource(R.string.utility_meter_photo),
+                        it.toUri(), stringResource(R.string.utility_meter_photo),
                         Modifier.size(54.dp).clip(MaterialTheme.shapes.small), contentScale = ContentScale.Crop,
                     )
                 }
@@ -147,19 +135,22 @@ internal fun UtilityReadingScreen(
             if (missing) {
                 UtilityError(UiText(R.string.utility_tariff_missing))
                 if (loaded?.canManageTariffs == true) {
-                    RmButton(stringResource(R.string.utility_tariff), onTariff, variant = RmButtonVariant.Link)
+                    RmButton(stringResource(R.string.utility_tariff), {
+                        model.invalidatePreview()
+                        onTariff()
+                    }, variant = RmButtonVariant.Link)
                 }
             } else {
                 if (previewResult is ApiResult.HttpError || previewResult is ApiResult.NetworkError) {
-                    UtilityRetry(previewResult.utilityError()) { previewRetry++ }
+                    UtilityRetry(previewResult.utilityError()) { model.loadPreview(previewKey, force = true) }
                 }
-                write.error?.let { UtilityError(it) }
+                write.error?.takeUnless { it.id == periodError }?.let { UtilityError(it) }
             }
             RmButton(
                 stringResource(R.string.utility_save_reading),
                 {
                     val uri = photo
-                    if (input != null && uri != null) model.saveReading(roomId, resolver, Uri.parse(uri), input, onSaved)
+                    if (input != null && uri != null) model.saveReading(roomId, resolver, uri.toUri(), input, onSaved)
                 },
                 Modifier.fillMaxWidth(),
                 enabled = input != null && quote != null && photo != null,

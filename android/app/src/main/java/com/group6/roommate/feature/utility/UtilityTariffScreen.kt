@@ -9,9 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -40,20 +38,21 @@ internal fun UtilityTariffScreen(
     model: UtilitiesViewModel = hiltViewModel(),
 ) {
     val write by model.write.collectAsStateWithLifecycle()
-    var retry by remember { mutableIntStateOf(0) }
-    var response by remember { mutableStateOf<ApiResult<UtilityTariff?>?>(null) }
+    val key = UtilityRoomKind(roomId, kind)
+    val tariffState by model.tariff.collectAsStateWithLifecycle()
+    val result = tariffState?.takeIf { it.first == key }?.second
+    val current = (result as? ApiResult.Success)?.value
     var hydrated by rememberSaveable { mutableStateOf(false) }
     var mode by rememberSaveable { mutableStateOf(PricingMode.FLAT) }
     var effectiveFrom by rememberSaveable { mutableStateOf(YearMonth.now(RoomZone).atDay(1).toString()) }
     var flat by rememberSaveable { mutableStateOf("") }
-    var boundaries by rememberSaveable { mutableStateOf(arrayListOf("100")) }
-    var prices by rememberSaveable { mutableStateOf(arrayListOf("", "")) }
+    var boundaries by rememberSaveable { mutableStateOf(listOf("100")) }
+    var prices by rememberSaveable { mutableStateOf(listOf("", "")) }
 
-    LaunchedEffect(roomId, kind, retry) {
-        response = null
-        val current = model.tariff(roomId, kind)
-        val tariff = (current as? ApiResult.Success)?.value
-        if (!hydrated && (tariff != null || current.tariffMissing())) {
+    LaunchedEffect(key) { model.loadTariff(key) }
+    LaunchedEffect(result) {
+        val tariff = current
+        if (!hydrated && (tariff != null || result?.tariffMissing() == true)) {
             if (tariff != null) {
                 val currentMonth = YearMonth.now(RoomZone)
                 mode = tariff.pricingMode
@@ -61,24 +60,23 @@ internal fun UtilityTariffScreen(
                     .atDay(1).toString()
                 flat = tariff.flatUnitPrice?.toString().orEmpty()
                 if (tariff.tiers.isNotEmpty()) {
-                    boundaries = ArrayList(tariff.tiers.mapNotNull { it.upperUsage?.let(::inputValue) })
-                    prices = ArrayList(tariff.tiers.map { it.unitPrice.toString() })
+                    boundaries = tariff.tiers.mapNotNull { it.upperUsage?.let(::inputValue) }
+                    prices = tariff.tiers.map { it.unitPrice.toString() }
                 }
             }
             hydrated = true
         }
-        response = current
     }
 
-    val result = response
-    val current = (result as? ApiResult.Success)?.value
     val unit = stringResource(kind.unit())
     RoomPageColumn {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(kind.label()), style = MaterialTheme.typography.titleMedium)
             when {
                 result == null -> UtilityLoading()
-                current == null && !result.tariffMissing() -> UtilityRetry(result.utilityError()) { retry++ }
+                current == null && !result.tariffMissing() -> UtilityRetry(result.utilityError()) {
+                    model.loadTariff(key, force = true)
+                }
                 else -> {
                     if (current != null) {
                         Text(
@@ -86,9 +84,9 @@ internal fun UtilityTariffScreen(
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    UtilityDateControl(
+                    UtilityMonthControl(
                         LocalDate.parse(effectiveFrom), stringResource(R.string.utility_effective_from),
-                        monthOnly = false, enabled = !write.busy,
+                        enabled = !write.busy,
                     ) { effectiveFrom = it.toString(); model.clearError() }
 
                     RmSegmented(
@@ -120,8 +118,9 @@ internal fun UtilityTariffScreen(
                                             RmButton(
                                                 stringResource(R.string.utility_remove_tier),
                                                 {
-                                                    boundaries = ArrayList(boundaries).apply { removeAt(index.coerceAtMost(lastIndex)) }
-                                                    prices = ArrayList(prices).apply { removeAt(index) }
+                                                    val boundary = index.coerceAtMost(boundaries.lastIndex)
+                                                    boundaries = boundaries.filterIndexed { i, _ -> i != boundary }
+                                                    prices = prices.filterIndexed { i, _ -> i != index }
                                                     model.clearError()
                                                 },
                                                 variant = RmButtonVariant.Destructive, enabled = !write.busy,
@@ -131,7 +130,7 @@ internal fun UtilityTariffScreen(
                                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                         if (bounded) UtilityNumberField(
                                             boundaries[index], {
-                                                boundaries = ArrayList(boundaries).apply { this[index] = it }
+                                                boundaries = boundaries.toMutableList().apply { this[index] = it }.toList()
                                                 model.clearError()
                                             },
                                             stringResource(R.string.utility_upper_limit, unit), Modifier.weight(1f),
@@ -142,7 +141,7 @@ internal fun UtilityTariffScreen(
                                         )
                                         UtilityNumberField(
                                             price, {
-                                                prices = ArrayList(prices).apply { this[index] = it }
+                                                prices = prices.toMutableList().apply { this[index] = it }.toList()
                                                 model.clearError()
                                             },
                                             stringResource(R.string.utility_unit_price, unit), Modifier.weight(1f),
@@ -156,8 +155,8 @@ internal fun UtilityTariffScreen(
                         RmButton(
                             stringResource(R.string.utility_add_tier),
                             {
-                                boundaries = ArrayList(boundaries).apply { add("") }
-                                prices = ArrayList(prices).apply { add("") }
+                                boundaries = boundaries + ""
+                                prices = prices + ""
                                 model.clearError()
                             }, variant = RmButtonVariant.Secondary, enabled = prices.size < 50 && !write.busy,
                         )

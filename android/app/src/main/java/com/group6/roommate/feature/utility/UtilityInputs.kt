@@ -23,6 +23,19 @@ internal fun displayQuantity(value: Double): String = NumberFormat.getNumberInst
 internal fun previousReading(readings: List<MeterReading>, period: LocalDate): MeterReading? =
     readings.firstOrNull { it.periodStart < period.toString() }
 
+internal fun readingPeriodError(latest: MeterReading?, period: String): Int? {
+    if (latest == null) return null
+    return when {
+        period < latest.periodStart -> com.group6.roommate.R.string.utility_later_reading_exists
+        period == latest.periodStart -> com.group6.roommate.R.string.utility_reading_exists
+        else -> null
+    }
+}
+
+internal fun MeterHistory.canDelete(reading: MeterReading, myMemberId: String?): Boolean =
+    items.firstOrNull()?.id == reading.id && reading.expenseId == null &&
+        (canManageTariffs || (myMemberId != null && reading.recordedByMemberId == myMemberId))
+
 internal fun UtilityKind.label() = when (this) {
     UtilityKind.ELECTRIC -> com.group6.roommate.R.string.utility_electricity
     UtilityKind.WATER -> com.group6.roommate.R.string.utility_water
