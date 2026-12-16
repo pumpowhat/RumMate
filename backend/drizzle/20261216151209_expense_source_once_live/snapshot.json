@@ -1,0 +1,43 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "4838f501-8ba5-4913-8554-bf83821cf1fd",
+  "prevIds": [
+    "aa1424bf-c5c6-4c2e-aa88-7c4df2686675"
+  ],
+  "footprints": [
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "expenses",
+        "expenses_source_once"
+      ],
+      "writes": [
+        "s|idx|public.expenses_source_once",
+        "n|idx|public.expenses_source_once",
+        "e|idx|public.expenses_source_once",
+        "n|rel|public.expenses_source_once"
+      ],
+      "reads": [
+        "n|tbl|public.expenses",
+        "n|sch|public",
+        "n|col|public.expenses.source",
+        "n|col|public.expenses.source_id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "189b56749ce0f60a"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"public\",\"expenses_source_once\"]",
+      "set": {
+        "where": "\"source\" <> 'MANUAL' and \"deleted_at\" is null"
+      }
+    }
+  ]
+}

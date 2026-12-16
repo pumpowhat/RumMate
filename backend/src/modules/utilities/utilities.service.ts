@@ -8,7 +8,18 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, asc, desc, eq, inArray, like, lt, lte } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  like,
+  lt,
+  lte,
+} from 'drizzle-orm';
 import {
   Permission,
   type RoomMembership,
@@ -205,6 +216,16 @@ export class UtilitiesService {
         .from(meterReadings)
         .where(and(scope, eq(meterReadings.periodStart, dto.periodStart)));
       if (existing) throw new ConflictException('Reading already exists');
+      // Each period starts where the previous one ended, so readings are
+      // entered in order; a missed month is fixed by deleting the later ones.
+      const [later] = await tx
+        .select({ id: meterReadings.id })
+        .from(meterReadings)
+        .where(and(scope, gt(meterReadings.periodStart, dto.periodStart)))
+        .limit(1);
+      if (later) {
+        throw new ConflictException('A later reading already exists');
+      }
 
       let start = dto.startIndex?.toString();
       if (start === undefined) {
@@ -337,6 +358,7 @@ export class UtilitiesService {
           and(
             eq(expenses.source, 'UTILITY'),
             eq(expenses.sourceId, reading.id),
+            isNull(expenses.deletedAt),
           ),
         );
       if (reading.expenseId || existing)
@@ -400,6 +422,51 @@ export class UtilitiesService {
       return id;
     });
     return this.expenses.get(member, expenseId);
+  }
+
+  /**
+   * Deletes a wrongly entered reading so it can be entered again. Only the
+   * latest reading of a utility, with no live expense, by its recorder or
+   * the owner: later periods take their start index from it.
+   */
+  async deleteReading(member: RoomMembership, readingId: string) {
+    await this.db.transaction(async (tx) => {
+      await this.lockWriter(tx, member, 'update');
+      const [reading] = await tx
+        .select()
+        .from(meterReadings)
+        .where(
+          and(
+            eq(meterReadings.id, readingId),
+            eq(meterReadings.roomId, member.roomId),
+          ),
+        )
+        .for('update');
+      if (!reading) throw new NotFoundException('Meter reading not found');
+      if (reading.recordedByMemberId !== member.id && member.role !== 'OWNER') {
+        throw new ForbiddenException(
+          'Only the member who recorded this reading or the room owner can delete it',
+        );
+      }
+      if (reading.expenseId) {
+        throw new ConflictException('Delete the expense of this reading first');
+      }
+      const [later] = await tx
+        .select({ id: meterReadings.id })
+        .from(meterReadings)
+        .where(
+          and(
+            eq(meterReadings.roomId, member.roomId),
+            eq(meterReadings.kind, reading.kind),
+            gt(meterReadings.periodStart, reading.periodStart),
+          ),
+        )
+        .limit(1);
+      if (later) {
+        throw new ConflictException('Only the latest reading can be deleted');
+      }
+      await tx.delete(meterReadings).where(eq(meterReadings.id, reading.id));
+    });
   }
 
   private async applicableTariff(

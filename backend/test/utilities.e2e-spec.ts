@@ -265,9 +265,9 @@ describe('Utilities (PostgreSQL e2e)', () => {
       post(`meter-readings/${id}/expense`, { splitMode: 'EQUAL' }),
       post(`meter-readings/${id}/expense`, { splitMode: 'EQUAL' }),
     ]);
-    expect(results.map((result) => result.status).sort((a, b) => a - b)).toEqual([
-      201, 409,
-    ]);
+    expect(
+      results.map((result) => result.status).sort((a, b) => a - b),
+    ).toEqual([201, 409]);
     const [expense] = await db
       .select()
       .from(expenses)
@@ -305,6 +305,96 @@ describe('Utilities (PostgreSQL e2e)', () => {
       .get(route('meter-readings', otherRoom))
       .auth(residentToken(), { type: 'bearer' })
       .expect(403);
+  });
+
+  it('lets a wrong expense or reading be removed and entered again', async () => {
+    const expensePath = (id: string) => route(`expenses/${id}`);
+    const later = await post(
+      'meter-readings',
+      reading('2025-04-01', { endIndex: 1500 }),
+    )
+      .expect(201)
+      .expect(({ body }: { body: unknown }) =>
+        expect(body).toMatchObject({ startIndex: 1418, amount: 344_400 }),
+      );
+    const { id } = later.body as { id: string };
+    await post('meter-readings', reading('2025-03-01'))
+      .expect(409)
+      .expect(({ body }: { body: unknown }) =>
+        expect(body).toMatchObject({
+          message: 'A later reading already exists',
+        }),
+      );
+    const history = await get('meter-readings?kind=ELECTRIC').expect(200);
+    const february = (
+      history.body as { items: { id: string; periodStart: string }[] }
+    ).items.find((item) => item.periodStart === '2025-02-01');
+    await http()
+      .delete(route(`meter-readings/${february?.id}`))
+      .auth(ownerToken(), { type: 'bearer' })
+      .expect(409);
+    await http()
+      .delete(route(`meter-readings/${id}`))
+      .auth(residentToken(), { type: 'bearer' })
+      .expect(403);
+
+    const billed = await post(`meter-readings/${id}/expense`, {
+      splitMode: 'EQUAL',
+    }).expect(201);
+    const expense = billed.body as {
+      id: string;
+      splits: { memberId: string }[];
+    };
+    await http()
+      .delete(route(`meter-readings/${id}`))
+      .auth(ownerToken(), { type: 'bearer' })
+      .expect(409);
+
+    // 82 kWh at the flat 4,200 VND from February. The amount comes from the
+    // meter; the split can still change.
+    const members = expense.splits.map(({ memberId }) => ({ memberId }));
+    await http()
+      .patch(expensePath(expense.id))
+      .auth(ownerToken(), { type: 'bearer' })
+      .send({ amount: 1, splitMode: 'EQUAL', members })
+      .expect(422);
+    await http()
+      .patch(expensePath(expense.id))
+      .auth(ownerToken(), { type: 'bearer' })
+      .send({ amount: 344_400, splitMode: 'EQUAL', members: [members[0]] })
+      .expect(200);
+
+    // Deleting the expense frees the reading, which can be billed again.
+    await http()
+      .delete(expensePath(expense.id))
+      .auth(ownerToken(), { type: 'bearer' })
+      .expect(204);
+    const freed = await get('meter-readings?kind=ELECTRIC').expect(200);
+    expect(
+      (freed.body as { items: { id: string }[] }).items.find(
+        (item) => item.id === id,
+      ),
+    ).toMatchObject({ expenseId: null });
+    const again = await post(`meter-readings/${id}/expense`, {
+      splitMode: 'EQUAL',
+    }).expect(201);
+    const againId = (again.body as { id: string }).id;
+    expect(againId).not.toBe(expense.id);
+
+    // A reading is deleted once its expense is gone, then entered again.
+    await http()
+      .delete(expensePath(againId))
+      .auth(ownerToken(), { type: 'bearer' })
+      .expect(204);
+    await http()
+      .delete(route(`meter-readings/${id}`))
+      .auth(ownerToken(), { type: 'bearer' })
+      .expect(204);
+    await post('meter-readings', reading('2025-03-01', { endIndex: 1450 }))
+      .expect(201)
+      .expect(({ body }: { body: unknown }) =>
+        expect(body).toMatchObject({ startIndex: 1418, amount: 134_400 }),
+      );
   });
 
   it('uses the billing month for the default days split through F12', async () => {

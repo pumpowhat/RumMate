@@ -17,6 +17,7 @@ import {
   expenses,
   files,
   memberBalances,
+  meterReadings,
   roomMembers,
   users,
 } from '../../database/schema/index.js';
@@ -304,6 +305,16 @@ export class ExpensesService {
 
     await this.db.transaction(async (tx) => {
       const existing = await lockOwnExpense(tx, member, id);
+      if (
+        existing.source === 'UTILITY' &&
+        dto.amount !== undefined &&
+        dto.amount !== existing.amount
+      ) {
+        // The amount comes from the meter reading; fix the reading instead.
+        throw new UnprocessableEntityException(
+          'A utility expense keeps the amount of its meter reading',
+        );
+      }
       const oldSplits = await tx
         .select({
           memberId: expenseSplits.memberId,
@@ -384,6 +395,13 @@ export class ExpensesService {
         .update(expenses)
         .set({ deletedAt: new Date() })
         .where(eq(expenses.id, id));
+      if (existing.source === 'UTILITY') {
+        // The reading goes back to "not billed" and can be converted again.
+        await tx
+          .update(meterReadings)
+          .set({ expenseId: null })
+          .where(eq(meterReadings.expenseId, id));
+      }
       await applyBalanceChanges(tx, changes);
     });
   }
@@ -577,6 +595,7 @@ async function lockOwnExpense(
     .select({
       payerMemberId: expenses.payerMemberId,
       amount: expenses.amount,
+      source: expenses.source,
       createdByMemberId: expenses.createdByMemberId,
     })
     .from(expenses)
@@ -594,7 +613,11 @@ async function lockOwnExpense(
       'Only the member who recorded this expense or the room owner can change it',
     );
   }
-  return { payerMemberId: row.payerMemberId, amount: row.amount };
+  return {
+    payerMemberId: row.payerMemberId,
+    amount: row.amount,
+    source: row.source,
+  };
 }
 
 /**

@@ -1,7 +1,9 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
+  HttpCode,
   Inject,
   Param,
   ParseEnumPipe,
@@ -15,6 +17,7 @@ import {
   ApiConflictResponse,
   ApiCreatedResponse,
   ApiForbiddenResponse,
+  ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiParam,
@@ -101,7 +104,9 @@ export class UtilitiesController {
 
   @Post('meter-readings')
   @ApiCreatedResponse({ type: ReadingDto })
-  @ApiConflictResponse({ description: 'Reading already exists' })
+  @ApiConflictResponse({
+    description: 'Reading already exists, or a later one does',
+  })
   @ApiUnprocessableEntityResponse({
     description: 'Tariff not set or invalid meter photo',
   })
@@ -119,6 +124,21 @@ export class UtilitiesController {
     @Query() query: ReadingHistoryQueryDto,
   ) {
     return this.utilities.history(member, query.kind);
+  }
+
+  @Delete('meter-readings/:id')
+  @HttpCode(204)
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @ApiNoContentResponse()
+  @ApiNotFoundResponse()
+  @ApiConflictResponse({
+    description: 'The reading has an expense or is not the latest one',
+  })
+  deleteReading(
+    @CurrentMember() member: RoomMembership,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.utilities.deleteReading(member, id);
   }
 
   @Post('meter-readings/:id/expense')
