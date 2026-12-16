@@ -67,6 +67,14 @@ export class EnvironmentVariables {
   @IsString()
   GEMINI_MODEL?: string;
 
+  @IsInt()
+  @Min(1)
+  RECEIPT_SCAN_LIMIT_PER_MINUTE: number = 5;
+
+  @IsInt()
+  @Min(1)
+  RECEIPT_SCAN_LIMIT_PER_HOUR: number = 30;
+
   @IsString()
   @Matches(/\S/, { message: 'FILE_STORAGE_DIR must not be empty' })
   FILE_STORAGE_DIR = './storage';

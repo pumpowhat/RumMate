@@ -1476,6 +1476,7 @@ flowchart TB
 - **Reader.** `ReceiptReader` is an interface. The production implementation calls the Gemini API through `@google/genai` with `GEMINI_API_KEY` and the model in `GEMINI_MODEL` (a Flash-tier model from Google AI Studio). It sends the photo with a prompt and a `responseSchema`: `{ total, date, time, store, category, confidence: { total, date, store, category } }`. Unit and E2E tests use a fake reader and never call the real API.
 - **Trust nothing as is.** The model's JSON is checked like user input. A missing or non-positive total means the photo is unreadable, a category outside the enum becomes `OTHER`, and every confidence is clamped to `[0, 1]`. Fields with a confidence below 0.6 are highlighted for the sender to check.
 - **Failures.** A Gemini error, a timeout (15 s) or an exhausted quota counts as an unreadable photo: the API returns 422 and the app opens the manual form with the photo attached. No draft is created.
+- **Rate limiting.** `POST /rooms/:roomId/receipts` uses an in-memory `@nestjs/throttler` guard scoped to that endpoint only: by default 5 scans/minute per user (`RECEIPT_SCAN_LIMIT_PER_MINUTE`) and 30 scans/hour per room (`RECEIPT_SCAN_LIMIT_PER_HOUR`), because Gemini quota is shared across the project. Exceeding either limit returns `429 Too Many Requests` with a `Retry-After` header and skips Gemini; other endpoints are not throttled.
 - **Raw output.** The model's JSON response is stored in `raw_text`, so prompt or model changes can be compared on real receipts.
 - **Privacy.** The free tier of the Gemini API may use submitted content to improve Google's products. Receipt photos sent in the demo are treated as non-sensitive.
 
@@ -1894,6 +1895,9 @@ FIREBASE_CREDENTIALS_PATH=./firebase-admin.json
 GEMINI_API_KEY=
 # Pick a current Flash-tier model from AI Studio.
 GEMINI_MODEL=
+# Receipt scan rate limits (F13).
+RECEIPT_SCAN_LIMIT_PER_MINUTE=5
+RECEIPT_SCAN_LIMIT_PER_HOUR=30
 TZ=Asia/Ho_Chi_Minh
 ```
 
