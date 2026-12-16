@@ -74,7 +74,7 @@ Already in the code and kept, outside the core lessons: the token refresh in `co
 | F14 Recurring charges | Nghĩa | Form with cycle and due day, pause and end actions |
 | F15 Utilities | Khang | Meter reading form with photo, tiered price table form, results from the server, history list |
 | F16 Balances | Nghĩa | Show server balances and suggested transfers; no money math on the phone |
-| F17 Payments | Nghĩa | Proof photo upload, confirm/reject with reason; optional `BiometricPrompt` before confirming |
+| F17 Payments | Nghĩa | Server-rendered VietQR PNG shown with Coil (authenticated `ImageLoader`), copy account to `ClipboardManager`, proof photo via `PickVisualMedia` + multipart upload, confirm/reject with reason, live status from the Socket.IO `payment:status` event; optional `BiometricPrompt` before confirming |
 | F18 Fund | Nghĩa | Contribute and spend forms, balance and history list |
 | F19 Reports | Nhật | MPAndroidChart in `AndroidView`; PDF export with `PdfDocument` + `PrintManager`; CSV written to a file and shared with an `ACTION_SEND` Intent |
 | F20 Chores | Khang | Form with deadline and priority, filter chips by person and status |
