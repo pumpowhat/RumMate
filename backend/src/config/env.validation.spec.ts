@@ -80,4 +80,27 @@ describe('validateEnv', () => {
     expect(empty.GEMINI_API_KEY).toBe('');
     expect(empty.GEMINI_MODEL).toBe('');
   });
+
+  it('applies default receipt scan rate limits and validates positive integers', () => {
+    const defaults = validateEnv({ ...required });
+    expect(defaults.RECEIPT_SCAN_LIMIT_PER_MINUTE).toBe(5);
+    expect(defaults.RECEIPT_SCAN_LIMIT_PER_HOUR).toBe(30);
+
+    const custom = validateEnv({
+      ...required,
+      RECEIPT_SCAN_LIMIT_PER_MINUTE: '10',
+      RECEIPT_SCAN_LIMIT_PER_HOUR: '60',
+    });
+    expect(custom.RECEIPT_SCAN_LIMIT_PER_MINUTE).toBe(10);
+    expect(custom.RECEIPT_SCAN_LIMIT_PER_HOUR).toBe(60);
+
+    for (const bad of ['0', '-2', '1.5', 'abc']) {
+      expect(() =>
+        validateEnv({ ...required, RECEIPT_SCAN_LIMIT_PER_MINUTE: bad }),
+      ).toThrow(/RECEIPT_SCAN_LIMIT_PER_MINUTE/);
+      expect(() =>
+        validateEnv({ ...required, RECEIPT_SCAN_LIMIT_PER_HOUR: bad }),
+      ).toThrow(/RECEIPT_SCAN_LIMIT_PER_HOUR/);
+    }
+  });
 });

@@ -44,6 +44,14 @@ interface ChatEvents {
   }) => void;
   'message:read': (change: { roomId: string; reader: ChatReaderDto }) => void;
   'chore:changed': (change: { roomId: string; choreId: string }) => void;
+  'payment:status': (change: {
+    roomId: string;
+    paymentId: string;
+    status: 'PENDING' | 'CONFIRMED' | 'REJECTED' | 'CANCELLED';
+    fromMemberId: string;
+    toMemberId: string;
+    amount: number;
+  }) => void;
   'poll:updated': (change: {
     roomId: string;
     pollId: string;

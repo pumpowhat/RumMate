@@ -111,6 +111,7 @@ describe('Receipts (PostgreSQL e2e)', () => {
     vi.stubEnv('FILE_STORAGE_DIR', dir);
     vi.stubEnv('JWT_ACCESS_SECRET', 'receipts-e2e-only-secret');
     vi.stubEnv('GEMINI_API_KEY', '');
+    vi.stubEnv('RECEIPT_SCAN_LIMIT_PER_MINUTE', '50');
 
     const { AppModule } = await import('../src/app.module.js');
     const module = await Test.createTestingModule({
