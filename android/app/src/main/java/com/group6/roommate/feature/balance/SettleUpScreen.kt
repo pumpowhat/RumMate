@@ -45,6 +45,7 @@ import com.group6.roommate.core.util.formatVnd
 import com.group6.roommate.ui.components.RmButton
 import com.group6.roommate.ui.components.RmButtonVariant
 import com.group6.roommate.ui.components.RmListGroup
+import com.group6.roommate.ui.components.RmListRow
 import com.group6.roommate.ui.navigation.RoomPageColumn
 import com.group6.roommate.ui.theme.RoomMateTheme
 import kotlin.math.abs
@@ -62,6 +63,8 @@ internal fun balanceColor(net: Long): Color = when {
 internal fun SettleUpScreen(
     roomId: String,
     onMember: (memberId: String, name: String) -> Unit,
+    onPay: (memberId: String, name: String, amount: Long) -> Unit = { _, _, _ -> },
+    onPayments: () -> Unit = {},
     model: SettleUpViewModel = hiltViewModel(),
 ) {
     val state by model.state.collectAsState()
@@ -79,7 +82,10 @@ internal fun SettleUpScreen(
                 }
             } else {
                 MyBalanceHero(balances, transfers)
-                TransferSection(balances.myMemberId, transfers)
+                TransferSection(balances.myMemberId, transfers, onPay)
+                RmListGroup {
+                    RmListRow(stringResource(R.string.payment_open_list), onClick = onPayments)
+                }
                 MemberBalanceSection(balances, onMember)
             }
             state.error?.let { error ->
@@ -135,7 +141,11 @@ private fun SectionTitle(title: String, meta: String? = null) {
 }
 
 @Composable
-private fun TransferSection(myMemberId: String, transfers: List<SuggestedTransfer>) {
+private fun TransferSection(
+    myMemberId: String,
+    transfers: List<SuggestedTransfer>,
+    onPay: (memberId: String, name: String, amount: Long) -> Unit,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionTitle(
             stringResource(R.string.balance_transfers_title),
@@ -157,7 +167,7 @@ private fun TransferSection(myMemberId: String, transfers: List<SuggestedTransfe
                 }
             }
             transfers.forEachIndexed { index, transfer ->
-                TransferRow(myMemberId, transfer)
+                TransferRow(myMemberId, transfer, onPay)
                 if (index < transfers.lastIndex) {
                     Box(Modifier.fillMaxWidth().padding(start = 16.dp).height(1.dp).background(RoomMateTheme.colors.separator))
                 }
@@ -173,7 +183,11 @@ private fun TransferSection(myMemberId: String, transfers: List<SuggestedTransfe
 }
 
 @Composable
-private fun TransferRow(myMemberId: String, transfer: SuggestedTransfer) {
+private fun TransferRow(
+    myMemberId: String,
+    transfer: SuggestedTransfer,
+    onPay: (memberId: String, name: String, amount: Long) -> Unit,
+) {
     val you = stringResource(R.string.balance_you)
     val from = if (transfer.from.memberId == myMemberId) you else transfer.from.displayName
     val to = if (transfer.to.memberId == myMemberId) you else transfer.to.displayName
@@ -195,13 +209,39 @@ private fun TransferRow(myMemberId: String, transfer: SuggestedTransfer) {
             )
             MemberInitial(transfer.to.displayName)
         }
-        Text(
-            "$from → $to",
-            Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = if (mine) FontWeight.SemiBold else FontWeight.Normal,
-        )
-        Text(formatVnd(transfer.amount), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+        val payable = transfer.from.memberId == myMemberId
+        if (payable) {
+            // Stacked so the "Trả" button never squeezes the names on a narrow phone or at large font sizes.
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "$from → $to",
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(formatVnd(transfer.amount), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+            }
+        } else {
+            Text(
+                "$from → $to",
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = if (mine) FontWeight.SemiBold else FontWeight.Normal,
+            )
+            Text(formatVnd(transfer.amount), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+        }
+        if (payable) {
+            val payDescription = stringResource(
+                R.string.payment_pay_action_description,
+                formatVnd(transfer.amount),
+                transfer.to.displayName,
+            )
+            RmButton(
+                stringResource(R.string.payment_pay_action),
+                { onPay(transfer.to.memberId, transfer.to.displayName, transfer.amount) },
+                Modifier.semantics { contentDescription = payDescription },
+                variant = RmButtonVariant.Secondary,
+            )
+        }
     }
 }
 
