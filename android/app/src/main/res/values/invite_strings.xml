@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="invite_join_title">Tham gia phòng</string>
-    <string name="invite_join_subtitle">Nhập mã mời bạn nhận được để gửi yêu cầu tham gia.</string>
+    <string name="invite_join_subtitle">Nhập mã mời bên dưới, hoặc mở camera điện thoại để quét mã QR của phòng.</string>
     <string name="invite_join_subtitle_qr">Mã mời đã được điền từ mã QR. Kiểm tra rồi gửi yêu cầu tham gia.</string>
     <string name="invite_code_label">Mã mời</string>
     <string name="invite_code_hint">RUM-XXXX-XXXX-XXXX</string>

@@ -7,8 +7,8 @@
     <string name="room_picker_empty">Bạn chưa tham gia phòng nào.</string>
     <string name="room_create">Tạo phòng mới</string>
     <string name="room_create_owner">Bạn là chủ phòng</string>
-    <string name="room_scan_qr">Quét mã QR</string>
-    <string name="room_invite_code">hoặc nhập mã mời</string>
+    <string name="room_scan_qr">Tham gia phòng</string>
+    <string name="room_invite_code">Nhập mã hoặc quét QR bằng camera</string>
     <string name="room_name">Tên phòng</string>
     <string name="room_name_example">Ví dụ: Phòng 302</string>
     <string name="room_name_required">Nhập tên phòng.</string>
