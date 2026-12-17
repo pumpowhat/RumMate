@@ -121,13 +121,14 @@ internal fun RoomShell(
     theme: ThemeControls,
     rooms: RoomsRepository?,
     onPickRoom: () -> Unit,
+    onProfile: (() -> Unit)? = null,
     badges: RoomBadges = RoomBadges(),
 ) {
     // Switching rooms starts from a fresh back stack, so no screen of the old room survives.
     key(room.roomId) {
         var roomName by rememberSaveable { mutableStateOf(room.roomName) }
         val canManage = rememberSaveable { mutableStateOf(room.canManage) }
-        CompositionLocalProvider(LocalRoomToolbar provides RoomToolbar(roomName, onPickRoom)) {
+        CompositionLocalProvider(LocalRoomToolbar provides RoomToolbar(roomName, onPickRoom, onProfile)) {
             RoomTabsHost(room, theme, badges, rooms, canManage, { roomName = it }, onPickRoom)
         }
     }
