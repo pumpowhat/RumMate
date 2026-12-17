@@ -58,7 +58,7 @@ Already in the code and kept, outside the core lessons: the token refresh in `co
 
 | Feature | Owner | Android techniques, on top of the shared stack |
 | --- | --- | --- |
-| F1 Authentication | Nhật | Done: forms with validation, Credential Manager + Google ID token sent to `POST /auth/google`, tokens in `TokenStore`. Left: forgot and reset password screens |
+| F1 Authentication | Nhật | Done: forms with validation, Credential Manager + Google ID token sent to `POST /auth/google`, tokens in `TokenStore`; profile & settings screen (`GET /me`, theme in DataStore, bank account link) opened from the top-bar avatar, sign-out via `POST /auth/logout` + `TokenStore.clear()` behind an `AlertDialog`. Left: forgot and reset password screens |
 | F2 Rooms | Khang | Done: room picker, create/edit form, archive `AlertDialog`. Move `RoomEditorModel` and `RoomArchiveModel` to `@HiltViewModel` |
 | F3 Invite and approve | Khang | Show the invite QR as an image from the server (Coil); it encodes `roommate://join?code=…`. Share the link or code with an `ACTION_SEND` Intent. `intent-filter` in `AndroidManifest.xml` + Navigation Compose `deepLinks` open the join screen. Manual code entry as a fallback. Join request list with approve/reject. No in-app scanner |
 | F4 Permissions | Khang | Permission matrix with `Switch`/`Checkbox`, remove member and transfer ownership behind `AlertDialog`, history list |

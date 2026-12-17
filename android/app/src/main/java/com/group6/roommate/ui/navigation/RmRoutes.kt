@@ -11,6 +11,9 @@ internal object RmRoutes {
     /** [code] is filled when the screen opens from an invite QR (`roommate://join?code=…`). */
     @Serializable data class JoinRoom(val code: String? = null)
     @Serializable data object CreateRoom
+    /** Profile & settings, opened from the avatar in any top bar once signed in. */
+    @Serializable data object Profile
+    @Serializable data object ProfileBankAccount
     /** The room shell. Every room API lives under `/rooms/{roomId}`. */
     @Serializable data class Main(val roomId: String, val roomName: String, val canManage: Boolean = false)
 
@@ -44,6 +47,8 @@ internal object RmRoutes {
     @Serializable data object BankAccount : Feature
     @Serializable data object RecurringAndFund : Feature
     @Serializable data object Utilities : Feature
+    @Serializable data class UtilityTariff(val kind: String) : Feature
+    @Serializable data class UtilityReading(val kind: String) : Feature
     @Serializable data object Reports : Feature
 
     @Serializable data object Chores : Feature

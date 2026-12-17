@@ -104,13 +104,20 @@ private fun ExpenseForm(state: ExpenseFormState, model: ExpenseFormViewModel) {
             model::setAmount,
             stringResource(R.string.expense_amount),
             Modifier.fillMaxWidth(),
-            enabled = enabled,
+            enabled = enabled && !state.amountFromMeter,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             containerColor = MaterialTheme.colorScheme.surface,
             trailingContent = { Text("₫", color = RoomMateTheme.colors.textSecondary) },
         )
         state.amount?.let {
             Text(formatVnd(it), color = RoomMateTheme.colors.textSecondary, style = MaterialTheme.typography.bodySmall)
+        }
+        if (state.amountFromMeter) {
+            Text(
+                stringResource(R.string.expense_amount_from_meter),
+                color = RoomMateTheme.colors.textSecondary,
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
         // Save sits at the bottom of a long form, so a missing title scrolls back up to its error.
         val titleView = remember { BringIntoViewRequester() }

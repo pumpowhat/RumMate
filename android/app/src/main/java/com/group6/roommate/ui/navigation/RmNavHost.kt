@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -40,6 +42,9 @@ import com.group6.roommate.core.preferences.ThemeMode
 import com.group6.roommate.feature.auth.AuthRepository
 import com.group6.roommate.feature.auth.AuthScreen
 import com.group6.roommate.feature.invite.JoinRoomForm
+import com.group6.roommate.feature.payment.BankAccountScreen
+import com.group6.roommate.feature.profile.ProfileButton
+import com.group6.roommate.feature.profile.ProfileScreen
 import com.group6.roommate.feature.room.RoomEditor
 import com.group6.roommate.feature.room.RoomPicker
 import com.group6.roommate.feature.room.RoomRole
@@ -108,6 +113,7 @@ private fun RoomNavigation(
     val theme = remember(latestMode, latestDark, latestOnModeChange) {
         ThemeControls(latestMode, latestDark, latestOnModeChange)
     }
+    val openProfile: () -> Unit = { nav.navigate(RmRoutes.Profile) { launchSingleTop = true } }
     fun openRoom(id: String, name: String, canManage: Boolean) {
         nav.navigate(RmRoutes.Main(id, name, canManage)) {
             popUpTo<RmRoutes.RoomPicker>()
@@ -164,7 +170,11 @@ private fun RoomNavigation(
             }
         }
         composable<RmRoutes.RoomPicker> {
-            EntryScreen(R.string.nav_pick_room, onBack = if (signedIn) null else ({ nav.popBackStack() })) {
+            EntryScreen(
+                R.string.nav_pick_room,
+                onBack = if (signedIn) null else ({ nav.popBackStack() }),
+                action = if (signedIn) ({ ProfileButton(openProfile) }) else null,
+            ) {
                 val demoName = stringResource(R.string.nav_demo_room)
                 RoomPicker(
                     rooms = if (signedIn) rooms.get() else null,
@@ -192,6 +202,21 @@ private fun RoomNavigation(
                 }
             }
         }
+        composable<RmRoutes.Profile> {
+            if (signedIn) {
+                EntryScreen(R.string.nav_profile, onBack = { nav.popBackStack() }) {
+                    ProfileScreen(theme, onBankAccount = {
+                        nav.navigate(RmRoutes.ProfileBankAccount) { launchSingleTop = true }
+                    })
+                }
+            }
+        }
+        composable<RmRoutes.ProfileBankAccount> {
+            if (signedIn) {
+                // BankAccountScreen scrolls by itself, so it gets a page without EntryScreen's scroll.
+                EntryPage(R.string.nav_bank_account, onBack = { nav.popBackStack() }) { BankAccountScreen() }
+            }
+        }
         composable<RmRoutes.Main> { entry ->
             val room = entry.toRoute<RmRoutes.Main>()
             RoomShell(
@@ -199,6 +224,7 @@ private fun RoomNavigation(
                 theme = theme,
                 rooms = if (signedIn && room.roomId != DEMO_ROOM_ID) rooms.get() else null,
                 onPickRoom = { nav.popBackStack<RmRoutes.RoomPicker>(inclusive = false) },
+                onProfile = if (signedIn) openProfile else null,
             )
         }
     }
@@ -222,6 +248,7 @@ private fun RoomNavigation(
 private fun EntryScreen(
     @StringRes title: Int,
     onBack: (() -> Unit)? = null,
+    action: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -229,9 +256,35 @@ private fun EntryScreen(
             Modifier.safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (onBack != null) NavBackButton(onBack)
-            Text(stringResource(title), style = MaterialTheme.typography.displaySmall)
+            EntryHeader(title, onBack, action)
             content()
         }
     }
+}
+
+/** Like [EntryScreen], for content that scrolls by itself. */
+@Composable
+private fun EntryPage(
+    @StringRes title: Int,
+    onBack: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.safeDrawingPadding().imePadding()) {
+            Column(Modifier.padding(start = 20.dp, top = 20.dp, end = 20.dp)) { EntryHeader(title, onBack, null) }
+            Box(Modifier.weight(1f)) { content() }
+        }
+    }
+}
+
+@Composable
+private fun EntryHeader(@StringRes title: Int, onBack: (() -> Unit)?, action: (@Composable () -> Unit)?) {
+    if (onBack != null || action != null) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (onBack != null) NavBackButton(onBack)
+            Spacer(Modifier.weight(1f))
+            action?.invoke()
+        }
+    }
+    Text(stringResource(title), style = MaterialTheme.typography.displaySmall)
 }

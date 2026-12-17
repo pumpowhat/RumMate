@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="expense_amount_from_meter">Số tiền lấy từ chỉ số công tơ</string>
     <!-- Screens -->
     <string name="nav_expense_detail">Chi tiết khoản chi</string>
     <string name="nav_edit_expense">Sửa khoản chi</string>

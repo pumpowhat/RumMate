@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_profile">Hồ sơ &amp; cài đặt</string>
+    <string name="profile_open">Mở hồ sơ và cài đặt</string>
+    <string name="profile_admin">Quản trị hệ thống</string>
+    <string name="profile_load_error">Không tải được hồ sơ. Kiểm tra kết nối rồi thử lại.</string>
+    <string name="profile_retry">Thử lại</string>
+    <string name="profile_section_appearance">Giao diện</string>
+    <string name="profile_theme_system">Theo hệ thống</string>
+    <string name="profile_theme_light">Sáng</string>
+    <string name="profile_theme_dark">Tối</string>
+    <string name="profile_section_payment">Thanh toán</string>
+    <string name="profile_bank_account_hint">Dùng để tạo mã VietQR khi bạn cùng phòng trả tiền cho bạn</string>
+    <string name="profile_section_app">Ứng dụng</string>
+    <string name="profile_version">Phiên bản</string>
+    <string name="profile_logout">Đăng xuất</string>
+    <string name="profile_logout_title">Đăng xuất khỏi RoomMate?</string>
+    <string name="profile_logout_message">Bạn sẽ cần đăng nhập lại để xem phòng và chi tiêu. Dữ liệu trên máy chủ vẫn được giữ nguyên.</string>
+    <string name="profile_cancel">Hủy</string>
+</resources>

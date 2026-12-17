@@ -100,6 +100,7 @@ internal data class ExpenseFormState(
     val loading: Boolean = true,
     val loadError: ApiResult<*>? = null,
     val editing: Boolean = false,
+    val amountFromMeter: Boolean = false,
     val members: List<ExpenseRoomMember> = emptyList(),
     val myMemberId: String? = null,
     val amountText: String = "",
@@ -218,7 +219,10 @@ internal class ExpenseFormViewModel @Inject constructor(
         }
     }
 
-    fun setAmount(text: String) = edit(split = true) { it.copy(amountText = text.filter(Char::isDigit).take(13)) }
+    fun setAmount(text: String) {
+        if (_state.value.amountFromMeter) return
+        edit(split = true) { it.copy(amountText = text.filter(Char::isDigit).take(13)) }
+    }
 
     fun setTitle(text: String) = edit { it.copy(title = text.take(120), titleMissing = false) }
 
@@ -292,7 +296,14 @@ internal class ExpenseFormViewModel @Inject constructor(
                     _events.send(ExpenseFormEvent.Saved(result.value.id, created = id == null))
                 }
                 else -> _state.update {
-                    it.copy(saving = false, saveError = expenseError(result, days = split.splitMode == SplitMode.Days))
+                    val error = if (result is ApiResult.HttpError && result.statusCode == 422 &&
+                        result.error?.message == "A utility expense keeps the amount of its meter reading"
+                    ) {
+                        UiText(R.string.expense_amount_from_meter)
+                    } else {
+                        expenseError(result, days = split.splitMode == SplitMode.Days)
+                    }
+                    it.copy(saving = false, saveError = error)
                 }
             }
         }
@@ -337,6 +348,7 @@ internal class ExpenseFormViewModel @Inject constructor(
         val month = java.time.YearMonth.from(LocalDate.parse(expense.spentOn))
         return state.copy(
             amountText = expense.amount.toString(),
+            amountFromMeter = expense.source == "UTILITY",
             title = expense.title,
             payerId = expense.payer.memberId,
             category = expense.category,
