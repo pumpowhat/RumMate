@@ -34,6 +34,8 @@
     <string name="chat_expense_payer">%1$s đã trả</string>
     <string name="chat_action_failed">Không thực hiện được thao tác. Hãy thử lại.</string>
     <string name="chat_image">Ảnh trong tin nhắn</string>
+    <string name="chat_open_image">Xem ảnh toàn màn hình</string>
+    <string name="chat_close_image">Đóng xem ảnh</string>
     <string name="chat_image_failed">Không tải được ảnh</string>
     <string name="chat_retry">Thử lại</string>
 </resources>

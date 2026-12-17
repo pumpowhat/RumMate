@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -52,6 +53,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -108,6 +110,8 @@ internal fun ChatScreen(roomId: String, open: (RmRoutes.Feature) -> Unit, model:
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
     var selectedMessageId by rememberSaveable(roomId) { mutableStateOf<String?>(null) }
+    var viewingPhotoId by rememberSaveable(roomId) { mutableStateOf<String?>(null) }
+    val photoSizes = remember(roomId) { mutableStateMapOf<String, Pair<Int, Int>>() }
     var jumpingToPin by remember(roomId) { mutableStateOf(false) }
     var handledSend by rememberSaveable(roomId) { mutableIntStateOf(0) }
     val latestId = state.messages.firstOrNull()?.id
@@ -218,6 +222,9 @@ internal fun ChatScreen(roomId: String, open: (RmRoutes.Feature) -> Unit, model:
                             ChatBubble(
                                 message,
                                 model::photoUrl,
+                                photoSizes = photoSizes,
+                                onPhotoMeasured = { id, size -> photoSizes[id] = size },
+                                onOpenPhoto = { viewingPhotoId = it },
                                 onLongPress = { selectedMessageId = message.id },
                                 openCard = { route -> open(route) },
                             )
@@ -291,6 +298,14 @@ internal fun ChatScreen(roomId: String, open: (RmRoutes.Feature) -> Unit, model:
             dismiss = { selectedMessageId = null },
             react = { emoji -> model.react(message.id, emoji) },
             pin = { model.pin(message.id) },
+        )
+    }
+
+    viewingPhotoId?.let { fileId ->
+        ChatPhotoViewer(
+            fileId = fileId,
+            fetchUrl = model::photoUrl,
+            onClose = { viewingPhotoId = null },
         )
     }
 }
@@ -596,6 +611,9 @@ private fun ChatReceiptCard(
 private fun ChatBubble(
     message: ChatMessage,
     loadPhoto: suspend (String) -> String?,
+    photoSizes: Map<String, Pair<Int, Int>>,
+    onPhotoMeasured: (String, Pair<Int, Int>) -> Unit,
+    onOpenPhoto: (String) -> Unit,
     onLongPress: () -> Unit,
     openCard: (RmRoutes.Feature) -> Unit,
 ) {
@@ -677,8 +695,24 @@ private fun ChatBubble(
                     )
                 }
                 if (message.receipt == null) {
+                    val openImageLabel = stringResource(R.string.chat_open_image)
                     message.attachments.forEach { attachment ->
-                        ChatPhoto(attachment.fileId, loadPhoto, Modifier.width(232.dp).aspectRatio(1.45f).clip(shape))
+                        val (previewWidth, previewHeight) = photoSizes[attachment.fileId]
+                            ?.let { (width, height) -> chatPhotoPreviewSize(width, height) }
+                            ?: chatPhotoPreviewSize(0, 0)
+                        ChatPhoto(
+                            id = attachment.fileId,
+                            fetchUrl = loadPhoto,
+                            modifier = Modifier
+                                .width(previewWidth.dp)
+                                .height(previewHeight.dp)
+                                .clip(shape),
+                            onMeasured = { width, height -> onPhotoMeasured(attachment.fileId, width to height) },
+                            onClickLabel = openImageLabel,
+                            onClick = { onOpenPhoto(attachment.fileId) },
+                            onLongClickLabel = actionsLabel,
+                            onLongClick = onLongPress,
+                        )
                     }
                 }
             }
@@ -699,7 +733,16 @@ private fun ChatBubble(
 }
 
 @Composable
-private fun ChatPhoto(id: String, fetchUrl: suspend (String) -> String?, modifier: Modifier) {
+private fun ChatPhoto(
+    id: String,
+    fetchUrl: suspend (String) -> String?,
+    modifier: Modifier,
+    onMeasured: ((Int, Int) -> Unit)? = null,
+    onClickLabel: String? = null,
+    onClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
+    onLongClick: (() -> Unit)? = null,
+) {
     val context = LocalContext.current
     var attempt by remember(id) { mutableIntStateOf(0) }
     var url by remember(id) { mutableStateOf<String?>(null) }
@@ -713,7 +756,18 @@ private fun ChatPhoto(id: String, fetchUrl: suspend (String) -> String?, modifie
         failed = url == null
     }
 
-    Box(modifier.background(MaterialTheme.colorScheme.surface), contentAlignment = Alignment.Center) {
+    val interactive = if (!failed && onClick != null) {
+        Modifier.combinedClickable(
+            onClickLabel = onClickLabel,
+            onClick = onClick,
+            onLongClickLabel = onLongClickLabel,
+            onLongClick = onLongClick,
+        )
+    } else {
+        Modifier
+    }
+
+    Box(modifier.then(interactive).background(MaterialTheme.colorScheme.surface), contentAlignment = Alignment.Center) {
         if (failed) {
             ChatNotice(stringResource(R.string.chat_image_failed)) { attempt++ }
         } else {
@@ -728,7 +782,13 @@ private fun ChatPhoto(id: String, fetchUrl: suspend (String) -> String?, modifie
                     contentDescription = stringResource(R.string.chat_image),
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
-                    onSuccess = { loaded = true },
+                    onSuccess = { success ->
+                        loaded = true
+                        val drawable = success.result.drawable
+                        if (drawable.intrinsicWidth > 0 && drawable.intrinsicHeight > 0) {
+                            onMeasured?.invoke(drawable.intrinsicWidth, drawable.intrinsicHeight)
+                        }
+                    },
                     onError = { failed = true },
                 )
             }
