@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Pick / capture -->
+    <string name="receipt_pick_title">Quét hóa đơn tự động</string>
+    <string name="receipt_pick_subtitle">Chụp hoặc chọn ảnh hóa đơn để đọc tổng tiền, ngày mua, cửa hàng và tạo khoản chi nháp.</string>
+    <string name="receipt_take_photo">Chụp ảnh</string>
+    <string name="receipt_pick_photo">Chọn ảnh</string>
+
+    <!-- Scanning / loading -->
+    <string name="receipt_uploading">Đang tải ảnh hóa đơn… %1$d%%</string>
+    <string name="receipt_reading">Đang đọc hóa đơn…</string>
+    <string name="receipt_reading_hint">AI đang trích xuất thông tin từ ảnh hóa đơn.</string>
+    <string name="receipt_loading">Đang tải hóa đơn…</string>
+    <string name="receipt_retry">Thử lại</string>
+
+    <!-- Draft review -->
+    <string name="receipt_photo">Ảnh hóa đơn</string>
+    <string name="receipt_check_again">Kiểm tra lại</string>
+    <string name="receipt_store">Cửa hàng</string>
+    <string name="receipt_store_hint">Ví dụ: WinMart</string>
+    <string name="receipt_date">Ngày mua</string>
+    <string name="receipt_readonly_sender">Chỉ người gửi mới sửa hoặc xác nhận được hóa đơn này.</string>
+    <string name="receipt_status_pending">Chờ xác nhận</string>
+    <string name="receipt_status_confirmed">Đã xác nhận</string>
+    <string name="receipt_status_cancelled">Đã hủy</string>
+    <string name="receipt_default_split">Cách chia mặc định: %1$s</string>
+
+    <!-- Actions & dialogs -->
+    <string name="receipt_confirm">Xác nhận</string>
+    <string name="receipt_cancel">Hủy</string>
+    <string name="receipt_confirmed_toast">Đã xác nhận khoản chi</string>
+    <string name="receipt_cancelled_toast">Đã hủy bản nháp hóa đơn</string>
+    <string name="receipt_cancel_title">Hủy bản nháp hóa đơn?</string>
+    <string name="receipt_cancel_body">Ảnh hóa đơn vẫn được giữ trong đoạn chat, nhưng sẽ không tạo khoản chi.</string>
+    <string name="receipt_cancel_keep">Giữ lại</string>
+
+    <!-- Duplicate warning & fallback -->
+    <string name="receipt_duplicate_title">Hóa đơn có thể bị trùng</string>
+    <string name="receipt_duplicate_message">Hóa đơn này có thể đã được ghi ngày %1$s (%2$s)</string>
+    <string name="receipt_view_expense">Xem khoản chi</string>
+    <string name="receipt_continue_anyway">Vẫn tiếp tục</string>
+    <string name="receipt_not_readable">Không đọc được hóa đơn, vui lòng nhập tay</string>
+    <string name="receipt_already_resolved">Hóa đơn đã được xử lý</string>
+
+    <!-- Errors -->
+    <string name="receipt_error_network">Mất kết nối. Vui lòng thử lại.</string>
+    <string name="receipt_error_forbidden">Bạn không có quyền thực hiện thao tác này.</string>
+    <string name="receipt_error_not_found">Không tìm thấy hóa đơn hoặc ảnh.</string>
+    <string name="receipt_error_rate_limit">Bạn quét hóa đơn quá nhanh. Vui lòng đợi một lát rồi thử lại.</string>
+    <string name="receipt_error_generic">Thao tác chưa thành công. Vui lòng thử lại.</string>
+</resources>

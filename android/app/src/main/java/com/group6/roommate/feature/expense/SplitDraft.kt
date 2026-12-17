@@ -114,6 +114,10 @@ internal fun previewSummary(preview: SplitPreview): UiText = when (preview.split
     )
 }
 
+internal const val SPLIT_PERCENT_STEP = 5
+internal const val SPLIT_FIXED_STEP = 10_000L
+internal const val PREVIEW_DEBOUNCE_MS = 350L
+
 /**
  * Starting values when the user switches to PERCENT or FIXED: an even split of 100 % or of
  * [amount], with the remainder on the first member, so the totals match at once.
@@ -123,4 +127,44 @@ internal fun evenSplit(total: Long, memberIds: List<String>): Map<String, String
     val each = total / memberIds.size
     val rest = total - each * memberIds.size
     return memberIds.mapIndexed { index, id -> id to (each + if (index == 0) rest else 0).toString() }.toMap()
+}
+
+internal fun SplitDraft.withMode(mode: SplitMode, amount: Long?, memberIds: List<String>): SplitDraft {
+    val sharing = memberIds.filter { it in included }.ifEmpty { memberIds }
+    return when {
+        mode == SplitMode.Percent && percents.values.all(String::isBlank) ->
+            copy(mode = mode, percents = evenSplit(100, sharing))
+        mode == SplitMode.Fixed && fixed.values.all(String::isBlank) ->
+            copy(mode = mode, fixed = evenSplit(amount ?: 0, sharing))
+        else -> copy(mode = mode)
+    }
+}
+
+internal fun SplitDraft.withToggledMember(memberId: String): SplitDraft =
+    copy(included = if (memberId in included) included - memberId else included + memberId)
+
+internal fun SplitDraft.withPercent(memberId: String, text: String): SplitDraft =
+    copy(percents = percents + (memberId to text.filter { c -> c.isDigit() || c == '.' || c == ',' }.take(6)))
+
+internal fun SplitDraft.withFixed(memberId: String, text: String): SplitDraft =
+    copy(fixed = fixed + (memberId to text.filter(Char::isDigit).take(13)))
+
+internal fun SplitDraft.stepped(memberId: String, up: Boolean): SplitDraft = when (mode) {
+    SplitMode.Percent -> {
+        val now = percents[memberId]?.replace(',', '.')?.toBigDecimalOrNull() ?: BigDecimal.ZERO
+        val next = (now + BigDecimal(if (up) SPLIT_PERCENT_STEP else -SPLIT_PERCENT_STEP))
+            .coerceIn(BigDecimal.ZERO, BigDecimal(100))
+        copy(percents = percents + (memberId to next.stripTrailingZeros().toPlainString()))
+    }
+    SplitMode.Fixed -> {
+        val now = fixed[memberId]?.vndOrNull() ?: 0
+        val next = (now + if (up) SPLIT_FIXED_STEP else -SPLIT_FIXED_STEP).coerceAtLeast(0)
+        copy(fixed = fixed + (memberId to next.toString()))
+    }
+    else -> this
+}
+
+internal fun SplitDraft.shiftedMonth(months: Long): SplitDraft {
+    val month = YearMonth.from(stayFrom).plusMonths(months)
+    return copy(stayFrom = month.atDay(1), stayTo = month.atEndOfMonth())
 }

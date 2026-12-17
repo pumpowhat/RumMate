@@ -1,7 +1,6 @@
 package com.group6.roommate.feature.chat
 
 import android.content.ActivityNotFoundException
-import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -150,10 +149,10 @@ internal fun ChatScreen(roomId: String, open: (RmRoutes.Feature) -> Unit, model:
         if (uri != null) model.sendPhoto(uri, capture = null)
     }
     val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
-        val capture = captureName?.let { File(captureDirectory(context), it) }
+        val capture = captureName?.let { File(chatCaptureDirectory(context), it) }
         captureName = null
         if (capture != null) {
-            if (success) model.sendPhoto(captureUri(context, capture), capture)
+            if (success) model.sendPhoto(chatCaptureUri(context, capture), capture)
             else capture.delete()
         }
     }
@@ -264,12 +263,12 @@ internal fun ChatScreen(roomId: String, open: (RmRoutes.Feature) -> Unit, model:
                 pick = { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                 capture = {
                     try {
-                        val directory = captureDirectory(context).apply { mkdirs() }
+                        val directory = chatCaptureDirectory(context).apply { mkdirs() }
                         val file = File.createTempFile("chat-", ".jpg", directory)
                         captureName = file.name
-                        takePhoto.launch(captureUri(context, file))
+                        takePhoto.launch(chatCaptureUri(context, file))
                     } catch (_: ActivityNotFoundException) {
-                        captureName?.let { File(captureDirectory(context), it).delete() }
+                        captureName?.let { File(chatCaptureDirectory(context), it).delete() }
                         captureName = null
                         model.cameraUnavailable()
                     } catch (_: IOException) {
@@ -277,8 +276,8 @@ internal fun ChatScreen(roomId: String, open: (RmRoutes.Feature) -> Unit, model:
                         model.cameraUnavailable()
                     }
                 },
-                receipt = { open(RmRoutes.Receipt) },
-                newExpense = { open(RmRoutes.NewExpense) },
+                receipt = { open(RmRoutes.Receipt()) },
+                newExpense = { open(RmRoutes.NewExpense()) },
                 poll = { open(RmRoutes.NewPoll(fromChat = true)) },
             )
         }
@@ -403,6 +402,7 @@ private fun ChatQuickAction(label: Int, onClick: () -> Unit, primary: Boolean = 
 private fun PinnedMessageBar(message: PinnedChatMessage, enabled: Boolean, onClick: () -> Unit) {
     val text = message.expenseTitle ?: message.content ?: when (message.type) {
         "IMAGE" -> stringResource(R.string.chat_image)
+        "RECEIPT" -> stringResource(R.string.chat_receipt_message)
         "EXPENSE_CARD" -> stringResource(R.string.chat_expense_deleted)
         else -> stringResource(R.string.chat_pinned_message)
     }
@@ -548,6 +548,51 @@ private fun ChatPollCard(poll: ChatPoll, shape: RoundedCornerShape) {
 }
 
 @Composable
+private fun ChatReceiptCard(
+    receipt: ChatReceipt,
+    loadPhoto: suspend (String) -> String?,
+    shape: RoundedCornerShape,
+) {
+    val theme = MaterialTheme.colorScheme
+    val colors = RoomMateTheme.colors
+    val (statusText, statusColor) = when (receipt.status) {
+        "DRAFT" -> R.string.chat_receipt_pending to colors.warning
+        "CANCELLED" -> R.string.chat_receipt_cancelled to colors.textSecondary
+        else -> R.string.chat_receipt_confirmed to colors.success
+    }
+    Surface(
+        modifier = Modifier.width(240.dp),
+        shape = shape,
+        color = theme.surface,
+        border = BorderStroke(1.dp, colors.separator),
+    ) {
+        Column {
+            ChatPhoto(receipt.fileId, loadPhoto, Modifier.fillMaxWidth().aspectRatio(1.6f))
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    receipt.store?.takeIf { it.isNotBlank() } ?: stringResource(R.string.chat_receipt_message),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = theme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    formatVnd(receipt.total),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = theme.primary,
+                )
+                Text(
+                    stringResource(statusText),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = statusColor,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun ChatBubble(
     message: ChatMessage,
     loadPhoto: suspend (String) -> String?,
@@ -571,12 +616,13 @@ private fun ChatBubble(
     }
 
     val mine = message.isMine
+    val isCard = message.poll != null || message.receipt != null
     val radius = 18.dp
     val shape = RoundedCornerShape(
         topStart = radius,
         topEnd = radius,
-        bottomStart = if (mine || message.poll != null) radius else 5.dp,
-        bottomEnd = if (mine && message.poll == null) 5.dp else radius,
+        bottomStart = if (mine || isCard) radius else 5.dp,
+        bottomEnd = if (mine && !isCard) 5.dp else radius,
     )
     val senderName = message.sender?.displayName.orEmpty()
     Row(
@@ -599,6 +645,7 @@ private fun ChatBubble(
             val currentLongPress by rememberUpdatedState(onLongPress)
             val card = message.poll?.let { RmRoutes.PollDetail(it.id) }
                 ?: message.expense?.let { RmRoutes.ExpenseDetail(it.id) }
+                ?: message.receipt?.let { RmRoutes.Receipt(it.id) }
             val gestures = if (card != null) {
                 Modifier.combinedClickable(onClick = { openCard(card) }, onLongClickLabel = actionsLabel, onLongClick = onLongPress)
             } else {
@@ -619,6 +666,7 @@ private fun ChatBubble(
                 }
                 message.expense?.let { ChatExpenseCard(it) }
                 message.poll?.let { ChatPollCard(it, shape) }
+                message.receipt?.let { ChatReceiptCard(it, loadPhoto, shape) }
                 if (message.type == "EXPENSE_CARD" && message.expense == null) {
                     // The server drops the details of a deleted expense.
                     Text(
@@ -628,8 +676,10 @@ private fun ChatBubble(
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
-                message.attachments.forEach { attachment ->
-                    ChatPhoto(attachment.fileId, loadPhoto, Modifier.width(232.dp).aspectRatio(1.45f).clip(shape))
+                if (message.receipt == null) {
+                    message.attachments.forEach { attachment ->
+                        ChatPhoto(attachment.fileId, loadPhoto, Modifier.width(232.dp).aspectRatio(1.45f).clip(shape))
+                    }
                 }
             }
             if (message.reactions.isNotEmpty()) {
@@ -694,11 +744,6 @@ private fun ChatNotice(message: String, retry: (() -> Unit)? = null) {
         if (retry != null) TextButton(onClick = retry) { Text(stringResource(R.string.chat_retry)) }
     }
 }
-
-private fun captureDirectory(context: Context) = context.cacheDir.resolve("chat-captures")
-
-private fun captureUri(context: Context, file: File) =
-    FileProvider.getUriForFile(context, "${context.packageName}.chat-capture", file)
 
 private fun chatTime(timestamp: String): String? = try {
     DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.systemDefault()).format(Instant.parse(timestamp))

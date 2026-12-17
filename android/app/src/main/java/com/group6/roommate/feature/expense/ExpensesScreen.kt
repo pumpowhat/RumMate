@@ -42,7 +42,7 @@ internal fun ExpensesScreen(roomId: String, open: (RmRoutes.Feature) -> Unit, mo
             MyBalanceCard(roomId)
             // Equal heights even when the longer label wraps at large font sizes.
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                RmButton(stringResource(R.string.expense_add), { open(RmRoutes.NewExpense) }, Modifier.weight(1f).fillMaxHeight())
+                RmButton(stringResource(R.string.expense_add), { open(RmRoutes.NewExpense()) }, Modifier.weight(1f).fillMaxHeight())
                 RmButton(
                     stringResource(R.string.expense_settle),
                     { open(RmRoutes.SettleUp) },

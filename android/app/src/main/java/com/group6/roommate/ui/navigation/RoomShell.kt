@@ -65,6 +65,7 @@ import com.group6.roommate.feature.payment.BankAccountScreen
 import com.group6.roommate.feature.payment.PayScreen
 import com.group6.roommate.feature.payment.PaymentDetailScreen
 import com.group6.roommate.feature.payment.PaymentsScreen
+import com.group6.roommate.feature.receipt.ReceiptScreen
 import com.group6.roommate.feature.room.MemberPermissionsScreen
 import com.group6.roommate.feature.room.RoomRole
 import com.group6.roommate.feature.room.RoomScreen
@@ -171,12 +172,27 @@ private fun RoomTabsHost(
             navigation<RmRoutes.ChatTab>(startDestination = RmRoutes.Chat) {
                 roomPage<RmRoutes.Chat>(R.string.nav_chat, theme, compact = room.roomId != DEMO_ROOM_ID) {
                     if (room.roomId == DEMO_ROOM_ID) {
-                        RoomPageColumn { FeatureLinks(open, R.string.nav_receipt to RmRoutes.Receipt) }
+                        RoomPageColumn { FeatureLinks(open, R.string.nav_receipt to RmRoutes.Receipt()) }
                     } else {
                         ChatScreen(room.roomId, open)
                     }
                 }
-                roomPage<RmRoutes.Receipt>(R.string.nav_receipt, theme, back)
+                roomPageOf<RmRoutes.Receipt>(R.string.nav_receipt, theme, back) { route ->
+                    if (room.roomId != DEMO_ROOM_ID) {
+                        ReceiptScreen(
+                            room.roomId,
+                            route.receiptId,
+                            onDone = back,
+                            onOpenExpense = { open(RmRoutes.ExpenseDetail(it)) },
+                            onManualFallback = { fileId ->
+                                nav.navigate(RmRoutes.NewExpense(fileId)) {
+                                    popUpTo<RmRoutes.Receipt> { inclusive = true }
+                                    launchSingleTop = true
+                                }
+                            },
+                        )
+                    }
+                }
             }
             navigation<RmRoutes.ExpensesTab>(startDestination = RmRoutes.Expenses) {
                 roomPage<RmRoutes.Expenses>(R.string.nav_expenses, theme) {
@@ -184,7 +200,7 @@ private fun RoomTabsHost(
                         RoomPageColumn {
                             FeatureLinks(
                                 open,
-                                R.string.nav_new_expense to RmRoutes.NewExpense,
+                                R.string.nav_new_expense to RmRoutes.NewExpense(),
                                 R.string.nav_settle_up to RmRoutes.SettleUp,
                                 R.string.nav_payment to RmRoutes.Payment,
                                 R.string.nav_confirm_payment to RmRoutes.ConfirmPayment(DEMO_PAYMENT_ID),
@@ -197,8 +213,10 @@ private fun RoomTabsHost(
                         ExpensesScreen(room.roomId, open)
                     }
                 }
-                roomPage<RmRoutes.NewExpense>(R.string.nav_new_expense, theme, back) {
-                    if (room.roomId != DEMO_ROOM_ID) ExpenseFormScreen(room.roomId, expenseId = null, onDone = back)
+                roomPageOf<RmRoutes.NewExpense>(R.string.nav_new_expense, theme, back) { route ->
+                    if (room.roomId != DEMO_ROOM_ID) {
+                        ExpenseFormScreen(room.roomId, expenseId = null, onDone = back, receiptFileId = route.receiptFileId)
+                    }
                 }
                 roomPageOf<RmRoutes.ExpenseDetail>(R.string.nav_expense_detail, theme, back) { route ->
                     ExpenseDetailScreen(

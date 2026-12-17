@@ -36,6 +36,7 @@ fun RmTextField(
     label: String,
     modifier: Modifier = Modifier,
     error: String? = null,
+    warning: String? = null,
     password: Boolean = false,
     enabled: Boolean = true,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
@@ -51,7 +52,12 @@ fun RmTextField(
     val body = MaterialTheme.typography.bodyLarge
     val footnote = MaterialTheme.typography.bodySmall
     val secondary = RoomMateTheme.colors.textSecondary
-    val border = if (error == null) Modifier else Modifier.border(1.dp, colors.error, shape)
+    val warningColor = RoomMateTheme.colors.warning
+    val border = when {
+        error != null -> Modifier.border(1.dp, colors.error, shape)
+        warning != null -> Modifier.border(1.dp, warningColor, shape)
+        else -> Modifier
+    }
     val fieldLabel: @Composable () -> Unit = {
         Text(label, Modifier.clearAndSetSemantics {}, color = secondary, style = footnote)
     }
@@ -91,5 +97,6 @@ fun RmTextField(
             },
         )
         if (error != null) Text(error, Modifier.clearAndSetSemantics {}, color = colors.error, style = footnote)
+        else if (warning != null) Text(warning, color = warningColor, style = footnote)
     }
 }
