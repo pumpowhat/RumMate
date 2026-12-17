@@ -121,6 +121,7 @@ internal data class ExpenseInput(
     val note: String?,
     val stayFrom: String? = null,
     val stayTo: String? = null,
+    val receiptFileId: String? = null,
 )
 
 /** An active member of the room, as `GET /rooms/:roomId/members` returns it. */

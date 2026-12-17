@@ -14,6 +14,10 @@
     <string name="chat_pick_photo">Ảnh</string>
     <string name="chat_take_photo">Chụp</string>
     <string name="chat_receipt">Tải hóa đơn</string>
+    <string name="chat_receipt_message">Hóa đơn</string>
+    <string name="chat_receipt_pending">Chờ xác nhận</string>
+    <string name="chat_receipt_cancelled">Đã hủy</string>
+    <string name="chat_receipt_confirmed">Đã xác nhận</string>
     <string name="chat_attach">Đính kèm ảnh</string>
     <string name="chat_new_expense">Tạo khoản chi</string>
     <string name="chat_create_poll">Tạo biểu quyết</string>

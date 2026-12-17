@@ -28,10 +28,10 @@ internal object RmRoutes {
     sealed interface Feature
 
     @Serializable data object Chat : Feature
-    @Serializable data object Receipt : Feature
+    @Serializable data class Receipt(val receiptId: String? = null) : Feature
 
     @Serializable data object Expenses : Feature
-    @Serializable data object NewExpense : Feature
+    @Serializable data class NewExpense(val receiptFileId: String? = null) : Feature
     @Serializable data class ExpenseDetail(val expenseId: String) : Feature
     @Serializable data class EditExpense(val expenseId: String) : Feature
     @Serializable data object SettleUp : Feature

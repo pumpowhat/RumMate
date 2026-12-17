@@ -1,6 +1,7 @@
 package com.group6.roommate.feature.chat
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -52,5 +53,40 @@ class ChatStateTest {
             .applyEvent(ChatEvent.Read("room", olderRead))
         assertEquals(listOf(binh), state.messages.single().reactions)
         assertEquals(listOf(currentRead), state.room?.readers)
+    }
+
+    @Test
+    fun expenseCreatedConvertsReceiptDraftMessageToExpenseCard() {
+        val receiptMessage = ChatMessage(
+            id = "m-receipt",
+            type = "RECEIPT",
+            createdAt = "2026-12-15T10:00:00.000Z",
+            sender = ChatSender("An", memberId = "an"),
+            attachments = listOf(ChatAttachment("f1")),
+            receipt = ChatReceipt(
+                id = "rc1",
+                status = "DRAFT",
+                total = 245_000L,
+                store = "WinMart",
+                fileId = "f1",
+                senderMemberId = "an",
+            ),
+        )
+        val expense = ChatExpense(id = "e1", title = "WinMart", amount = 245_000L, payerName = "An")
+        val updated = ChatState(messages = listOf(receiptMessage, theirs), room = room)
+            .applyEvent(
+                ChatEvent.ExpenseCreated(
+                    roomId = "room",
+                    expenseId = "e1",
+                    messageId = "m-receipt",
+                    receiptId = "rc1",
+                    expense = expense,
+                ),
+            )
+        val converted = updated.messages.first()
+        assertEquals("EXPENSE_CARD", converted.type)
+        assertEquals(expense, converted.expense)
+        assertNull(converted.receipt)
+        assertEquals(listOf(ChatAttachment("f1")), converted.attachments)
     }
 }

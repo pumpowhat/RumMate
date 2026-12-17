@@ -49,6 +49,15 @@ internal sealed interface ChatEvent {
         val status: String,
         val voterCount: Int,
     ) : ChatEvent
+
+    @Serializable
+    data class ExpenseCreated(
+        val roomId: String,
+        val expenseId: String,
+        val messageId: String? = null,
+        val receiptId: String? = null,
+        val expense: ChatExpense? = null,
+    ) : ChatEvent
 }
 
 /**
@@ -87,6 +96,18 @@ internal fun ChatState.applyEvent(event: ChatEvent): ChatState = when (event) {
         val poll = message.poll
         if (poll?.id == event.pollId) message.copy(poll = poll.copy(voterCount = event.voterCount)) else message
     })
+    is ChatEvent.ExpenseCreated -> {
+        val expense = event.expense
+        val messageId = event.messageId
+        if (expense == null || messageId == null) this
+        else copy(messages = messages.map { message ->
+            if (message.id == messageId) {
+                message.copy(type = "EXPENSE_CARD", expense = expense, receipt = null)
+            } else {
+                message
+            }
+        })
+    }
     ChatEvent.Joined, is ChatEvent.Disconnected, is ChatEvent.ChoreChanged, is ChatEvent.PaymentChanged -> this
 }
 
@@ -146,6 +167,7 @@ internal fun chatEvents(url: HttpUrl, roomId: String, token: String, json: Json)
     event("message:pin") { json.decodeFromString<ChatEvent.Pin>(it).takeIf { it.roomId == roomId } }
     event("message:read") { json.decodeFromString<ChatEvent.Read>(it).takeIf { it.roomId == roomId } }
     event("poll:updated") { json.decodeFromString<ChatEvent.PollUpdated>(it).takeIf { it.roomId == roomId } }
+    event("expense:created") { json.decodeFromString<ChatEvent.ExpenseCreated>(it).takeIf { it.roomId == roomId } }
     event("chore:changed") { json.decodeFromString<ChatEvent.ChoreChanged>(it).takeIf { it.roomId == roomId } }
     event("payment:status") { json.decodeFromString<ChatEvent.PaymentChanged>(it).takeIf { it.roomId == roomId } }
     socket.connect()

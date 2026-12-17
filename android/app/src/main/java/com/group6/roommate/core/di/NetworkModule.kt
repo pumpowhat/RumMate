@@ -16,6 +16,7 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl
@@ -63,6 +64,8 @@ object NetworkModule {
     }
 
     private fun clientBuilder() = OkHttpClient.Builder().apply {
+        // Server-side Gemini OCR can take up to 15s (OkHttp's default read timeout is 10s).
+        readTimeout(30, TimeUnit.SECONDS)
         if (BuildConfig.DEBUG) {
             addInterceptor { chain ->
                 val request = chain.request()

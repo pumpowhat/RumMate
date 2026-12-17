@@ -61,6 +61,8 @@
     <string name="expense_save">Lưu khoản chi</string>
     <string name="expense_saved">Đã thêm khoản chi</string>
     <string name="expense_updated">Đã lưu thay đổi</string>
+    <string name="expense_receipt_attached">Ảnh hóa đơn đính kèm</string>
+    <string name="expense_receipt_image">Ảnh hóa đơn</string>
 
     <!-- Split status line -->
     <string name="expense_split_need_amount">Nhập số tiền lớn hơn 0</string>

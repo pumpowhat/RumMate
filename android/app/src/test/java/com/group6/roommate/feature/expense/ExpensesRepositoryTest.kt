@@ -98,6 +98,7 @@ class ExpensesRepositoryTest {
         assertEquals("FOOD", created["category"]?.jsonPrimitive?.content)
         // Only DAYS sends a stay range; the server rejects stayFrom: null.
         assertFalse("stayFrom" in created)
+        assertFalse("receiptFileId" in created)
         val updated = body(next("PATCH", "/api/v1/rooms/r1/expenses/e1"))
         assertEquals(JsonNull, updated["note"])
         assertTrue("members" in updated && "amount" in updated)

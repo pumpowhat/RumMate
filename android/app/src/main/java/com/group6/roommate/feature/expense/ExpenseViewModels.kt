@@ -4,13 +4,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.group6.roommate.R
 import com.group6.roommate.core.network.ApiResult
+import com.group6.roommate.feature.chat.ChatRepository
 import com.group6.roommate.feature.stay.RoomZone
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.math.BigDecimal
 import java.time.LocalDate
 import javax.inject.Inject
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -117,10 +120,32 @@ internal data class ExpenseFormState(
     val saving: Boolean = false,
     val titleMissing: Boolean = false,
     val saveError: UiText? = null,
+    val receiptFileId: String? = null,
+    val receiptPhotoUrl: String? = null,
 ) {
     val amount: Long? get() = amountText.vndOrNull()
     val canSave: Boolean get() = splitOk && !saving && payerId != null
 }
+
+internal data class SplitValidationResult(
+    val splitOk: Boolean,
+    val status: UiText?,
+    val shares: Map<String, PreviewShare>,
+)
+
+internal suspend fun ExpensesRepository.previewSplitResult(roomId: String, input: PreviewInput): SplitValidationResult =
+    when (val result = preview(roomId, input)) {
+        is ApiResult.Success -> SplitValidationResult(
+            splitOk = true,
+            status = previewSummary(result.value),
+            shares = result.value.shares.associateBy(PreviewShare::memberId),
+        )
+        else -> SplitValidationResult(
+            splitOk = false,
+            status = expenseError(result, days = input.splitMode == SplitMode.Days),
+            shares = emptyMap(),
+        )
+    }
 
 internal sealed interface ExpenseFormEvent {
     data class Saved(val expenseId: String, val created: Boolean) : ExpenseFormEvent
@@ -128,7 +153,10 @@ internal sealed interface ExpenseFormEvent {
 
 /** "Thêm khoản chi" and "Sửa khoản chi": the form, the split and its live server preview. */
 @HiltViewModel
-internal class ExpenseFormViewModel @Inject constructor(private val expenses: ExpensesRepository) : ViewModel() {
+internal class ExpenseFormViewModel @Inject constructor(
+    private val expenses: ExpensesRepository,
+    private val chat: ChatRepository,
+) : ViewModel() {
     private val _state = MutableStateFlow(ExpenseFormState())
     val state: StateFlow<ExpenseFormState> = _state.asStateFlow()
     private val _events = Channel<ExpenseFormEvent>(Channel.BUFFERED)
@@ -136,13 +164,15 @@ internal class ExpenseFormViewModel @Inject constructor(private val expenses: Ex
 
     private var roomId: String? = null
     private var expenseId: String? = null
+    private var initialReceiptFileId: String? = null
     private var previewJob: Job? = null
 
     /** Loads the members, and the expense when [expenseId] is set; later calls keep the form. */
-    fun open(roomId: String, expenseId: String?) {
+    fun open(roomId: String, expenseId: String?, receiptFileId: String? = null) {
         if (this.roomId != null) return
         this.roomId = roomId
         this.expenseId = expenseId
+        this.initialReceiptFileId = receiptFileId
         load()
     }
 
@@ -150,14 +180,21 @@ internal class ExpenseFormViewModel @Inject constructor(private val expenses: Ex
         val room = roomId ?: return
         _state.update { it.copy(loading = true, loadError = null, editing = expenseId != null) }
         viewModelScope.launch {
-            val roster = expenses.roster(room)
+            val id = expenseId
+            val attachmentId = initialReceiptFileId
+            val (roster, photoUrl) = coroutineScope {
+                val rosterTask = async { expenses.roster(room) }
+                val photoTask = async {
+                    if (id == null && attachmentId != null) chat.photoUrl(attachmentId) else null
+                }
+                rosterTask.await() to photoTask.await()
+            }
             if (roster !is ApiResult.Success) {
                 _state.update { it.copy(loading = false, loadError = roster) }
                 return@launch
             }
             val members = roster.value.members
             _state.update { it.copy(myMemberId = roster.value.myMemberId) }
-            val id = expenseId
             if (id == null) {
                 _state.update {
                     it.copy(
@@ -165,6 +202,8 @@ internal class ExpenseFormViewModel @Inject constructor(private val expenses: Ex
                         members = members,
                         payerId = roster.value.myMemberId ?: members.firstOrNull()?.id,
                         draft = it.draft.copy(included = members.map(ExpenseRoomMember::id).toSet()),
+                        receiptFileId = attachmentId,
+                        receiptPhotoUrl = photoUrl,
                     )
                 }
             } else {
@@ -196,55 +235,29 @@ internal class ExpenseFormViewModel @Inject constructor(private val expenses: Ex
     fun setNote(text: String) = edit { it.copy(note = text.take(500)) }
 
     fun setMode(mode: SplitMode) = edit(split = true) { state ->
-        val ids = state.members.map(ExpenseRoomMember::id)
-        val sharing = ids.filter { it in state.draft.included }.ifEmpty { ids }
-        val draft = state.draft
-        state.copy(
-            draft = when {
-                mode == SplitMode.Percent && draft.percents.values.all(String::isBlank) ->
-                    draft.copy(mode = mode, percents = evenSplit(100, sharing))
-                mode == SplitMode.Fixed && draft.fixed.values.all(String::isBlank) ->
-                    draft.copy(mode = mode, fixed = evenSplit(state.amount ?: 0, sharing))
-                else -> draft.copy(mode = mode)
-            },
-        )
+        state.copy(draft = state.draft.withMode(mode, state.amount, state.members.map(ExpenseRoomMember::id)))
     }
 
     fun toggleMember(memberId: String) = edit(split = true) { state ->
-        val included = state.draft.included
-        state.copy(draft = state.draft.copy(included = if (memberId in included) included - memberId else included + memberId))
+        state.copy(draft = state.draft.withToggledMember(memberId))
     }
 
     fun setPercent(memberId: String, text: String) = edit(split = true) {
-        it.copy(draft = it.draft.copy(percents = it.draft.percents + (memberId to text.filter { c -> c.isDigit() || c == '.' || c == ',' }.take(6))))
+        it.copy(draft = it.draft.withPercent(memberId, text))
     }
 
     fun setFixed(memberId: String, text: String) = edit(split = true) {
-        it.copy(draft = it.draft.copy(fixed = it.draft.fixed + (memberId to text.filter(Char::isDigit).take(13))))
+        it.copy(draft = it.draft.withFixed(memberId, text))
     }
 
     /** The −/+ buttons of the design: 5 % or 10.000 ₫ a tap, never below 0 or above 100 %. */
     fun step(memberId: String, up: Boolean) = edit(split = true) { state ->
-        val draft = state.draft
-        when (draft.mode) {
-            SplitMode.Percent -> {
-                val now = draft.percents[memberId]?.replace(',', '.')?.toBigDecimalOrNull() ?: BigDecimal.ZERO
-                val next = (now + BigDecimal(if (up) PERCENT_STEP else -PERCENT_STEP)).coerceIn(BigDecimal.ZERO, BigDecimal(100))
-                state.copy(draft = draft.copy(percents = draft.percents + (memberId to next.stripTrailingZeros().toPlainString())))
-            }
-            SplitMode.Fixed -> {
-                val now = draft.fixed[memberId]?.vndOrNull() ?: 0
-                val next = (now + if (up) FIXED_STEP else -FIXED_STEP).coerceAtLeast(0)
-                state.copy(draft = draft.copy(fixed = draft.fixed + (memberId to next.toString())))
-            }
-            else -> state
-        }
+        state.copy(draft = state.draft.stepped(memberId, up))
     }
 
     /** Moves the DAYS range to the whole previous or next month. */
     fun shiftMonth(months: Long) = edit(split = true) { state ->
-        val month = java.time.YearMonth.from(state.draft.stayFrom).plusMonths(months)
-        state.copy(draft = state.draft.copy(stayFrom = month.atDay(1), stayTo = month.atEndOfMonth()))
+        state.copy(draft = state.draft.shiftedMonth(months))
     }
 
     fun save() {
@@ -271,6 +284,7 @@ internal class ExpenseFormViewModel @Inject constructor(private val expenses: Ex
             note = state.note.trim().ifEmpty { null },
             stayFrom = split.stayFrom,
             stayTo = split.stayTo,
+            receiptFileId = state.receiptFileId,
         )
         _state.update { it.copy(saving = true, saveError = null) }
         viewModelScope.launch {
@@ -314,22 +328,14 @@ internal class ExpenseFormViewModel @Inject constructor(private val expenses: Ex
                 _state.update { it.copy(splitOk = false, previewing = true) }
                 previewJob = viewModelScope.launch {
                     delay(PREVIEW_DEBOUNCE_MS)
-                    val result = expenses.preview(room, check.input)
+                    val validation = expenses.previewSplitResult(room, check.input)
                     _state.update {
-                        when (result) {
-                            is ApiResult.Success -> it.copy(
-                                previewing = false,
-                                splitOk = true,
-                                status = previewSummary(result.value),
-                                shares = result.value.shares.associateBy(PreviewShare::memberId),
-                            )
-                            else -> it.copy(
-                                previewing = false,
-                                splitOk = false,
-                                shares = emptyMap(),
-                                status = expenseError(result, days = check.input.splitMode == SplitMode.Days),
-                            )
-                        }
+                        it.copy(
+                            previewing = false,
+                            splitOk = validation.splitOk,
+                            status = validation.status,
+                            shares = validation.shares,
+                        )
                     }
                 }
             }
@@ -361,12 +367,6 @@ internal class ExpenseFormViewModel @Inject constructor(private val expenses: Ex
                 stayTo = expense.stayTo?.let(LocalDate::parse) ?: month.atEndOfMonth(),
             ),
         )
-    }
-
-    private companion object {
-        const val PREVIEW_DEBOUNCE_MS = 350L
-        const val PERCENT_STEP = 5
-        const val FIXED_STEP = 10_000L
     }
 }
 

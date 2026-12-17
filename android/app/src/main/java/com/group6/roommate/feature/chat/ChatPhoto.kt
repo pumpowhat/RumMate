@@ -6,6 +6,7 @@ package com.group6.roommate.feature.chat
 
 import android.annotation.SuppressLint
 import android.content.ContentResolver
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -13,9 +14,11 @@ import android.graphics.Color
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
+import androidx.core.content.FileProvider
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import kotlin.math.max
@@ -27,6 +30,11 @@ import kotlinx.coroutines.withContext
 internal const val ChatPhotoMaxEdge = 1600
 internal const val ChatPhotoQuality = 85
 private const val MaxUploadBytes = 10 * 1024 * 1024
+
+internal fun chatCaptureDirectory(context: Context): File = context.cacheDir.resolve("chat-captures")
+
+internal fun chatCaptureUri(context: Context, file: File): Uri =
+    FileProvider.getUriForFile(context, "${context.packageName}.chat-capture", file)
 
 /** The selected file is not an image the phone can decode. */
 internal class InvalidChatPhoto : IOException()
