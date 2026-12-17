@@ -83,6 +83,7 @@ internal data class ExpenseDetail(
     val stayTo: String? = null,
     val note: String? = null,
     val splits: List<ExpenseSplit>,
+    val source: String = "MANUAL",
 )
 
 /** One member of the split; [weight] is the percent (PERCENT) or the VND amount (FIXED). */

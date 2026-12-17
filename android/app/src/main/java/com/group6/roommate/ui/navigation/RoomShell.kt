@@ -70,6 +70,10 @@ import com.group6.roommate.feature.room.RoomRole
 import com.group6.roommate.feature.room.RoomScreen
 import com.group6.roommate.feature.room.RoomsRepository
 import com.group6.roommate.feature.stay.StayCalendarScreen
+import com.group6.roommate.feature.utility.UtilitiesScreen
+import com.group6.roommate.feature.utility.UtilityKind
+import com.group6.roommate.feature.utility.UtilityReadingScreen
+import com.group6.roommate.feature.utility.UtilityTariffScreen
 import com.group6.roommate.ui.theme.RoomMateTheme
 import com.group6.roommate.ui.theme.rmScreenEnter
 import com.group6.roommate.ui.theme.rmScreenExit
@@ -248,7 +252,26 @@ private fun RoomTabsHost(
                 }
                 roomPage<RmRoutes.BankAccount>(R.string.nav_bank_account, theme, back) { BankAccountScreen() }
                 roomPage<RmRoutes.RecurringAndFund>(R.string.nav_recurring_and_fund, theme, back)
-                roomPage<RmRoutes.Utilities>(R.string.nav_utilities, theme, back)
+                roomPage<RmRoutes.Utilities>(R.string.nav_utilities, theme, back, compact = true) {
+                    if (room.roomId != DEMO_ROOM_ID) {
+                        UtilitiesScreen(
+                            room.roomId,
+                            onTariff = { open(RmRoutes.UtilityTariff(it.name)) },
+                            onReading = { open(RmRoutes.UtilityReading(it.name)) },
+                            onExpense = { open(RmRoutes.ExpenseDetail(it)) },
+                        )
+                    }
+                }
+                roomPageOf<RmRoutes.UtilityTariff>(R.string.utility_tariff, theme, back, compact = true) { route ->
+                    UtilityTariffScreen(room.roomId, UtilityKind.valueOf(route.kind), onSaved = back)
+                }
+                roomPageOf<RmRoutes.UtilityReading>(R.string.utility_new_reading, theme, back, compact = true) { route ->
+                    UtilityReadingScreen(
+                        room.roomId, UtilityKind.valueOf(route.kind),
+                        onTariff = { open(RmRoutes.UtilityTariff(route.kind)) },
+                        onSaved = back,
+                    )
+                }
                 roomPage<RmRoutes.Reports>(R.string.nav_reports, theme, back)
             }
             navigation<RmRoutes.ChoresTab>(startDestination = RmRoutes.Chores) {
