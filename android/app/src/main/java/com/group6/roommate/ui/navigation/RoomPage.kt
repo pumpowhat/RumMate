@@ -32,11 +32,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.group6.roommate.R
+import com.group6.roommate.feature.profile.ProfileButton
 import com.group6.roommate.ui.components.RmListGroup
 import com.group6.roommate.ui.components.RmListRow
 import com.group6.roommate.ui.theme.RoomMateTheme
 
-internal data class RoomToolbar(val name: String, val onPickRoom: () -> Unit)
+/** [onProfile] is null in the signed-out demo room, which has no profile to show. */
+internal data class RoomToolbar(val name: String, val onPickRoom: () -> Unit, val onProfile: (() -> Unit)? = null)
 
 internal val LocalRoomToolbar = staticCompositionLocalOf<RoomToolbar> {
     error("RoomPage must be shown inside RoomShell")
@@ -93,6 +95,7 @@ internal fun RoomPage(
                 tint = scheme.primary,
             )
         }
+        room.onProfile?.let { ProfileButton(it) }
     }
     val colors = TopAppBarDefaults.topAppBarColors(
         containerColor = scheme.background,
