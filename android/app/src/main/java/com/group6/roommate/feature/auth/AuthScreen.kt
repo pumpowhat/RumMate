@@ -1,6 +1,7 @@
 package com.group6.roommate.feature.auth
 
 import android.content.Context
+import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -159,12 +160,24 @@ internal fun AuthScreen(auth: AuthRepository, register: Boolean, onBack: () -> U
                         }
                     }
                 }
-            } catch (_: GetCredentialCancellationException) {
-                // The user dismissed the Google account picker.
-            } catch (_: GetCredentialException) {
+            } catch (error: GetCredentialCancellationException) {
+                if (BuildConfig.DEBUG) {
+                    Log.w("RoomMateAuth", "Google sign-in cancelled: ${error.errorMessage}")
+                }
+                if (isGoogleSignInFailureCancellation(error.errorMessage)) {
+                    message = R.string.auth_google_failed
+                    retry = action
+                }
+            } catch (error: GetCredentialException) {
+                if (BuildConfig.DEBUG) {
+                    Log.w("RoomMateAuth", "Google sign-in failed (${error.type}): ${error.errorMessage}")
+                }
                 message = R.string.auth_google_failed
                 retry = action
-            } catch (_: GoogleIdTokenParsingException) {
+            } catch (error: GoogleIdTokenParsingException) {
+                if (BuildConfig.DEBUG) {
+                    Log.w("RoomMateAuth", "Google ID token parsing failed: ${error.message}")
+                }
                 message = R.string.auth_google_failed
                 retry = action
             } finally {
@@ -331,6 +344,12 @@ private fun ApiResult.HttpError.validationErrors(): Map<AuthField, Int> =
             else -> null
         }
     }.toMap()
+
+internal fun isGoogleSignInFailureCancellation(errorMessage: CharSequence?): Boolean {
+    val text = errorMessage?.toString() ?: return false
+    return text.contains("reauth failed", ignoreCase = true) ||
+        text.contains("failure response from one tap", ignoreCase = true)
+}
 
 private suspend fun googleIdToken(context: Context): String? {
     val option = GetSignInWithGoogleOption.Builder(BuildConfig.GOOGLE_WEB_CLIENT_ID).build()
