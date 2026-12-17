@@ -1,4 +1,4 @@
-import { plainToInstance } from 'class-transformer';
+import { plainToInstance, Transform } from 'class-transformer';
 import {
   IsEnum,
   IsInt,
@@ -80,9 +80,12 @@ export class EnvironmentVariables {
   FILE_STORAGE_DIR = './storage';
 
   /**
-   * Signs file download links. When unset, a key derived from
+   * Signs file download links. When unset or empty, a key derived from
    * JWT_ACCESS_SECRET is used, so the two never share key material.
    */
+  @Transform(({ value }: { value: unknown }) =>
+    value === '' ? undefined : value,
+  )
   @IsOptional()
   @IsString()
   @Matches(/\S/, { message: 'FILE_URL_SECRET must not be empty' })

@@ -103,4 +103,18 @@ describe('validateEnv', () => {
       ).toThrow(/RECEIPT_SCAN_LIMIT_PER_HOUR/);
     }
   });
+
+  it('allows omitted or empty FILE_URL_SECRET while rejecting whitespace-only values', () => {
+    expect(validateEnv({ ...required }).FILE_URL_SECRET).toBeUndefined();
+    expect(
+      validateEnv({ ...required, FILE_URL_SECRET: '' }).FILE_URL_SECRET,
+    ).toBeUndefined();
+    expect(
+      validateEnv({ ...required, FILE_URL_SECRET: 'custom-file-secret' })
+        .FILE_URL_SECRET,
+    ).toBe('custom-file-secret');
+    expect(() =>
+      validateEnv({ ...required, FILE_URL_SECRET: '   ' }),
+    ).toThrow(/FILE_URL_SECRET/);
+  });
 });
