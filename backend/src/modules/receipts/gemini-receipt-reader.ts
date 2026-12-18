@@ -12,7 +12,7 @@ import { EXPENSE_CATEGORIES } from '../expenses/dto/expense.dto.js';
 import type { ReceiptReader, ReceiptReaderInput } from './receipt-reader.js';
 
 export const GEMINI_TIMEOUT_MS = 15_000;
-export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 export const GENAI_CLIENT_FACTORY = Symbol('GENAI_CLIENT_FACTORY');
 
 export type GenAiClientFactory = (apiKey: string) => Pick<GoogleGenAI, 'models'>;
