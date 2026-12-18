@@ -43,6 +43,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.group6.roommate.R
+import com.group6.roommate.ui.components.MemberAvatar
 import com.group6.roommate.ui.components.RmButton
 import com.group6.roommate.ui.components.RmButtonVariant
 import com.group6.roommate.ui.components.RmTextField
@@ -237,11 +238,5 @@ internal fun AnnouncementPhoto(id: String, fetch: suspend (String) -> String?, m
 
 @Composable
 internal fun AnnouncementAvatar(name: String, url: String?) {
-    Box(
-        Modifier.size(34.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(name.trim().take(1).uppercase(), color = MaterialTheme.colorScheme.primary)
-        if (!url.isNullOrBlank()) AsyncImage(url, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-    }
+    MemberAvatar(name = name, avatarUrl = url, size = 36.dp)
 }

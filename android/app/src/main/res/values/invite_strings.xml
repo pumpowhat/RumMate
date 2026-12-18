@@ -24,6 +24,8 @@
     <string name="invite_missing_ask_owner">Mã mời đã hết hạn, hết lượt dùng hoặc tạo bị lỗi. Hãy nhờ chủ phòng tạo lại.</string>
     <string name="invite_recreate">Tạo lại mã mời</string>
     <string name="invite_pending_header">CHỜ DUYỆT</string>
+    <string name="invite_pending_header_count">CHỜ DUYỆT (%1$d)</string>
+    <string name="invite_shield_note">Chỉ chủ phòng và người được cấp quyền mới duyệt được. Người mới sẽ thấy lịch sử chi tiêu từ ngày vào phòng.</string>
     <string name="invite_empty_queue">Không có yêu cầu chờ duyệt.</string>
     <string name="invite_source_qr">Quét QR</string>
     <string name="invite_source_code">Nhập mã</string>

@@ -41,6 +41,13 @@ private val Callout = brandText(16, 21)
 private val Subhead = brandText(15, 20, FontWeight.Medium)
 private val Footnote = brandText(13, 18)
 internal val AmountStyle = Title1.copy(fontFeatureSettings = "tnum", letterSpacing = (-0.02f).em)
+internal val MonoCodeStyle = TextStyle(
+    fontFamily = FontFamily.Monospace,
+    fontSize = 24.sp,
+    lineHeight = 30.sp,
+    fontWeight = FontWeight.Bold,
+    letterSpacing = 0.04.em,
+)
 
 internal val RoomMateTypography = Typography(
     displayLarge = LargeTitle, displayMedium = LargeTitle, displaySmall = LargeTitle,

@@ -1,22 +1,29 @@
 package com.group6.roommate.feature.poll
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -28,9 +35,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -40,6 +50,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.group6.roommate.R
 import com.group6.roommate.ui.components.RmButton
 import com.group6.roommate.ui.components.RmButtonVariant
+import com.group6.roommate.ui.components.RmCard
 import com.group6.roommate.ui.navigation.RoomPageColumn
 import com.group6.roommate.ui.theme.RoomMateTheme
 import java.time.Duration
@@ -71,7 +82,7 @@ internal fun PollsTab(
 
     LazyColumn(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
             TextButton(onClick = onCreate, enabled = state.notice != PollNotice.NoAccess) {
@@ -81,10 +92,33 @@ internal fun PollsTab(
         }
         items(state.items, key = PollSummary::id) { poll ->
             val expired by pollExpired(poll.deadline)
-            Card(onClick = { onDetail(poll.id) }, modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(poll.question, style = MaterialTheme.typography.titleMedium)
-                    PollMetadata(poll.deadline, poll.status == "CLOSED" || expired)
+            val closed = poll.status == "CLOSED" || expired
+            RmCard(Modifier.fillMaxWidth().clickable { onDetail(poll.id) }) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ic_chat_poll),
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                                tint = RoomMateTheme.colors.accent,
+                            )
+                            PollStatusPill(closed)
+                        }
+                        Text(
+                            deadlineFormat.format(Instant.parse(poll.deadline)),
+                            color = RoomMateTheme.colors.textSecondary,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    Text(poll.question, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -93,7 +127,7 @@ internal fun PollsTab(
                 when {
                     state.loading -> CircularProgressIndicator(Modifier.padding(8.dp))
                     state.notice != null -> PollError(state.notice) { model.loadList(roomId) }
-                    state.items.isEmpty() -> Text(stringResource(R.string.poll_empty))
+                    state.items.isEmpty() -> Text(stringResource(R.string.poll_empty), color = RoomMateTheme.colors.textSecondary)
                     state.next != null -> TextButton(onClick = { model.loadList(roomId, more = true) }) {
                         Text(stringResource(R.string.poll_more))
                     }
@@ -125,31 +159,60 @@ internal fun PollDetailScreen(roomId: String, id: String, model: PollsViewModel 
         val expired by pollExpired(poll.deadline)
         val closed = expired || poll.status == "CLOSED"
         val enabled = !closed && !state.working
-        Text(poll.question, Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.headlineSmall)
-        PollMetadata(poll.deadline, closed)
-        PollError(state.notice)
-        poll.options.forEach { option ->
-            PollChoice(option, poll, option.id in state.selection, enabled) { model.select(option.id) }
-        }
-        Text(stringResource(R.string.poll_participation, poll.voterCount, poll.memberCount), Modifier.padding(vertical = 12.dp))
-        if (!closed) {
-            RmButton(
-                text = stringResource(R.string.poll_vote),
-                onClick = { model.vote(roomId, id) },
-                modifier = Modifier.fillMaxWidth(),
-                enabled = enabled && state.selection.isNotEmpty(),
-            )
-            if (poll.myOptionIds.isNotEmpty()) {
-                RmButton(
-                    stringResource(R.string.poll_withdraw), { model.withdraw(roomId, id) },
-                    Modifier.fillMaxWidth(), variant = RmButtonVariant.Secondary, enabled = enabled,
-                )
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            RmCard(Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        PollStatusPill(closed)
+                        Icon(
+                            painterResource(R.drawable.ic_chat_poll),
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                            tint = RoomMateTheme.colors.accent,
+                        )
+                    }
+                    Text(poll.question, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(
+                        stringResource(R.string.poll_deadline_value, deadlineFormat.format(Instant.parse(poll.deadline))),
+                        color = RoomMateTheme.colors.textSecondary,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    PollError(state.notice)
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        poll.options.forEach { option ->
+                            PollChoice(option, poll, option.id in state.selection, enabled) { model.select(option.id) }
+                        }
+                    }
+                    Text(
+                        stringResource(R.string.poll_participation, poll.voterCount, poll.memberCount),
+                        color = RoomMateTheme.colors.textSecondary,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             }
-            if (poll.canClose) {
+            if (!closed) {
                 RmButton(
-                    stringResource(R.string.poll_close), { confirmClose = true },
-                    Modifier.fillMaxWidth(), variant = RmButtonVariant.Destructive, enabled = enabled,
+                    text = stringResource(R.string.poll_vote),
+                    onClick = { model.vote(roomId, id) },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = enabled && state.selection.isNotEmpty(),
                 )
+                if (poll.myOptionIds.isNotEmpty()) {
+                    RmButton(
+                        stringResource(R.string.poll_withdraw), { model.withdraw(roomId, id) },
+                        Modifier.fillMaxWidth(), variant = RmButtonVariant.Secondary, enabled = enabled,
+                    )
+                }
+                if (poll.canClose) {
+                    RmButton(
+                        stringResource(R.string.poll_close), { confirmClose = true },
+                        Modifier.fillMaxWidth(), variant = RmButtonVariant.Destructive, enabled = enabled,
+                    )
+                }
             }
         }
         if (confirmClose && !closed) {
@@ -172,40 +235,81 @@ internal fun PollDetailScreen(roomId: String, id: String, model: PollsViewModel 
 }
 
 @Composable
+private fun PollStatusPill(closed: Boolean) {
+    val colors = RoomMateTheme.colors
+    val fg = if (closed) colors.success else colors.accent
+    val alpha = if (colors.isDark) 0.20f else 0.12f
+    Surface(shape = CircleShape, color = fg.copy(alpha = alpha)) {
+        Text(
+            stringResource(if (closed) R.string.poll_closed else R.string.poll_open),
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+            color = fg,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+}
+
+@Composable
 private fun PollChoice(option: PollOption, poll: PollDetail, selected: Boolean, enabled: Boolean, onSelect: () -> Unit) {
+    val colors = RoomMateTheme.colors
+    val accent = colors.accent
+    val fillFraction = if (poll.voterCount == 0) 0f else (option.votes.toFloat() / poll.voterCount).coerceIn(0f, 1f)
+    val fillAlpha = if (colors.isDark) 0.24f else 0.14f
+    val shape = RoundedCornerShape(12.dp)
     val semantics = if (poll.multiple) {
         Modifier.toggleable(selected, enabled = enabled, role = Role.Checkbox, onValueChange = { onSelect() })
     } else {
         Modifier.selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = onSelect)
     }
-    Card(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        Column(Modifier.then(semantics).padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (poll.multiple) Checkbox(selected, onCheckedChange = null, enabled = enabled)
-                else RadioButton(selected, onClick = null, enabled = enabled)
-                Text(option.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                Text(stringResource(R.string.poll_votes, option.votes), style = MaterialTheme.typography.labelLarge)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(shape)
+            .border(BorderStroke(1.5.dp, if (selected) accent else colors.separator), shape)
+            .then(semantics),
+    ) {
+        if (fillFraction > 0f) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .fillMaxWidth(fillFraction)
+                    .background(accent.copy(alpha = fillAlpha)),
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            val indicatorShape = if (poll.multiple) RoundedCornerShape(6.dp) else CircleShape
+            Box(
+                modifier = Modifier
+                    .size(22.dp)
+                    .clip(indicatorShape)
+                    .background(if (selected) accent else Color.Transparent, indicatorShape)
+                    .then(if (selected) Modifier else Modifier.border(1.5.dp, colors.textSecondary, indicatorShape)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (selected) {
+                    Icon(
+                        painterResource(R.drawable.ic_check),
+                        contentDescription = null,
+                        modifier = Modifier.size(13.dp),
+                        tint = Color.White,
+                    )
+                }
             }
-            LinearProgressIndicator(
-                progress = { if (poll.voterCount == 0) 0f else (option.votes.toFloat() / poll.voterCount).coerceIn(0f, 1f) },
-                modifier = Modifier.fillMaxWidth(),
+            Text(option.label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+            Text(
+                stringResource(R.string.poll_votes, option.votes),
+                color = colors.textSecondary,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
             )
         }
     }
-}
-
-@Composable
-private fun PollMetadata(deadline: String, closed: Boolean) {
-    Text(
-        stringResource(if (closed) R.string.poll_closed else R.string.poll_open),
-        color = if (closed) RoomMateTheme.colors.textSecondary else MaterialTheme.colorScheme.primary,
-        style = MaterialTheme.typography.labelLarge,
-    )
-    Text(
-        stringResource(R.string.poll_deadline_value, deadlineFormat.format(Instant.parse(deadline))),
-        color = RoomMateTheme.colors.textSecondary,
-        style = MaterialTheme.typography.bodySmall,
-    )
 }
 
 @Composable

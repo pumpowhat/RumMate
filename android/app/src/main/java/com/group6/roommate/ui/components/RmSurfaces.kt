@@ -23,7 +23,8 @@ import com.group6.roommate.ui.theme.RoomMateTheme
 
 @Composable
 fun RmCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Surface(modifier, shape = MaterialTheme.shapes.large, shadowElevation = 2.dp) {
+    val elevation = if (RoomMateTheme.colors.isDark) 0.dp else 2.dp
+    Surface(modifier, shape = MaterialTheme.shapes.large, shadowElevation = elevation) {
         Column(Modifier.padding(16.dp), content = content)
     }
 }

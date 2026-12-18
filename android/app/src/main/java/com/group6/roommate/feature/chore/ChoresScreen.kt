@@ -1,6 +1,7 @@
 package com.group6.roommate.feature.chore
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -11,9 +12,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -24,6 +28,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -34,8 +39,10 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -45,9 +52,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.group6.roommate.R
 import com.group6.roommate.ui.components.RmCard
+import com.group6.roommate.ui.components.RmMascot
+import com.group6.roommate.ui.components.RumMood
 import com.group6.roommate.ui.navigation.FeatureLinks
 import com.group6.roommate.ui.navigation.RoomPageColumn
 import com.group6.roommate.ui.navigation.RmRoutes
+import com.group6.roommate.ui.theme.RoomMateTheme
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -92,6 +102,9 @@ internal fun ChoresScreen(roomId: String, open: (RmRoutes.Feature) -> Unit) {
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    if (!state.loading && !state.listFailed) {
+                        item(key = "chore-hero") { ChoreHeroCard(state.chores, now) }
+                    }
                     if (state.memberLoadFailed) {
                         item {
                             TextButton(onClick = model::refresh) {
@@ -123,9 +136,50 @@ internal fun ChoresScreen(roomId: String, open: (RmRoutes.Feature) -> Unit) {
                             }
                         }
                     }
-                    item {
-                        TextButton(onClick = { open(RmRoutes.ChoreSwap) }) {
-                            Text(stringResource(R.string.nav_chore_swap))
+                    item(key = "chore-swap-card") {
+                        val colors = RoomMateTheme.colors
+                        val indigoAlpha = if (colors.isDark) 0.22f else 0.14f
+                        Surface(
+                            onClick = { open(RmRoutes.ChoreSwap) },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Box(
+                                    Modifier.size(36.dp).background(colors.accent.copy(alpha = indigoAlpha), RoundedCornerShape(11.dp)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        painterResource(R.drawable.ic_swap),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(19.dp),
+                                        tint = colors.accent,
+                                    )
+                                }
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    Text(
+                                        stringResource(R.string.nav_chore_swap),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Text(
+                                        stringResource(R.string.chore_swap_subtitle),
+                                        color = colors.textSecondary,
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                                Icon(
+                                    painterResource(R.drawable.ic_room_chevron),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = colors.textSecondary,
+                                )
+                            }
                         }
                     }
                 }
@@ -203,18 +257,108 @@ private fun ChoreFilters(state: ChoresState, filter: (ChoreFilter) -> Unit, onCr
 }
 
 @Composable
-private fun ChoreCard(chore: Chore, now: Instant, select: () -> Unit) {
-    RmCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().clickable(onClick = select), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(chore.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(chore.priority.label()), style = MaterialTheme.typography.labelMedium,
-                    color = if (chore.priority == ChorePriority.HIGH) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+private fun ChoreHeroCard(chores: List<Chore>, now: Instant) {
+    val overdueCount = chores.count { it.status == ChoreStatus.TODO && !Instant.parse(it.dueAt).isAfter(now) }
+    val pendingCount = chores.count { it.status == ChoreStatus.TODO }
+    val (mood, title, subtitle) = when {
+        overdueCount > 0 -> Triple(
+            RumMood.Late,
+            stringResource(R.string.chore_hero_overdue_title, overdueCount),
+            stringResource(R.string.chore_hero_overdue_sub),
+        )
+        pendingCount > 0 -> Triple(
+            RumMood.Chore,
+            stringResource(R.string.chore_hero_pending_title, pendingCount),
+            stringResource(R.string.chore_hero_pending_sub),
+        )
+        chores.isNotEmpty() -> Triple(
+            RumMood.Done,
+            stringResource(R.string.chore_hero_done_title),
+            stringResource(R.string.chore_hero_done_sub),
+        )
+        else -> Triple(
+            RumMood.Empty,
+            stringResource(R.string.chore_hero_empty_title),
+            stringResource(R.string.chore_hero_empty_sub),
+        )
+    }
+    val elevation = if (RoomMateTheme.colors.isDark) 0.dp else 2.dp
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), shadowElevation = elevation) {
+        Row(
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            RmMascot(mood = mood, size = 76.dp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(subtitle, color = RoomMateTheme.colors.textSecondary, style = MaterialTheme.typography.bodySmall)
             }
-            Text(chore.assignee?.name ?: stringResource(R.string.chore_unassigned), style = MaterialTheme.typography.bodyMedium)
-            Text(formatDue(chore.dueAt), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            ChoreStatusText(chore, now)
+        }
+    }
+}
+
+@Composable
+private fun ChoreCard(chore: Chore, now: Instant, select: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val colors = RoomMateTheme.colors
+    val overdue = chore.status == ChoreStatus.TODO && !Instant.parse(chore.dueAt).isAfter(now)
+    val done = chore.status == ChoreStatus.DONE
+    val submitted = chore.status == ChoreStatus.SUBMITTED
+    val softAlpha = if (colors.isDark) 0.18f else 0.12f
+    val (iconRes, iconBg, iconFg) = when {
+        done -> Triple(R.drawable.ic_check, colors.success, Color.White)
+        overdue -> Triple(R.drawable.ic_alert, scheme.error.copy(alpha = softAlpha), scheme.error)
+        submitted -> Triple(R.drawable.ic_check, scheme.primary.copy(alpha = softAlpha), scheme.primary)
+        chore.priority == ChorePriority.HIGH -> Triple(R.drawable.ic_nav_chores, colors.warning.copy(alpha = softAlpha), colors.warning)
+        else -> Triple(R.drawable.ic_nav_chores, colors.controlFill, colors.textSecondary)
+    }
+    val (chipBg, chipFg) = when {
+        done -> colors.success.copy(alpha = softAlpha) to colors.success
+        overdue -> scheme.error.copy(alpha = softAlpha) to scheme.error
+        submitted -> scheme.primary.copy(alpha = softAlpha) to scheme.primary
+        chore.priority == ChorePriority.HIGH -> colors.warning.copy(alpha = softAlpha) to colors.warning
+        else -> colors.controlFill to colors.textSecondary
+    }
+    RmCard(Modifier.fillMaxWidth().clickable(onClick = select)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier.size(40.dp).background(iconBg, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(iconRes), contentDescription = null, modifier = Modifier.size(20.dp), tint = iconFg)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(chore.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "${chore.assignee?.name ?: stringResource(R.string.chore_unassigned)} · ${formatDue(chore.dueAt)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Surface(shape = CircleShape, color = chipBg) {
+                        Text(
+                            stringResource(if (overdue) R.string.chore_overdue else chore.status.label()),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            color = chipFg,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    if (chore.priority == ChorePriority.HIGH && !done) {
+                        Text(
+                            stringResource(chore.priority.label()),
+                            color = colors.warning,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
         }
     }
 }
