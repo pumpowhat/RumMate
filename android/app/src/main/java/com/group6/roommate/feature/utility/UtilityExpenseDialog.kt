@@ -5,12 +5,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -19,7 +22,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.group6.roommate.R
@@ -31,6 +41,7 @@ import com.group6.roommate.feature.expense.UiText
 import com.group6.roommate.feature.expense.checkSplit
 import com.group6.roommate.feature.expense.longLabel
 import com.group6.roommate.ui.components.RmTextField
+import com.group6.roommate.ui.theme.RoomMateTheme
 
 @Composable
 internal fun UtilityExpenseDialog(
@@ -67,15 +78,34 @@ internal fun UtilityExpenseDialog(
                     members == null -> UtilityRetry(result.utilityError()) { model.loadRoster(roomId, force = true) }
                     draft == null -> UtilityLoading()
                     else -> {
+                        val scheme = MaterialTheme.colorScheme
+                        val rmColors = RoomMateTheme.colors
+                        val softAlpha = if (rmColors.isDark) 0.22f else 0.13f
                         SplitMode.entries.chunked(2).forEach { options ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 options.forEach { mode ->
-                                    FilterChip(
-                                        selected = draft.mode == mode,
+                                    val isSelected = draft.mode == mode
+                                    Surface(
                                         onClick = { model.changeExpenseDraft(draft.copy(mode = mode)) },
-                                        label = { Text(stringResource(mode.longLabel)) },
                                         enabled = !write.busy,
-                                    )
+                                        modifier = Modifier.weight(1f).semantics {
+                                            this.role = Role.RadioButton
+                                            this.selected = isSelected
+                                        },
+                                        shape = CircleShape,
+                                        color = if (isSelected) scheme.primary.copy(alpha = softAlpha) else rmColors.controlFill,
+                                    ) {
+                                        Text(
+                                            stringResource(mode.longLabel),
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                            color = if (isSelected) scheme.primary else rmColors.textSecondary,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
                             }
                         }
