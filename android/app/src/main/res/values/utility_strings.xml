@@ -70,4 +70,15 @@
     <string name="utility_cannot_process">Không thể lưu dữ liệu này. Hãy kiểm tra ảnh hoặc cách chia khoản chi.</string>
     <string name="utility_request_error">Không tải hoặc lưu được dữ liệu điện nước. Hãy thử lại.</string>
     <string name="utility_photo_error">Không đọc được ảnh công tơ.</string>
+    <string name="utility_take_photo">Chụp ảnh</string>
+    <string name="utility_camera_unavailable">Không mở được camera trên thiết bị này.</string>
+    <string name="utility_scan_meter">Quét chỉ số</string>
+    <string name="utility_ocr_result">Đã đọc %1$s (độ tin cậy %2$d%%)</string>
+    <string name="utility_ocr_low_confidence">Ảnh chưa rõ, hãy kiểm tra lại chỉ số</string>
+    <string name="utility_ocr_kind_mismatch">Ảnh có vẻ là đồng hồ khác loại</string>
+    <string name="utility_ocr_below_previous">Chỉ số nhỏ hơn kỳ trước</string>
+    <string name="utility_ocr_unusual_spike">Mức dùng cao bất thường so với các kỳ trước</string>
+    <string name="utility_ocr_unreadable">Không đọc được chỉ số, hãy nhập tay</string>
+    <string name="utility_ocr_rate_limited">Quét quá nhiều lần, vui lòng thử lại sau</string>
+    <string name="utility_ocr_failed">Không quét được ảnh, thử lại hoặc nhập tay</string>
 </resources>

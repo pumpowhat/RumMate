@@ -94,6 +94,19 @@ internal data class MeterHistory(
 @Serializable
 internal data class MeterExpenseInput(val splitMode: SplitMode, val splits: List<SplitMemberInput>)
 
+@Serializable
+internal data class MeterScanInput(val kind: UtilityKind, val photoFileId: String, val periodStart: String)
+
+@Serializable
+internal data class MeterScan(
+    val reading: Double,
+    val rawText: String? = null,
+    val detectedKind: String,
+    val confidence: Double,
+    val warnings: List<String> = emptyList(),
+    val previousEndIndex: Double? = null,
+)
+
 private interface UtilitiesApi {
     @GET("rooms/{roomId}/tariffs")
     suspend fun tariff(@Path("roomId") roomId: String, @Query("kind") kind: UtilityKind): Response<UtilityTariff>
@@ -108,6 +121,9 @@ private interface UtilitiesApi {
 
     @POST("rooms/{roomId}/meter-readings/preview")
     suspend fun preview(@Path("roomId") roomId: String, @Body input: MeterPreviewInput): Response<MeterPreview>
+
+    @POST("rooms/{roomId}/meter-readings/ocr")
+    suspend fun scan(@Path("roomId") roomId: String, @Body input: MeterScanInput): Response<MeterScan>
 
     @POST("rooms/{roomId}/meter-readings")
     suspend fun saveReading(@Path("roomId") roomId: String, @Body input: MeterInput): Response<MeterReading>
@@ -127,6 +143,7 @@ internal class UtilitiesRepository @Inject constructor(retrofit: Retrofit, priva
     suspend fun tariff(roomId: String, kind: UtilityKind) = call { api.tariff(roomId, kind) }
     suspend fun history(roomId: String, kind: UtilityKind) = call { api.history(roomId, kind) }
     suspend fun preview(roomId: String, input: MeterPreviewInput) = call { api.preview(roomId, input) }
+    suspend fun scanReading(roomId: String, input: MeterScanInput) = call { api.scan(roomId, input) }
     suspend fun saveTariff(roomId: String, kind: UtilityKind, input: TariffInput) = call { api.saveTariff(roomId, kind, input) }
     suspend fun saveReading(roomId: String, input: MeterInput) = call { api.saveReading(roomId, input) }
     suspend fun deleteReading(roomId: String, id: String) = call { api.deleteReading(roomId, id) }

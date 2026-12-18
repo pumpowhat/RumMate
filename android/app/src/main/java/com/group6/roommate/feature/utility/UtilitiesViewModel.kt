@@ -31,6 +31,13 @@ internal data class UtilityRoomKind(val roomId: String, val kind: UtilityKind)
 
 internal data class UtilityExpenseDraft(val readingId: String, val split: SplitDraft)
 
+internal sealed interface MeterScanState {
+    data object Idle : MeterScanState
+    data object Scanning : MeterScanState
+    data class Done(val uri: String, val scan: MeterScan) : MeterScanState
+    data class Failed(val message: UiText) : MeterScanState
+}
+
 @HiltViewModel
 internal class UtilitiesViewModel @Inject constructor(
     private val utilities: UtilitiesRepository,
@@ -61,6 +68,12 @@ internal class UtilitiesViewModel @Inject constructor(
 
     private val _expenseDraft = MutableStateFlow<UtilityExpenseDraft?>(null)
     val expenseDraft = _expenseDraft.asStateFlow()
+
+    private val _scan = MutableStateFlow<MeterScanState>(MeterScanState.Idle)
+    val scan = _scan.asStateFlow()
+
+    private var uploaded: Pair<String, String>? = null
+    private var scanJob: Job? = null
 
     fun loadHistory(key: UtilityRoomKind, force: Boolean = false) = historyQuery.load(key, force)
     fun loadTariff(key: UtilityRoomKind, force: Boolean = false) = tariffQuery.load(key, force)
@@ -103,6 +116,42 @@ internal class UtilitiesViewModel @Inject constructor(
 
     fun clearError() { if (!_write.value.busy) _write.value = UtilityWrite() }
 
+    fun clearScan() {
+        scanJob?.cancel()
+        _scan.value = MeterScanState.Idle
+    }
+
+    fun scanReading(
+        roomId: String,
+        resolver: ContentResolver,
+        uri: Uri,
+        kind: UtilityKind,
+        periodStart: String,
+    ) {
+        if (_scan.value is MeterScanState.Scanning) return
+        _scan.value = MeterScanState.Scanning
+        scanJob = viewModelScope.launch {
+            val fileId = when (val upload = uploadPhoto(roomId, resolver, uri)) {
+                is ApiResult.Success -> upload.value
+                is ApiResult.HttpError -> {
+                    _scan.value = MeterScanState.Failed(upload.scanError())
+                    return@launch
+                }
+                is ApiResult.NetworkError -> {
+                    _scan.value = MeterScanState.Failed(upload.scanError())
+                    return@launch
+                }
+            }
+            val result = utilities.scanReading(roomId, MeterScanInput(kind, fileId, periodStart))
+            val scan = (result as? ApiResult.Success)?.value
+            _scan.value = if (scan != null) {
+                MeterScanState.Done(uri.toString(), scan)
+            } else {
+                MeterScanState.Failed(result.scanError())
+            }
+        }
+    }
+
     fun saveTariff(roomId: String, kind: UtilityKind, input: TariffInput, onSaved: () -> Unit) =
         mutate({ utilities.saveTariff(roomId, kind, input) }) { onSaved() }
 
@@ -113,27 +162,40 @@ internal class UtilitiesViewModel @Inject constructor(
         input: MeterPreviewInput,
         onSaved: () -> Unit,
     ) = mutate({
-        val bytes = try {
-            readChatPhoto(resolver, photo)
-        } catch (_: IOException) {
-            return@mutate ApiResult.HttpError(READ_PHOTO_ERROR, null)
-        } catch (_: SecurityException) {
-            return@mutate ApiResult.HttpError(READ_PHOTO_ERROR, null)
-        }
-        when (val upload = photos.upload(roomId, bytes) {}) {
-            is ApiResult.Success -> upload.value?.let {
+        when (val upload = uploadPhoto(roomId, resolver, photo)) {
+            is ApiResult.Success -> {
                 val result = utilities.saveReading(
-                    roomId, MeterInput(input.kind, input.periodStart, input.startIndex, input.endIndex, it.id),
+                    roomId, MeterInput(input.kind, input.periodStart, input.startIndex, input.endIndex, upload.value),
                 )
                 if (result is ApiResult.HttpError && result.statusCode == 409) {
                     loadHistory(UtilityRoomKind(roomId, input.kind), force = true)
                 }
                 result
-            } ?: ApiResult.HttpError(READ_PHOTO_ERROR, null)
+            }
             is ApiResult.HttpError -> upload
             is ApiResult.NetworkError -> upload
         }
     }) { onSaved() }
+
+    private suspend fun uploadPhoto(roomId: String, resolver: ContentResolver, uri: Uri): ApiResult<String> {
+        val uriKey = uri.toString()
+        uploaded?.takeIf { it.first == uriKey }?.let { return ApiResult.Success(it.second) }
+        val bytes = try {
+            readChatPhoto(resolver, uri)
+        } catch (_: IOException) {
+            return ApiResult.HttpError(READ_PHOTO_ERROR, null)
+        } catch (_: SecurityException) {
+            return ApiResult.HttpError(READ_PHOTO_ERROR, null)
+        }
+        return when (val upload = photos.upload(roomId, bytes) {}) {
+            is ApiResult.Success -> upload.value?.let {
+                uploaded = uriKey to it.id
+                ApiResult.Success(it.id)
+            } ?: ApiResult.HttpError(READ_PHOTO_ERROR, null)
+            is ApiResult.HttpError -> upload
+            is ApiResult.NetworkError -> upload
+        }
+    }
 
     fun createExpense(roomId: String, readingId: String, input: MeterExpenseInput, onSaved: (String) -> Unit) =
         mutate({ utilities.createExpense(roomId, readingId, input) }) { onSaved(it.id) }
@@ -189,6 +251,18 @@ private const val READ_PHOTO_ERROR = -1
 
 internal fun ApiResult<*>.tariffMissing(): Boolean =
     this is ApiResult.HttpError && statusCode == 422 && error?.message == "Tariff not set"
+
+private fun ApiResult<*>.scanError(): UiText = UiText(
+    when (this) {
+        is ApiResult.HttpError -> when (statusCode) {
+            429 -> R.string.utility_ocr_rate_limited
+            422 -> R.string.utility_ocr_unreadable
+            READ_PHOTO_ERROR -> R.string.utility_photo_error
+            else -> R.string.utility_ocr_failed
+        }
+        else -> R.string.utility_ocr_failed
+    },
+)
 
 internal fun ApiResult<*>.utilityError(): UiText = UiText(
     when (this) {

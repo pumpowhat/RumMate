@@ -58,6 +58,37 @@ class UtilitiesRepositoryTest {
         )
     }
 
+    @Test
+    fun scanPostsKindPhotoAndPeriodAndParsesOcrResult() = runBlocking<Unit> {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody(
+                    """{"reading":1418.5,"rawText":"01418.5","detectedKind":"ELECTRIC","confidence":0.94,"warnings":["LOW_CONFIDENCE"],"previousEndIndex":1000.0}""",
+                ),
+        )
+        val result = repository.scanReading(
+            "room-1",
+            MeterScanInput(UtilityKind.ELECTRIC, "file-1", "2026-12-01"),
+        )
+        assertTrue(result is ApiResult.Success)
+        val scan = checkNotNull((result as ApiResult.Success).value)
+        assertEquals(1418.5, scan.reading, 0.0)
+        assertEquals("01418.5", scan.rawText)
+        assertEquals("ELECTRIC", scan.detectedKind)
+        assertEquals(0.94, scan.confidence, 0.0)
+        assertEquals(listOf("LOW_CONFIDENCE"), scan.warnings)
+        assertEquals(1000.0, checkNotNull(scan.previousEndIndex), 0.0)
+
+        val request = checkNotNull(server.takeRequest(2, TimeUnit.SECONDS))
+        assertEquals("POST", request.method)
+        assertEquals("/api/v1/rooms/room-1/meter-readings/ocr", request.path)
+        assertEquals(
+            """{"kind":"ELECTRIC","photoFileId":"file-1","periodStart":"2026-12-01"}""",
+            request.body.readUtf8(),
+        )
+    }
+
     private fun enqueueError(status: Int, message: String) {
         server.enqueue(MockResponse().setResponseCode(status).setBody(
             """{"statusCode":$status,"error":"Request failed","message":"$message"}""",
