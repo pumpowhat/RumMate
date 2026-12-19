@@ -6,6 +6,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.group6.roommate.core.auth.TokenStore
 import com.group6.roommate.core.network.ApiResult
+import com.group6.roommate.feature.notification.PushHub
+import com.group6.roommate.feature.notification.PushNotifier
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
@@ -56,6 +58,7 @@ internal class ChatViewModel @Inject constructor(
     private val cache: ChatCache,
     private val tokens: TokenStore,
     @ApplicationContext private val context: Context,
+    private val pushes: PushHub,
 ) : ViewModel() {
     private val mutable = MutableStateFlow(ChatState())
     val state = mutable.asStateFlow()
@@ -183,6 +186,9 @@ internal class ChatViewModel @Inject constructor(
     suspend fun listen() {
         opened.await()
         var retryDelay = 1_000L
+        // While the chat is on screen its messages are not also shown as notifications.
+        pushes.setChatOnScreen(roomId)
+        PushNotifier.cancelChat(context, roomId)
         try {
             while (!accessDenied) {
                 val session = tokens.current()?.takeIf { it.id == sessionId } ?: return
@@ -196,6 +202,7 @@ internal class ChatViewModel @Inject constructor(
             }
         } finally {
             connected = false
+            if (pushes.activeChatRoom.value == roomId) pushes.setChatOnScreen(null)
         }
     }
 

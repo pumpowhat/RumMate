@@ -1,3 +1,4 @@
+import groovy.json.JsonSlurper
 import java.net.URI
 
 plugins {
@@ -39,6 +40,27 @@ require(googleWebClientId.isEmpty() || googleWebClientId.matches(Regex("[a-zA-Z0
     "rummateGoogleWebClientId must be a Google OAuth Web client ID."
 }
 
+// FCM (push notifications). Drop the Firebase console's google-services.json into app/ (it is
+// gitignored); without it the app builds and runs with pushes off. We read the file ourselves
+// instead of applying the google-services plugin, so CI needs no Firebase project.
+val firebase: Map<String, String> = file("google-services.json").takeIf { it.isFile }?.let { json ->
+    @Suppress("UNCHECKED_CAST")
+    val root = JsonSlurper().parse(json) as Map<String, Any?>
+    val project = root["project_info"] as Map<String, Any?>
+    val client = (root["client"] as List<Map<String, Any?>>).first { client ->
+        val info = client["client_info"] as Map<String, Any?>
+        (info["android_client_info"] as Map<String, Any?>)["package_name"] == "com.group6.roommate"
+    }
+    val info = client["client_info"] as Map<String, Any?>
+    val apiKey = (client["api_key"] as List<Map<String, Any?>>).first()["current_key"]
+    mapOf(
+        "APP_ID" to info["mobilesdk_app_id"].toString(),
+        "API_KEY" to apiKey.toString(),
+        "PROJECT_ID" to project["project_id"].toString(),
+        "SENDER_ID" to project["project_number"].toString(),
+    )
+}.orEmpty()
+
 android {
     namespace = "com.group6.roommate"
     compileSdk {
@@ -54,6 +76,9 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
+        for (key in listOf("APP_ID", "API_KEY", "PROJECT_ID", "SENDER_ID")) {
+            buildConfigField("String", "FIREBASE_$key", "\"${firebase[key].orEmpty()}\"")
+        }
     }
 
     buildTypes {
@@ -99,6 +124,8 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.androidx.room.runtime)
     implementation(libs.socket.io) { exclude(group = "org.json", module = "json") }
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
     ksp(libs.hilt.compiler)
     ksp(libs.androidx.room.compiler)
     debugImplementation(libs.androidx.compose.ui.tooling)

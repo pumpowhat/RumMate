@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -23,6 +24,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -39,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -197,26 +200,28 @@ private fun AnnouncementCard(
     onDelete: () -> Unit,
 ) {
     RmCard(Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
-        if (post.pinnedAt != null) {
-            Row(
-                Modifier.padding(bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val accent = MaterialTheme.colorScheme.primary
-                Icon(painterResource(R.drawable.ic_announcement_pin), null, Modifier.size(16.dp), tint = accent)
-                Text(stringResource(R.string.announcement_pinned), style = MaterialTheme.typography.labelMedium, color = accent)
-            }
-        }
+        val scheme = MaterialTheme.colorScheme
+        val pinTintAlpha = if (RoomMateTheme.colors.isDark) 0.18f else 0.10f
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             AnnouncementAvatar(post.author.displayName, post.author.avatarUrl)
-            Column(Modifier.weight(1f).padding(start = 9.dp)) {
-                Text(post.author.displayName, style = MaterialTheme.typography.labelLarge)
+            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                Text(post.author.displayName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 Text(
                     boardDate(post.createdAt),
                     style = MaterialTheme.typography.bodySmall,
                     color = RoomMateTheme.colors.textSecondary,
                 )
+            }
+            if (post.pinnedAt != null) {
+                Surface(shape = CircleShape, color = scheme.primary.copy(alpha = pinTintAlpha)) {
+                    Text(
+                        stringResource(R.string.announcement_pinned),
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = scheme.primary,
+                    )
+                }
             }
             if (post.canEdit || post.canDelete || post.canPin) {
                 AnnouncementMenu(post, busy, onEdit, onPin, onDelete)

@@ -30,6 +30,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.group6.roommate.R
 import com.group6.roommate.core.network.ApiResult
+import com.group6.roommate.ui.components.MemberAvatar
 import com.group6.roommate.ui.components.RmButton
 import com.group6.roommate.ui.components.RmButtonVariant
 import com.group6.roommate.ui.components.RmListGroup
@@ -177,16 +178,8 @@ private fun RoomEditorDivider() {
 }
 
 @Composable
-internal fun RoomInitial(name: String) {
-    Surface(
-        shape = MaterialTheme.shapes.small,
-        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-        contentColor = MaterialTheme.colorScheme.primary,
-    ) {
-        Box(Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
-            Text(name.trim().take(1).uppercase(), style = MaterialTheme.typography.titleMedium)
-        }
-    }
+internal fun RoomInitial(name: String, avatarUrl: String? = null) {
+    MemberAvatar(name = name, avatarUrl = avatarUrl, size = 38.dp)
 }
 
 @Composable

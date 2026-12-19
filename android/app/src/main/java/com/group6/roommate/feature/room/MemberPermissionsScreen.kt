@@ -11,12 +11,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -32,11 +35,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.group6.roommate.R
@@ -109,17 +114,25 @@ internal fun MemberPermissionsScreen(
             }
             if (state.canEditSelection) {
                 item {
+                    val primary = MaterialTheme.colorScheme.primary
+                    val error = MaterialTheme.colorScheme.error
                     RmListGroup {
                         RmListRow(
                             stringResource(R.string.permission_transfer),
+                            leading = {
+                                Icon(painterResource(R.drawable.ic_crown), contentDescription = null, modifier = Modifier.size(20.dp), tint = primary)
+                            },
                             onClick = if (state.saving) null else { { confirmation = MemberConfirmation.Transfer } },
-                            titleColor = MaterialTheme.colorScheme.primary,
+                            titleColor = primary,
                             showDivider = true,
                         )
                         RmListRow(
                             stringResource(R.string.permission_remove),
+                            leading = {
+                                Icon(painterResource(R.drawable.ic_trash), contentDescription = null, modifier = Modifier.size(20.dp), tint = error)
+                            },
                             onClick = if (state.saving) null else { { confirmation = MemberConfirmation.Remove } },
-                            titleColor = MaterialTheme.colorScheme.error,
+                            titleColor = error,
                         )
                     }
                 }
@@ -147,7 +160,15 @@ internal fun MemberPermissionsScreen(
                 }
             }
             if (history != null) {
-                items(history.items, key = PermissionLog::id) { log -> PermissionHistoryRow(log) }
+                if (history.items.isNotEmpty()) {
+                    item(key = "history-group") {
+                        RmListGroup {
+                            history.items.forEachIndexed { index, log ->
+                                PermissionHistoryRow(log, showDivider = index < history.items.lastIndex)
+                            }
+                        }
+                    }
+                }
                 item {
                     when {
                         history.loading -> RoomLoading()
@@ -202,16 +223,20 @@ private fun MemberRoster(
                 title = member.displayName,
                 modifier = Modifier.background(background).semantics { selected = isSelected },
                 subtitle = joined?.let { stringResource(R.string.room_member_joined, it) },
-                leading = { RoomInitial(member.displayName) },
+                leading = { RoomInitial(member.displayName, member.avatarUrl) },
                 trailing = {
                     if (member.role == RoomRole.Owner) {
                         StatusChip(RmStatus.Owner)
                     } else {
-                        Text(
-                            stringResource(R.string.permission_member_role),
-                            color = RoomMateTheme.colors.textSecondary,
-                            style = MaterialTheme.typography.labelSmall,
-                        )
+                        Surface(shape = CircleShape, color = RoomMateTheme.colors.controlFill) {
+                            Text(
+                                stringResource(R.string.permission_member_role),
+                                Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                color = RoomMateTheme.colors.textSecondary,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
                     }
                 },
                 onClick = if (enabled) { { onSelect(member.id) } } else null,
@@ -233,11 +258,11 @@ private fun PermissionToggles(
         MemberPermission.entries.forEachIndexed { index, permission ->
             val checked = permission.key in member.permissions
             val (icon, tint) = when (permission) {
-                MemberPermission.ExpenseCreate -> R.drawable.ic_nav_wallet to colors.warning
-                MemberPermission.PaymentApprove -> R.drawable.ic_nav_wallet to colors.success
-                MemberPermission.FundManage -> R.drawable.ic_nav_wallet to colors.accent
+                MemberPermission.ExpenseCreate -> R.drawable.ic_receipt to colors.warning
+                MemberPermission.PaymentApprove -> R.drawable.ic_check to colors.success
+                MemberPermission.FundManage -> R.drawable.ic_coin to colors.accent
                 MemberPermission.ChoreAssign -> R.drawable.ic_nav_chores to scheme.primary
-                MemberPermission.InventoryManage -> R.drawable.ic_nav_home to colors.textSecondary
+                MemberPermission.InventoryManage -> R.drawable.ic_box to colors.textSecondary
                 MemberPermission.MemberApprove -> R.drawable.ic_nav_members to scheme.primary
             }
             Row(
@@ -333,7 +358,7 @@ private fun PermissionFailure(@StringRes message: Int, enabled: Boolean = true, 
 private val permissionLogDate = DateTimeFormatter.ofPattern("dd/MM/yyyy · HH:mm").withZone(ZoneId.of("Asia/Ho_Chi_Minh"))
 
 @Composable
-private fun PermissionHistoryRow(log: PermissionLog) {
+private fun PermissionHistoryRow(log: PermissionLog, showDivider: Boolean) {
     val date = remember(log.createdAt) {
         runCatching { permissionLogDate.format(Instant.parse(log.createdAt)) }.getOrDefault(log.createdAt)
     }
@@ -344,7 +369,5 @@ private fun PermissionHistoryRow(log: PermissionLog) {
         granted.takeIf(String::isNotEmpty)?.let { stringResource(R.string.permission_history_granted, it) },
         revoked.takeIf(String::isNotEmpty)?.let { stringResource(R.string.permission_history_revoked, it) },
     ).joinToString("\n")
-    RmListGroup {
-        RmListRow(title = "${log.changedByDisplayName} · $date", subtitle = changes)
-    }
+    RmListRow(title = "${log.changedByDisplayName} · $date", subtitle = changes, showDivider = showDivider)
 }

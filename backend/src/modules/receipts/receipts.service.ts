@@ -319,6 +319,7 @@ export class ReceiptsService {
     });
 
     const expense = await this.expenses.get(member, expenseId);
+    await this.expenses.notifyCreated(member, expense);
     this.chatEvents.publish('expense:created', {
       roomId: member.roomId,
       expenseId,

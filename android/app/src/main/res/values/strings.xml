@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">RoomMate</string>
+    <string name="app_name">RumMate</string>
     <string name="status_owner">Chủ phòng</string>
     <string name="status_pending">Chờ duyệt</string>
     <string name="status_done">Đã xong</string>

@@ -19,11 +19,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -352,9 +354,11 @@ private fun DayCell(day: Int, date: LocalDate, today: LocalDate, marks: List<Day
 
 @Composable
 private fun MarkDot(color: Color, filled: Boolean, size: Int) {
-    val shape = CircleShape
+    val shape = RoundedCornerShape(2.dp)
+    val barWidth = (size + 4).dp
+    val barHeight = 4.dp
     Box(
-        Modifier.size(size.dp).then(
+        Modifier.width(barWidth).height(barHeight).then(
             if (filled) Modifier.background(color, shape) else Modifier.border(BorderStroke(1.5.dp, color), shape),
         ),
     )
@@ -403,7 +407,7 @@ private fun MembersSection(
                         LocalDate.parse(stay.stayStart).format(fullDate),
                         stay.presentDays,
                     ),
-                    leading = { RoomInitial(stay.member.displayName) },
+                    leading = { RoomInitial(stay.member.displayName, stay.member.avatarUrl) },
                     trailing = { MarkDot(memberColor(index), filled = true, size = 10) },
                     showDivider = index < calendar.members.lastIndex || myStay != null,
                 )
@@ -484,7 +488,7 @@ private fun RequestRow(
         RmListRow(
             title = stringResource(R.string.stay_request_title, name, stringResource(request.reason.label)),
             subtitle = details.joinToString("\n"),
-            leading = { RoomInitial(request.member.displayName) },
+            leading = { RoomInitial(request.member.displayName, request.member.avatarUrl) },
             trailing = { AbsenceChip(request.status) },
         )
         if (request.status == AbsenceStatus.Pending && (canReview || mine)) {
@@ -493,8 +497,8 @@ private fun RequestRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (canReview) {
-                    RmButton(stringResource(R.string.stay_reject), onReject, Modifier.weight(1f), RmButtonVariant.Destructive, enabled = !busy)
-                    RmButton(stringResource(R.string.stay_approve), onApprove, Modifier.weight(1f), RmButtonVariant.Secondary, loading = busy)
+                    RmButton(stringResource(R.string.stay_reject), onReject, Modifier.weight(1f), RmButtonVariant.Text, enabled = !busy)
+                    RmButton(stringResource(R.string.stay_approve), onApprove, Modifier.weight(1f), RmButtonVariant.Primary, loading = busy)
                 } else {
                     RmButton(stringResource(R.string.stay_cancel_request), onCancel, Modifier.weight(1f), RmButtonVariant.Destructive, loading = busy)
                 }

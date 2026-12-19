@@ -21,6 +21,8 @@ import com.group6.roommate.feature.auth.AuthRepository
 import com.group6.roommate.feature.room.RoomsRepository
 import com.group6.roommate.ui.navigation.RmNavHost
 import com.group6.roommate.ui.theme.RoomMateTheme
+import com.group6.roommate.feature.notification.NotificationTarget
+import com.group6.roommate.feature.notification.PushHub
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.launch
@@ -30,6 +32,7 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var tokens: TokenStore
     @Inject internal lateinit var auth: dagger.Lazy<AuthRepository>
     @Inject internal lateinit var rooms: dagger.Lazy<RoomsRepository>
+    @Inject internal lateinit var pushes: PushHub
 
     /** An invite link waiting for the user to be signed in, then handed to the NavController. */
     private val inviteLink = mutableStateOf<Uri?>(null)
@@ -40,6 +43,7 @@ class MainActivity : ComponentActivity() {
         else savedInstanceState.getString(KEY_INVITE_LINK)?.toUri()
         // RmNavHost hands the link over itself once signed in, so NavHost must not handle it on launch.
         if (intent.inviteLink() != null) intent = Intent(intent).setData(null)
+        if (savedInstanceState == null) NotificationTarget.fromIntent(intent)?.let(pushes::open)
         enableEdgeToEdge()
         val themePreferences = ThemePreferences(this)
         setContent {
@@ -68,6 +72,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         intent.inviteLink()?.let { inviteLink.value = it }
+        NotificationTarget.fromIntent(intent)?.let(pushes::open)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

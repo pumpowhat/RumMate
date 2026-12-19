@@ -21,7 +21,8 @@ Scope check for anything new: you can say what it does, which lesson or extended
 | Show an image | Coil `AsyncImage` | W05 Coil |
 | Small settings and session tokens | DataStore Preferences (already in `core/`); do not add SharedPreferences next to it | W03 preferences; extended: Flow |
 | Local cache | Room (Entity, DAO, Database) | W06–W07 local DB |
-| Push notifications | FCM `FirebaseMessagingService` + `NotificationChannel` + `PendingIntent` to the screen | W08 |
+| Push notifications | FCM `FirebaseMessagingService` (data messages) + one `NotificationChannel` per tab + `PendingIntent` to the screen; `POST_NOTIFICATIONS` asked with `ActivityResultContracts.RequestPermission`. Code in `feature/notification/` | W08 |
+| Unread counts and the notification list | Material 3 `BadgedBox` on the bottom-bar tabs and the top-bar bell, reloaded from `GET /rooms/{roomId}/badges` on socket and push events; the list screen is a `LazyColumn` over `GET /me/notifications` | W05; extended: Coroutine + Flow |
 | Strings | `res/values/*_strings.xml`, Vietnamese UI text | W03 resources |
 
 The backend owns all business logic: split totals, balances, minimum transfers, tiered utility prices, chore rotation, OCR and receipt parsing. The app sends input and shows what the server returns.
@@ -58,7 +59,7 @@ Already in the code and kept, outside the core lessons: the token refresh in `co
 
 | Feature | Owner | Android techniques, on top of the shared stack |
 | --- | --- | --- |
-| F1 Authentication | Nhật | Done: forms with validation, Credential Manager + Google ID token sent to `POST /auth/google`, tokens in `TokenStore`; profile & settings screen (`GET /me`, theme in DataStore, bank account link) opened from the top-bar avatar, sign-out via `POST /auth/logout` + `TokenStore.clear()` behind an `AlertDialog`. Left: forgot and reset password screens |
+| F1 Authentication | Nhật | Done: forms with validation, Credential Manager + Google ID token sent to `POST /auth/google`, tokens in `TokenStore`; profile & settings screen (`GET /me`, theme in DataStore, bank account link) opened from the top-bar avatar, edit profile form (`PATCH /me`, avatar picked via `PickVisualMedia`, uploaded `@Multipart` to `POST /files`, displayed with Coil `AsyncImage`), sign-out via `POST /auth/logout` + `TokenStore.clear()` behind an `AlertDialog`. Left: forgot and reset password screens |
 | F2 Rooms | Khang | Done: room picker, create/edit form, archive `AlertDialog`. Move `RoomEditorModel` and `RoomArchiveModel` to `@HiltViewModel` |
 | F3 Invite and approve | Khang | Show the invite QR as an image from the server (Coil); it encodes `roommate://join?code=…`. Share the link or code with an `ACTION_SEND` Intent. `intent-filter` in `AndroidManifest.xml` + Navigation Compose `deepLinks` open the join screen. Manual code entry as a fallback. Join request list with approve/reject. No in-app scanner |
 | F4 Permissions | Khang | Permission matrix with `Switch`/`Checkbox`, remove member and transfer ownership behind `AlertDialog`, history list |

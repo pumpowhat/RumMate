@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="nav_welcome">Chào mừng</string>
+    <string name="welcome_wordmark">RumMate</string>
+    <string name="welcome_tagline">Chia tiền, chia việc, chung một mái nhà.</string>
+    <string name="welcome_feat_receipt_title">Gửi hóa đơn là xong</string>
+    <string name="welcome_feat_receipt_sub">Chụp ảnh vào chat, Rum tự đọc và chia tiền</string>
+    <string name="welcome_feat_chores_title">Việc nhà xoay vòng</string>
+    <string name="welcome_feat_chores_sub">Tự bỏ qua người vắng, nhắc đúng lúc</string>
+    <string name="welcome_feat_balance_title">Biết ngay ai nợ ai</string>
+    <string name="welcome_feat_balance_sub">Gộp nợ để chuyển ít lần nhất</string>
     <string name="nav_start">Bắt đầu</string>
     <string name="nav_already_registered">Tôi đã có tài khoản</string>
     <string name="nav_login">Đăng nhập</string>

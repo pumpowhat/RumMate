@@ -15,6 +15,7 @@ object RoomMateTheme {
         @Composable @ReadOnlyComposable get() = LocalRoomMateColors.current
 
     val amount: TextStyle get() = AmountStyle
+    val monoCode: TextStyle get() = MonoCodeStyle
 }
 
 @Composable

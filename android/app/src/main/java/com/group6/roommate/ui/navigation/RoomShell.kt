@@ -1,5 +1,8 @@
 package com.group6.roommate.ui.navigation
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContentTransitionScope
@@ -20,6 +23,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -34,6 +39,10 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -60,6 +69,12 @@ import com.group6.roommate.feature.poll.PollDetailScreen
 import com.group6.roommate.feature.poll.PollFormScreen
 import com.group6.roommate.feature.poll.PollsTab
 import com.group6.roommate.feature.home.HomeScreen
+import com.group6.roommate.feature.notification.NotificationCategory
+import com.group6.roommate.feature.notification.NotificationsScreen
+import com.group6.roommate.feature.notification.RoomBadges
+import com.group6.roommate.feature.notification.RoomBadgesViewModel
+import com.group6.roommate.feature.notification.count
+import com.group6.roommate.feature.notification.notificationRoute
 import com.group6.roommate.feature.invite.InviteScreen
 import com.group6.roommate.feature.payment.BankAccountScreen
 import com.group6.roommate.feature.payment.PayScreen
@@ -80,25 +95,21 @@ import com.group6.roommate.ui.theme.rmScreenEnter
 import com.group6.roommate.ui.theme.rmScreenExit
 import com.group6.roommate.ui.theme.rmTabEnter
 import com.group6.roommate.ui.theme.rmTabExit
+import kotlinx.coroutines.flow.MutableStateFlow
 
 private enum class Tab(
     val route: RmRoutes.Tab,
     @StringRes val label: Int,
     @DrawableRes val icon: Int,
+    val category: NotificationCategory,
 ) {
-    Chat(RmRoutes.ChatTab, R.string.nav_chat, R.drawable.ic_nav_chat),
-    Expenses(RmRoutes.ExpensesTab, R.string.nav_expenses, R.drawable.ic_nav_wallet),
-    Chores(RmRoutes.ChoresTab, R.string.nav_chores, R.drawable.ic_nav_chores),
-    Home(RmRoutes.HomeTab, R.string.nav_home, R.drawable.ic_nav_home),
-    Room(RmRoutes.RoomTab, R.string.nav_room, R.drawable.ic_nav_members);
+    Chat(RmRoutes.ChatTab, R.string.nav_chat, R.drawable.ic_nav_chat, NotificationCategory.Chat),
+    Expenses(RmRoutes.ExpensesTab, R.string.nav_expenses, R.drawable.ic_nav_wallet, NotificationCategory.Expenses),
+    Chores(RmRoutes.ChoresTab, R.string.nav_chores, R.drawable.ic_nav_chores, NotificationCategory.Chores),
+    Home(RmRoutes.HomeTab, R.string.nav_home, R.drawable.ic_nav_home, NotificationCategory.Home),
+    Room(RmRoutes.RoomTab, R.string.nav_room, R.drawable.ic_nav_members, NotificationCategory.Room);
 
-    fun badge(badges: RoomBadges): Int = when (this) {
-        Chat -> badges.chat
-        Expenses -> badges.expenses
-        Chores -> badges.chores
-        Home -> badges.home
-        Room -> badges.room
-    }
+    fun badge(badges: RoomBadges): Int = badges.count(category)
 
     companion object {
         fun active(destination: NavDestination?): Tab? = entries.firstOrNull { tab ->
@@ -107,15 +118,6 @@ private enum class Tab(
     }
 }
 
-/** Pending-item counts shown on the tabs; supplied by room state once the API is wired. */
-internal data class RoomBadges(
-    val chat: Int = 0,
-    val expenses: Int = 0,
-    val chores: Int = 0,
-    val home: Int = 0,
-    val room: Int = 0,
-)
-
 @Composable
 internal fun RoomShell(
     room: RmRoutes.Main,
@@ -123,15 +125,15 @@ internal fun RoomShell(
     rooms: RoomsRepository?,
     onPickRoom: () -> Unit,
     onProfile: (() -> Unit)? = null,
-    badges: RoomBadges = RoomBadges(),
 ) {
     // Switching rooms starts from a fresh back stack, so no screen of the old room survives.
     key(room.roomId) {
         var roomName by rememberSaveable { mutableStateOf(room.roomName) }
         val canManage = rememberSaveable { mutableStateOf(room.canManage) }
-        CompositionLocalProvider(LocalRoomToolbar provides RoomToolbar(roomName, onPickRoom, onProfile)) {
-            RoomTabsHost(room, theme, badges, rooms, canManage, { roomName = it }, onPickRoom)
-        }
+        // The signed-out demo room has no server to ask for badges.
+        val badges = if (room.roomId == DEMO_ROOM_ID) null else hiltViewModel<RoomBadgesViewModel>()
+        val toolbar = RoomToolbar(roomName, onPickRoom, onProfile)
+        RoomTabsHost(room, theme, badges, toolbar, rooms, canManage, { roomName = it }, onPickRoom)
     }
 }
 
@@ -139,7 +141,8 @@ internal fun RoomShell(
 private fun RoomTabsHost(
     room: RmRoutes.Main,
     theme: ThemeControls,
-    badges: RoomBadges,
+    badgesModel: RoomBadgesViewModel?,
+    toolbar: RoomToolbar,
     rooms: RoomsRepository?,
     canManage: MutableState<Boolean>,
     onNameChanged: (String) -> Unit,
@@ -150,203 +153,257 @@ private fun RoomTabsHost(
     val selected = Tab.active(current?.destination)
     val open: (RmRoutes.Feature) -> Unit = remember(nav) { { nav.navigate(it) { launchSingleTop = true } } }
     val back: () -> Unit = remember(nav) { { nav.popBackStack() } }
-
-    Scaffold(
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        bottomBar = {
-            RoomTabs(selected, badges, dark = theme.dark.value) { tab ->
-                if (selected != tab) {
-                    nav.navigate(tab.route) {
-                        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                        restoreState = true
-                        launchSingleTop = true
-                    }
+    val selectTab: (Tab) -> Unit = remember(nav) {
+        { tab ->
+            if (Tab.active(nav.currentDestination) != tab) {
+                nav.navigate(tab.route) {
+                    popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                    restoreState = true
+                    launchSingleTop = true
                 }
-            }
-        },
-    ) { padding ->
-        NavHost(
-            nav,
-            startDestination = RmRoutes.ChatTab,
-            modifier = Modifier.padding(padding).consumeWindowInsets(padding),
-            enterTransition = { if (changesTab()) rmTabEnter() else rmScreenEnter() },
-            exitTransition = { if (changesTab()) rmTabExit() else rmScreenExit() },
-            popEnterTransition = { if (changesTab()) rmTabEnter() else rmScreenEnter(popping = true) },
-            popExitTransition = { if (changesTab()) rmTabExit() else rmScreenExit(popping = true) },
-        ) {
-            navigation<RmRoutes.ChatTab>(startDestination = RmRoutes.Chat) {
-                roomPage<RmRoutes.Chat>(R.string.nav_chat, theme, compact = room.roomId != DEMO_ROOM_ID) {
-                    if (room.roomId == DEMO_ROOM_ID) {
-                        RoomPageColumn { FeatureLinks(open, R.string.nav_receipt to RmRoutes.Receipt()) }
-                    } else {
-                        ChatScreen(room.roomId, open)
-                    }
-                }
-                roomPageOf<RmRoutes.Receipt>(R.string.nav_receipt, theme, back) { route ->
-                    if (room.roomId != DEMO_ROOM_ID) {
-                        ReceiptScreen(
-                            room.roomId,
-                            route.receiptId,
-                            onDone = back,
-                            onOpenExpense = { open(RmRoutes.ExpenseDetail(it)) },
-                            onManualFallback = { fileId ->
-                                nav.navigate(RmRoutes.NewExpense(fileId)) {
-                                    popUpTo<RmRoutes.Receipt> { inclusive = true }
-                                    launchSingleTop = true
-                                }
-                            },
-                        )
-                    }
-                }
-            }
-            navigation<RmRoutes.ExpensesTab>(startDestination = RmRoutes.Expenses) {
-                roomPage<RmRoutes.Expenses>(R.string.nav_expenses, theme) {
-                    if (room.roomId == DEMO_ROOM_ID) {
-                        RoomPageColumn {
-                            FeatureLinks(
-                                open,
-                                R.string.nav_new_expense to RmRoutes.NewExpense(),
-                                R.string.nav_settle_up to RmRoutes.SettleUp,
-                                R.string.nav_payment to RmRoutes.Payment,
-                                R.string.nav_confirm_payment to RmRoutes.ConfirmPayment(DEMO_PAYMENT_ID),
-                                R.string.nav_recurring_and_fund to RmRoutes.RecurringAndFund,
-                                R.string.nav_utilities to RmRoutes.Utilities,
-                                R.string.nav_reports to RmRoutes.Reports,
-                            )
-                        }
-                    } else {
-                        ExpensesScreen(room.roomId, open)
-                    }
-                }
-                roomPageOf<RmRoutes.NewExpense>(R.string.nav_new_expense, theme, back) { route ->
-                    if (room.roomId != DEMO_ROOM_ID) {
-                        ExpenseFormScreen(room.roomId, expenseId = null, onDone = back, receiptFileId = route.receiptFileId)
-                    }
-                }
-                roomPageOf<RmRoutes.ExpenseDetail>(R.string.nav_expense_detail, theme, back) { route ->
-                    ExpenseDetailScreen(
-                        room.roomId,
-                        route.expenseId,
-                        onEdit = { open(RmRoutes.EditExpense(route.expenseId)) },
-                        onDeleted = back,
-                    )
-                }
-                roomPageOf<RmRoutes.EditExpense>(R.string.nav_edit_expense, theme, back) { route ->
-                    ExpenseFormScreen(room.roomId, route.expenseId, onDone = back)
-                }
-                roomPage<RmRoutes.SettleUp>(R.string.nav_settle_up, theme, back) {
-                    if (room.roomId != DEMO_ROOM_ID) {
-                        SettleUpScreen(
-                            room.roomId,
-                            onMember = { id, name -> open(RmRoutes.BalanceDetails(id, name)) },
-                            onPay = { id, name, amount -> open(RmRoutes.PayMember(id, name, amount)) },
-                            onPayments = { open(RmRoutes.Payment) },
-                        )
-                    }
-                }
-                roomPageOf<RmRoutes.BalanceDetails>(R.string.nav_balance_details, theme, back) { route ->
-                    BalanceDetailsScreen(room.roomId, route.memberId, route.name, onExpense = { open(RmRoutes.ExpenseDetail(it)) })
-                }
-                roomPage<RmRoutes.Payment>(R.string.nav_payment, theme, back) {
-                    if (room.roomId != DEMO_ROOM_ID) {
-                        PaymentsScreen(
-                            room.roomId,
-                            onOpen = { open(RmRoutes.ConfirmPayment(it)) },
-                            onBankAccount = { open(RmRoutes.BankAccount) },
-                        )
-                    }
-                }
-                roomPageOf<RmRoutes.ConfirmPayment>(R.string.nav_payment_detail, theme, back) { route ->
-                    if (route.paymentId != DEMO_PAYMENT_ID) {
-                        PaymentDetailScreen(route.paymentId, onResend = { payment ->
-                            open(RmRoutes.PayMember(payment.to.memberId, payment.to.displayName, payment.amount, payment.id))
-                        })
-                    }
-                }
-                roomPageOf<RmRoutes.PayMember>(R.string.nav_pay_member, theme, back) { route ->
-                    PayScreen(
-                        room.roomId, route.memberId, route.name, route.amount, route.resendOf,
-                        onSent = { open(RmRoutes.ConfirmPayment(it)) },
-                    )
-                }
-                roomPage<RmRoutes.BankAccount>(R.string.nav_bank_account, theme, back) { BankAccountScreen() }
-                roomPage<RmRoutes.RecurringAndFund>(R.string.nav_recurring_and_fund, theme, back)
-                roomPage<RmRoutes.Utilities>(R.string.nav_utilities, theme, back, compact = true) {
-                    if (room.roomId != DEMO_ROOM_ID) {
-                        UtilitiesScreen(
-                            room.roomId,
-                            onTariff = { open(RmRoutes.UtilityTariff(it.name)) },
-                            onReading = { open(RmRoutes.UtilityReading(it.name)) },
-                            onExpense = { open(RmRoutes.ExpenseDetail(it)) },
-                        )
-                    }
-                }
-                roomPageOf<RmRoutes.UtilityTariff>(R.string.utility_tariff, theme, back, compact = true) { route ->
-                    UtilityTariffScreen(room.roomId, UtilityKind.valueOf(route.kind), onSaved = back)
-                }
-                roomPageOf<RmRoutes.UtilityReading>(R.string.utility_new_reading, theme, back, compact = true) { route ->
-                    UtilityReadingScreen(
-                        room.roomId, UtilityKind.valueOf(route.kind),
-                        onTariff = { open(RmRoutes.UtilityTariff(route.kind)) },
-                        onSaved = back,
-                    )
-                }
-                roomPage<RmRoutes.Reports>(R.string.nav_reports, theme, back)
-            }
-            navigation<RmRoutes.ChoresTab>(startDestination = RmRoutes.Chores) {
-                roomPage<RmRoutes.Chores>(R.string.nav_chores, theme) {
-                    if (room.roomId == DEMO_ROOM_ID) ChoresDemo(open)
-                    else ChoresScreen(room.roomId, open)
-                }
-                roomPage<RmRoutes.ChoreSwap>(R.string.nav_chore_swap, theme, back)
-            }
-            navigation<RmRoutes.HomeTab>(startDestination = RmRoutes.Home) {
-                roomPage<RmRoutes.Home>(R.string.nav_home_title, theme) { HomeScreen(open) }
-                roomPage<RmRoutes.BoardAndPolls>(R.string.nav_board_and_polls, theme, back) {
-                    if (room.roomId != DEMO_ROOM_ID) {
-                        BoardAndPollsScreen(room.roomId) {
-                            PollsTab(
-                                room.roomId,
-                                onCreate = { open(RmRoutes.NewPoll()) },
-                                onDetail = { open(RmRoutes.PollDetail(it)) },
-                            )
-                        }
-                    }
-                }
-                roomPageOf<RmRoutes.NewPoll>(R.string.poll_new, theme, back, compact = true) { route ->
-                    PollFormScreen(room.roomId, route.fromChat, onDone = back)
-                }
-                roomPageOf<RmRoutes.PollDetail>(R.string.poll_detail, theme, back) { route ->
-                    PollDetailScreen(room.roomId, route.pollId)
-                }
-                roomPage<RmRoutes.AssetLoans>(R.string.nav_asset_loans, theme, back)
-                roomPage<RmRoutes.Issues>(R.string.nav_issues, theme, back)
-            }
-            navigation<RmRoutes.RoomTab>(startDestination = RmRoutes.Room) {
-                roomPage<RmRoutes.Room>(R.string.nav_room, theme) {
-                    RoomScreen(
-                        rooms, room.roomId, canManage.value, onNameChanged, onArchived,
-                        open, theme.mode.value, theme::setMode,
-                    )
-                }
-                roomPage<RmRoutes.Invite>(R.string.nav_invite, theme, back) {
-                    if (room.roomId != DEMO_ROOM_ID) InviteScreen(room.roomId)
-                }
-                roomPage<RmRoutes.MemberPermissions>(R.string.permission_screen_title, theme, back, compact = true) {
-                    if (room.roomId != DEMO_ROOM_ID) {
-                        MemberPermissionsScreen(
-                            room.roomId,
-                            onRoleChanged = { canManage.value = it == RoomRole.Owner },
-                            onOwnershipTransferred = back,
-                        )
-                    }
-                }
-                roomPage<RmRoutes.StayCalendar>(R.string.nav_stay_calendar, theme, back) {
-                    StayCalendarScreen(room.roomId, isOwner = canManage.value)
-                }
-                roomPage<RmRoutes.LeaveRoom>(R.string.nav_leave_room, theme, back)
             }
         }
+    }
+    val badges by (badgesModel?.badges ?: remember { MutableStateFlow(RoomBadges()) }).collectAsState()
+    if (badgesModel != null) {
+        // The list lives under the Home tab; it must not mark Home items read before they are seen.
+        val onList = current?.destination?.hasRoute(RmRoutes.Notifications::class) == true
+        RoomNotifications(room.roomId, badgesModel, selected?.category.takeUnless { onList }) { route ->
+            if (route == RmRoutes.Chat) selectTab(Tab.Chat) else open(route)
+        }
+    }
+    val roomToolbar = if (badgesModel == null) toolbar else toolbar.copy(
+        onNotifications = { open(RmRoutes.Notifications) },
+        unread = { badges.expenses + badges.chores + badges.home + badges.room },
+    )
+
+    CompositionLocalProvider(LocalRoomToolbar provides roomToolbar) {
+        Scaffold(
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            bottomBar = {
+                RoomTabs(selected, badges, dark = theme.dark.value, onSelect = selectTab)
+            },
+        ) { padding ->
+            NavHost(
+                nav,
+                startDestination = RmRoutes.ChatTab,
+                modifier = Modifier.padding(padding).consumeWindowInsets(padding),
+                enterTransition = { if (changesTab()) rmTabEnter() else rmScreenEnter() },
+                exitTransition = { if (changesTab()) rmTabExit() else rmScreenExit() },
+                popEnterTransition = { if (changesTab()) rmTabEnter() else rmScreenEnter(popping = true) },
+                popExitTransition = { if (changesTab()) rmTabExit() else rmScreenExit(popping = true) },
+            ) {
+                navigation<RmRoutes.ChatTab>(startDestination = RmRoutes.Chat) {
+                    roomPage<RmRoutes.Chat>(R.string.nav_chat, theme, compact = room.roomId != DEMO_ROOM_ID) {
+                        if (room.roomId == DEMO_ROOM_ID) {
+                            RoomPageColumn { FeatureLinks(open, R.string.nav_receipt to RmRoutes.Receipt()) }
+                        } else {
+                            ChatScreen(room.roomId, open)
+                        }
+                    }
+                    roomPageOf<RmRoutes.Receipt>(R.string.nav_receipt, theme, back) { route ->
+                        if (room.roomId != DEMO_ROOM_ID) {
+                            ReceiptScreen(
+                                room.roomId,
+                                route.receiptId,
+                                onDone = back,
+                                onOpenExpense = { open(RmRoutes.ExpenseDetail(it)) },
+                                onManualFallback = { fileId ->
+                                    nav.navigate(RmRoutes.NewExpense(fileId)) {
+                                        popUpTo<RmRoutes.Receipt> { inclusive = true }
+                                        launchSingleTop = true
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+                navigation<RmRoutes.ExpensesTab>(startDestination = RmRoutes.Expenses) {
+                    roomPage<RmRoutes.Expenses>(R.string.nav_expenses, theme) {
+                        if (room.roomId == DEMO_ROOM_ID) {
+                            RoomPageColumn {
+                                FeatureLinks(
+                                    open,
+                                    R.string.nav_new_expense to RmRoutes.NewExpense(),
+                                    R.string.nav_settle_up to RmRoutes.SettleUp,
+                                    R.string.nav_payment to RmRoutes.Payment,
+                                    R.string.nav_confirm_payment to RmRoutes.ConfirmPayment(DEMO_PAYMENT_ID),
+                                    R.string.nav_recurring_and_fund to RmRoutes.RecurringAndFund,
+                                    R.string.nav_utilities to RmRoutes.Utilities,
+                                    R.string.nav_reports to RmRoutes.Reports,
+                                )
+                            }
+                        } else {
+                            ExpensesScreen(room.roomId, open)
+                        }
+                    }
+                    roomPageOf<RmRoutes.NewExpense>(R.string.nav_new_expense, theme, back) { route ->
+                        if (room.roomId != DEMO_ROOM_ID) {
+                            ExpenseFormScreen(room.roomId, expenseId = null, onDone = back, receiptFileId = route.receiptFileId)
+                        }
+                    }
+                    roomPageOf<RmRoutes.ExpenseDetail>(R.string.nav_expense_detail, theme, back) { route ->
+                        ExpenseDetailScreen(
+                            room.roomId,
+                            route.expenseId,
+                            onEdit = { open(RmRoutes.EditExpense(route.expenseId)) },
+                            onDeleted = back,
+                        )
+                    }
+                    roomPageOf<RmRoutes.EditExpense>(R.string.nav_edit_expense, theme, back) { route ->
+                        ExpenseFormScreen(room.roomId, route.expenseId, onDone = back)
+                    }
+                    roomPage<RmRoutes.SettleUp>(R.string.nav_settle_up, theme, back) {
+                        if (room.roomId != DEMO_ROOM_ID) {
+                            SettleUpScreen(
+                                room.roomId,
+                                onMember = { id, name -> open(RmRoutes.BalanceDetails(id, name)) },
+                                onPay = { id, name, amount -> open(RmRoutes.PayMember(id, name, amount)) },
+                                onPayments = { open(RmRoutes.Payment) },
+                            )
+                        }
+                    }
+                    roomPageOf<RmRoutes.BalanceDetails>(R.string.nav_balance_details, theme, back) { route ->
+                        BalanceDetailsScreen(room.roomId, route.memberId, route.name, onExpense = { open(RmRoutes.ExpenseDetail(it)) })
+                    }
+                    roomPage<RmRoutes.Payment>(R.string.nav_payment, theme, back) {
+                        if (room.roomId != DEMO_ROOM_ID) {
+                            PaymentsScreen(
+                                room.roomId,
+                                onOpen = { open(RmRoutes.ConfirmPayment(it)) },
+                                onBankAccount = { open(RmRoutes.BankAccount) },
+                            )
+                        }
+                    }
+                    roomPageOf<RmRoutes.ConfirmPayment>(R.string.nav_payment_detail, theme, back) { route ->
+                        if (route.paymentId != DEMO_PAYMENT_ID) {
+                            PaymentDetailScreen(route.paymentId, onResend = { payment ->
+                                open(RmRoutes.PayMember(payment.to.memberId, payment.to.displayName, payment.amount, payment.id))
+                            })
+                        }
+                    }
+                    roomPageOf<RmRoutes.PayMember>(R.string.nav_pay_member, theme, back) { route ->
+                        PayScreen(
+                            room.roomId, route.memberId, route.name, route.amount, route.resendOf,
+                            onSent = { open(RmRoutes.ConfirmPayment(it)) },
+                        )
+                    }
+                    roomPage<RmRoutes.BankAccount>(R.string.nav_bank_account, theme, back) { BankAccountScreen() }
+                    roomPage<RmRoutes.RecurringAndFund>(R.string.nav_recurring_and_fund, theme, back)
+                    roomPage<RmRoutes.Utilities>(R.string.nav_utilities, theme, back, compact = true) {
+                        if (room.roomId != DEMO_ROOM_ID) {
+                            UtilitiesScreen(
+                                room.roomId,
+                                onTariff = { open(RmRoutes.UtilityTariff(it.name)) },
+                                onReading = { open(RmRoutes.UtilityReading(it.name)) },
+                                onExpense = { open(RmRoutes.ExpenseDetail(it)) },
+                            )
+                        }
+                    }
+                    roomPageOf<RmRoutes.UtilityTariff>(R.string.utility_tariff, theme, back, compact = true) { route ->
+                        UtilityTariffScreen(room.roomId, UtilityKind.valueOf(route.kind), onSaved = back)
+                    }
+                    roomPageOf<RmRoutes.UtilityReading>(R.string.utility_new_reading, theme, back, compact = true) { route ->
+                        UtilityReadingScreen(
+                            room.roomId, UtilityKind.valueOf(route.kind),
+                            onTariff = { open(RmRoutes.UtilityTariff(route.kind)) },
+                            onSaved = back,
+                        )
+                    }
+                    roomPage<RmRoutes.Reports>(R.string.nav_reports, theme, back)
+                }
+                navigation<RmRoutes.ChoresTab>(startDestination = RmRoutes.Chores) {
+                    roomPage<RmRoutes.Chores>(R.string.nav_chores, theme) {
+                        if (room.roomId == DEMO_ROOM_ID) ChoresDemo(open)
+                        else ChoresScreen(room.roomId, open)
+                    }
+                    roomPage<RmRoutes.ChoreSwap>(R.string.nav_chore_swap, theme, back)
+                }
+                navigation<RmRoutes.HomeTab>(startDestination = RmRoutes.Home) {
+                    roomPage<RmRoutes.Home>(R.string.nav_home_title, theme) { HomeScreen(open) }
+                    roomPage<RmRoutes.BoardAndPolls>(R.string.nav_board_and_polls, theme, back) {
+                        if (room.roomId != DEMO_ROOM_ID) {
+                            BoardAndPollsScreen(room.roomId) {
+                                PollsTab(
+                                    room.roomId,
+                                    onCreate = { open(RmRoutes.NewPoll()) },
+                                    onDetail = { open(RmRoutes.PollDetail(it)) },
+                                )
+                            }
+                        }
+                    }
+                    roomPageOf<RmRoutes.NewPoll>(R.string.poll_new, theme, back, compact = true) { route ->
+                        PollFormScreen(room.roomId, route.fromChat, onDone = back)
+                    }
+                    roomPageOf<RmRoutes.PollDetail>(R.string.poll_detail, theme, back) { route ->
+                        PollDetailScreen(room.roomId, route.pollId)
+                    }
+                    roomPage<RmRoutes.Notifications>(R.string.nav_notifications, theme, back) {
+                        NotificationsScreen(room.roomId, open)
+                    }
+                    roomPage<RmRoutes.AssetLoans>(R.string.nav_asset_loans, theme, back)
+                    roomPage<RmRoutes.Issues>(R.string.nav_issues, theme, back)
+                }
+                navigation<RmRoutes.RoomTab>(startDestination = RmRoutes.Room) {
+                    roomPage<RmRoutes.Room>(R.string.nav_room, theme) {
+                        RoomScreen(
+                            rooms, room.roomId, canManage.value, onNameChanged, onArchived,
+                            open, theme.mode.value, theme::setMode,
+                        )
+                    }
+                    roomPage<RmRoutes.Invite>(R.string.nav_invite, theme, back) {
+                        if (room.roomId != DEMO_ROOM_ID) InviteScreen(room.roomId)
+                    }
+                    roomPage<RmRoutes.MemberPermissions>(R.string.permission_screen_title, theme, back, compact = true) {
+                        if (room.roomId != DEMO_ROOM_ID) {
+                            MemberPermissionsScreen(
+                                room.roomId,
+                                onRoleChanged = { canManage.value = it == RoomRole.Owner },
+                                onOwnershipTransferred = back,
+                            )
+                        }
+                    }
+                    roomPage<RmRoutes.StayCalendar>(R.string.nav_stay_calendar, theme, back) {
+                        StayCalendarScreen(room.roomId, isOwner = canManage.value)
+                    }
+                    roomPage<RmRoutes.LeaveRoom>(R.string.nav_leave_room, theme, back)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Keeps the badges live while the shell is visible, marks the open tab's notifications read,
+ * asks for the notification permission once, and opens the screen of a tapped push.
+ */
+@Composable
+private fun RoomNotifications(
+    roomId: String,
+    model: RoomBadgesViewModel,
+    selected: NotificationCategory?,
+    open: (RmRoutes.Feature) -> Unit,
+) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(roomId) { model.open(roomId) }
+    LaunchedEffect(roomId, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { model.listen() }
+    }
+    LaunchedEffect(selected) { model.select(selected) }
+
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        if (it) model.syncToken()
+    }
+    LaunchedEffect(Unit) {
+        if (model.shouldAskPermission()) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    val target by model.hub.pendingTarget.collectAsState()
+    LaunchedEffect(target) {
+        val tapped = target?.takeIf { it.roomId == roomId } ?: return@LaunchedEffect
+        model.hub.consume(tapped)
+        tapped.notificationId?.let(model::markRead)
+        open(notificationRoute(tapped.type, tapped.data))
     }
 }
 
@@ -400,7 +457,7 @@ private fun RoomTabs(selected: Tab?, badges: RoomBadges, dark: Boolean, onSelect
                             if (badge > 0) {
                                 val count = stringResource(R.string.nav_badge_count, badge)
                                 Badge(Modifier.clearAndSetSemantics { contentDescription = count }) {
-                                    Text(badge.toString())
+                                    Text(if (badge > 99) "99+" else badge.toString())
                                 }
                             }
                         }) {

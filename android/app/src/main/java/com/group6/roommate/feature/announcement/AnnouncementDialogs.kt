@@ -17,14 +17,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -43,6 +41,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.group6.roommate.R
+import com.group6.roommate.ui.components.MemberAvatar
 import com.group6.roommate.ui.components.RmButton
 import com.group6.roommate.ui.components.RmButtonVariant
 import com.group6.roommate.ui.components.RmTextField
@@ -80,15 +79,15 @@ internal fun AnnouncementEditor(
                 stringResource(R.string.announcement_title),
                 enabled = !busy,
             )
-            OutlinedTextField(
+            RmTextField(
                 value = draft.body,
                 onValueChange = { value -> model.changeDraft { it.copy(body = value) } },
+                label = stringResource(R.string.announcement_content),
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.announcement_content)) },
                 enabled = !busy,
+                singleLine = false,
                 minLines = 3,
                 maxLines = 6,
-                shape = MaterialTheme.shapes.small,
             )
             when {
                 draft.pickedImage != null -> AsyncImage(
@@ -237,11 +236,5 @@ internal fun AnnouncementPhoto(id: String, fetch: suspend (String) -> String?, m
 
 @Composable
 internal fun AnnouncementAvatar(name: String, url: String?) {
-    Box(
-        Modifier.size(34.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(name.trim().take(1).uppercase(), color = MaterialTheme.colorScheme.primary)
-        if (!url.isNullOrBlank()) AsyncImage(url, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-    }
+    MemberAvatar(name = name, avatarUrl = url, size = 36.dp)
 }

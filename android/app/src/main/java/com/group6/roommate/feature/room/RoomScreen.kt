@@ -44,9 +44,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.group6.roommate.R
 import com.group6.roommate.core.network.ApiResult
 import com.group6.roommate.core.preferences.ThemeMode
+import com.group6.roommate.feature.profile.ProfileViewModel
 import com.group6.roommate.ui.components.RmButton
 import com.group6.roommate.ui.components.RmButtonVariant
 import com.group6.roommate.ui.components.RmCard
@@ -113,13 +115,28 @@ internal fun RoomScreen(
 private fun RoomSettings(themeMode: ThemeMode, onThemeModeChange: (ThemeMode) -> Unit, open: (RmRoutes.Feature) -> Unit) {
     val dark = themeMode.isDark(isSystemInDarkTheme())
     val explicitMode = if (dark) ThemeMode.Dark else ThemeMode.Light
+    val colors = RoomMateTheme.colors
+    val chevron: @Composable () -> Unit = {
+        Icon(
+            painterResource(R.drawable.ic_room_chevron),
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+            tint = colors.textSecondary,
+        )
+    }
     RmListGroup {
         listOf(
-            R.string.nav_invite to RmRoutes.Invite,
-            R.string.nav_member_permissions to RmRoutes.MemberPermissions,
-            R.string.nav_stay_calendar to RmRoutes.StayCalendar,
-        ).forEach { (label, route) ->
-            RmListRow(title = stringResource(label), onClick = { open(route) }, showDivider = true)
+            Triple(R.string.nav_invite, RmRoutes.Invite, R.drawable.ic_room_qr to colors.success),
+            Triple(R.string.nav_member_permissions, RmRoutes.MemberPermissions, R.drawable.ic_shield to ButtonBlue),
+            Triple(R.string.nav_stay_calendar, RmRoutes.StayCalendar, R.drawable.ic_calendar to colors.accent),
+        ).forEach { (label, route, badge) ->
+            RmListRow(
+                title = stringResource(label),
+                leading = { RoomSettingIcon(badge.first, badge.second) },
+                trailing = chevron,
+                onClick = { open(route) },
+                showDivider = true,
+            )
         }
         // Turning "follow system" off keeps the theme currently on screen.
         RoomSwitchRow(R.drawable.ic_nav_sun, ButtonBlue, R.string.room_system_theme, themeMode == ThemeMode.System) {
@@ -191,10 +208,13 @@ private fun RoomManagement(
     onArchived: () -> Unit,
 ) {
     val archive: RoomArchiveModel = hiltViewModel()
+    val profileModel: ProfileViewModel = hiltViewModel()
+    val profile by profileModel.profile.collectAsStateWithLifecycle()
     var editing by rememberSaveable { mutableStateOf(false) }
     var confirming by rememberSaveable { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
-    val current by produceState<ApiResult<RoomOverview>?>(null, rooms, roomId, refresh) {
+    val profileVersion = profile?.let { it.displayName to it.avatarUrl }
+    val current by produceState<ApiResult<RoomOverview>?>(null, rooms, roomId, refresh, profileVersion) {
         value = null
         value = rooms.overview(roomId)
     }
@@ -295,7 +315,7 @@ private fun RoomOverviewCard(overview: RoomOverview) {
             RmListRow(
                 title = member.displayName,
                 subtitle = joinedDate?.let { stringResource(R.string.room_member_joined, it) },
-                leading = { RoomInitial(member.displayName) },
+                leading = { RoomInitial(member.displayName, member.avatarUrl) },
                 trailing = { if (member.role == RoomRole.Owner) StatusChip(RmStatus.Owner) },
                 showDivider = index < members.lastIndex,
             )

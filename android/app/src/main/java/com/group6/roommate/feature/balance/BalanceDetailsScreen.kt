@@ -3,8 +3,11 @@ package com.group6.roommate.feature.balance
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,6 +35,8 @@ import com.group6.roommate.ui.components.RmButton
 import com.group6.roommate.ui.components.RmButtonVariant
 import com.group6.roommate.ui.components.RmListGroup
 import com.group6.roommate.ui.components.RmListRow
+import com.group6.roommate.ui.components.RmMascot
+import com.group6.roommate.ui.components.RumMood
 import com.group6.roommate.ui.navigation.RoomPageColumn
 import com.group6.roommate.ui.theme.RoomMateTheme
 
@@ -123,34 +128,76 @@ private fun EntryRow(entry: BalanceEntry, showDivider: Boolean, onClick: () -> U
     )
 }
 
-/** The "Số dư của bạn" card at the top of the Chi tiêu tab. */
+/** The "Số dư của bạn" hero card at the top of the Chi tiêu tab, with Rum mascot and primary actions. */
 @Composable
-internal fun MyBalanceCard(roomId: String, model: MyBalanceViewModel = hiltViewModel()) {
+internal fun MyBalanceCard(
+    roomId: String,
+    onSettle: (() -> Unit)? = null,
+    onAddExpense: (() -> Unit)? = null,
+    model: MyBalanceViewModel = hiltViewModel(),
+) {
     val state by model.state.collectAsState()
     // Runs each time the tab comes back into view, so a new expense is reflected.
     LaunchedEffect(roomId) { model.refresh(roomId) }
     val net = state.net
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                stringResource(R.string.balance_hero_mine),
-                color = RoomMateTheme.colors.textSecondary,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Text(
-                if (net == null) "—" else formatVnd(net, showPositiveSign = true),
-                color = if (net == null) RoomMateTheme.colors.textSecondary else balanceColor(net),
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-            )
-            val caption = when {
-                net == null && state.failed -> stringResource(R.string.balance_error_network_short)
-                net == null -> null
-                net < 0 -> stringResource(R.string.balance_caption_owe)
-                net > 0 -> stringResource(R.string.balance_caption_owed)
-                else -> stringResource(R.string.balance_caption_settled)
+    val mood = when {
+        net == null -> RumMood.Hello
+        net < 0 -> RumMood.Debt
+        net > 0 -> RumMood.Hello
+        else -> RumMood.Settled
+    }
+    val elevation = if (RoomMateTheme.colors.isDark) 0.dp else 2.dp
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), shadowElevation = elevation) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        stringResource(R.string.balance_hero_mine),
+                        color = RoomMateTheme.colors.textSecondary,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        if (net == null) "—" else formatVnd(net, showPositiveSign = true),
+                        color = if (net == null) RoomMateTheme.colors.textSecondary else balanceColor(net),
+                        style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.Bold,
+                    )
+                    val caption = when {
+                        net == null && state.failed -> stringResource(R.string.balance_error_network_short)
+                        net == null -> null
+                        net < 0 -> stringResource(R.string.balance_caption_owe)
+                        net > 0 -> stringResource(R.string.balance_caption_owed)
+                        else -> stringResource(R.string.balance_caption_settled)
+                    }
+                    caption?.let {
+                        Text(it, color = RoomMateTheme.colors.textSecondary, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                RmMascot(mood = mood, size = 78.dp)
             }
-            caption?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            if (onSettle != null && onAddExpense != null) {
+                Row(
+                    Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    RmButton(
+                        stringResource(R.string.expense_settle),
+                        onSettle,
+                        Modifier.weight(1f).fillMaxHeight(),
+                        variant = RmButtonVariant.Primary,
+                    )
+                    RmButton(
+                        stringResource(R.string.expense_add),
+                        onAddExpense,
+                        Modifier.weight(1f).fillMaxHeight(),
+                        variant = RmButtonVariant.Secondary,
+                    )
+                }
+            }
         }
     }
 }

@@ -9,6 +9,15 @@
     <string name="chore_normal">Bình thường</string>
     <string name="chore_high">Cao</string>
     <string name="chore_overdue">Quá hạn</string>
+    <string name="chore_hero_overdue_title">Có %1$d việc đã trễ hạn</string>
+    <string name="chore_hero_overdue_sub">Rum nhắc nhẹ: hoàn thành sớm để cả phòng đỡ chờ nhé.</string>
+    <string name="chore_hero_pending_title">Còn %1$d việc cần làm</string>
+    <string name="chore_hero_pending_sub">Rum nhắc nhẹ: kiểm tra hạn chót để hoàn thành đúng giờ.</string>
+    <string name="chore_hero_done_title">Xong hết việc rồi!</string>
+    <string name="chore_hero_done_sub">Cả phòng thật chăm chỉ.</string>
+    <string name="chore_hero_empty_title">Chưa có việc nhà nào</string>
+    <string name="chore_hero_empty_sub">Tạo việc nhà để chia công việc cho cả phòng.</string>
+    <string name="chore_swap_subtitle">Xem hoặc gửi yêu cầu đổi ca trực</string>
     <string name="chore_empty">Không có việc nào</string>
     <string name="chore_list_failed">Không tải được việc nhà</string>
     <string name="chore_members_retry">Không tải được thành viên · Thử lại</string>

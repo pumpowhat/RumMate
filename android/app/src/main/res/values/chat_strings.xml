@@ -32,6 +32,7 @@
     <string name="chat_pinned_message">Tin đã ghim</string>
     <string name="chat_seen">Đã xem</string>
     <string name="chat_expense_payer">%1$s đã trả</string>
+    <string name="chat_expense_badge">KHOẢN CHI</string>
     <string name="chat_action_failed">Không thực hiện được thao tác. Hãy thử lại.</string>
     <string name="chat_image">Ảnh trong tin nhắn</string>
     <string name="chat_open_image">Xem ảnh toàn màn hình</string>

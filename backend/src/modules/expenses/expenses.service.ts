@@ -21,6 +21,9 @@ import {
   roomMembers,
   users,
 } from '../../database/schema/index.js';
+import { formatVnd } from '../notifications/format.js';
+import { FileUrlSigner } from '../files/file-url-signer.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import {
   currentLocalDate,
   dayNumber,
@@ -86,6 +89,9 @@ export class ExpensesService {
     @InjectDrizzle() private readonly db: Database,
     @Inject(StaysService) private readonly stays: StaysService,
     @Inject(SplitService) private readonly splitter: SplitService,
+    @Inject(NotificationsService)
+    private readonly notifications: NotificationsService,
+    @Inject(FileUrlSigner) private readonly fileUrls: FileUrlSigner,
   ) {}
 
   /**
@@ -114,7 +120,41 @@ export class ExpensesService {
     const id = await this.db.transaction((tx) =>
       this.createInTransaction(tx, member, dto),
     );
-    return this.get(member, id);
+    const expense = await this.get(member, id);
+    await this.notifyCreated(member, expense);
+    return expense;
+  }
+
+  /**
+   * Tells the payer and everyone with a share that the expense was recorded,
+   * each with their own share. Call after the creating transaction commits.
+   */
+  async notifyCreated(actor: RoomMembership, expense: ExpenseDetailDto) {
+    const bodies = new Map<string, string[]>();
+    const add = (memberId: string, body: string) =>
+      bodies.set(body, [...(bodies.get(body) ?? []), memberId]);
+    for (const split of expense.splits) {
+      if (split.share <= 0 || split.memberId === expense.payer.memberId)
+        continue;
+      add(
+        split.memberId,
+        `${expense.payer.displayName} đã trả ${formatVnd(expense.amount)}. Phần của bạn: ${formatVnd(split.share)}`,
+      );
+    }
+    add(
+      expense.payer.memberId,
+      `Bạn là người trả ${formatVnd(expense.amount)}`,
+    );
+    for (const [body, memberIds] of bodies) {
+      await this.notifications.notifyMembers(memberIds, {
+        roomId: expense.roomId,
+        type: 'expense.created',
+        title: `Khoản chi mới: ${expense.title}`,
+        body,
+        data: { expenseId: expense.id },
+        actorUserId: actor.userId,
+      });
+    }
   }
 
   /**
@@ -206,7 +246,9 @@ export class ExpensesService {
       )
       .limit(query.limit + 1);
 
-    const items = rows.slice(0, query.limit).map(toSummary);
+    const items = rows
+      .slice(0, query.limit)
+      .map((row) => toSummary(row, this.fileUrls));
     const last = items.at(-1);
     return {
       items,
@@ -250,6 +292,7 @@ export class ExpensesService {
         memberId: expenseSplits.memberId,
         displayName: users.displayName,
         avatarUrl: users.avatarUrl,
+        avatarFileId: users.avatarFileId,
         share: expenseSplits.share,
         weight: expenseSplits.weight,
       })
@@ -262,19 +305,23 @@ export class ExpensesService {
     const { roomId, createdByMemberId, stayFrom, stayTo, note, updatedAt } =
       row;
     return {
-      ...toSummary({
-        ...row,
-        myShare: splits.find((s) => s.memberId === member.id)?.share ?? 0,
-      }),
+      ...toSummary(
+        {
+          ...row,
+          myShare: splits.find((s) => s.memberId === member.id)?.share ?? 0,
+        },
+        this.fileUrls,
+      ),
       roomId,
       createdByMemberId,
       stayFrom,
       stayTo,
       note,
       updatedAt,
-      splits: splits.map((s) => ({
+      splits: splits.map(({ avatarFileId, avatarUrl, weight, ...s }) => ({
         ...s,
-        weight: s.weight === null ? null : Number(s.weight),
+        avatarUrl: this.fileUrls.resolveAvatarUrl(avatarFileId, avatarUrl),
+        weight: weight === null ? null : Number(weight),
       })),
     };
   }
@@ -503,6 +550,7 @@ const summaryFields = {
   payerMemberId: expenses.payerMemberId,
   payerName: users.displayName,
   payerAvatarUrl: users.avatarUrl,
+  payerAvatarFileId: users.avatarFileId,
 };
 
 interface SummaryRow {
@@ -518,10 +566,11 @@ interface SummaryRow {
   payerMemberId: string;
   payerName: string;
   payerAvatarUrl: string | null;
+  payerAvatarFileId: string | null;
   myShare: number;
 }
 
-function toSummary(row: SummaryRow) {
+function toSummary(row: SummaryRow, fileUrls: FileUrlSigner) {
   return {
     id: row.id,
     title: row.title,
@@ -533,7 +582,10 @@ function toSummary(row: SummaryRow) {
     payer: {
       memberId: row.payerMemberId,
       displayName: row.payerName,
-      avatarUrl: row.payerAvatarUrl,
+      avatarUrl: fileUrls.resolveAvatarUrl(
+        row.payerAvatarFileId,
+        row.payerAvatarUrl,
+      ),
     },
     myShare: row.myShare,
     receiptFileId: row.receiptFileId,

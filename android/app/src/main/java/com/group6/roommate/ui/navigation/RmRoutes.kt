@@ -13,6 +13,7 @@ internal object RmRoutes {
     @Serializable data object CreateRoom
     /** Profile & settings, opened from the avatar in any top bar once signed in. */
     @Serializable data object Profile
+    @Serializable data object EditProfile
     @Serializable data object ProfileBankAccount
     /** The room shell. Every room API lives under `/rooms/{roomId}`. */
     @Serializable data class Main(val roomId: String, val roomName: String, val canManage: Boolean = false)
@@ -60,6 +61,8 @@ internal object RmRoutes {
     @Serializable data class PollDetail(val pollId: String) : Feature
     @Serializable data object AssetLoans : Feature
     @Serializable data object Issues : Feature
+    /** The room's notification list, opened from the bell in the top bar. */
+    @Serializable data object Notifications : Feature
 
     @Serializable data object Room : Feature
     @Serializable data object Invite : Feature

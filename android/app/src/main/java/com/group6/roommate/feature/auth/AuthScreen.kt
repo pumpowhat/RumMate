@@ -3,8 +3,10 @@ package com.group6.roommate.feature.auth
 import android.content.Context
 import android.util.Log
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -22,6 +24,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -62,6 +67,7 @@ import com.group6.roommate.ui.components.RmButtonVariant
 import com.group6.roommate.ui.components.RmTextField
 import com.group6.roommate.ui.navigation.NavBackButton
 import com.group6.roommate.ui.theme.RoomMateTheme
+import com.group6.roommate.ui.theme.pressScale
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -303,16 +309,36 @@ internal fun AuthScreen(auth: AuthRepository, register: Boolean, onBack: () -> U
                     Text(stringResource(R.string.auth_or), color = secondary, style = MaterialTheme.typography.bodySmall)
                     HorizontalDivider(Modifier.weight(1f), color = RoomMateTheme.colors.separator)
                 }
-                RmButton(
-                    stringResource(R.string.auth_continue_google), { submit(AuthAction.Google) }, Modifier.fillMaxWidth(),
-                    variant = RmButtonVariant.Text, enabled = enabled, loading = busy == AuthAction.Google,
-                    leadingIcon = {
+                val googleInteractions = remember { MutableInteractionSource() }
+                Button(
+                    onClick = { submit(AuthAction.Google) },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).pressScale(googleInteractions),
+                    enabled = enabled && busy != AuthAction.Google,
+                    shape = MaterialTheme.shapes.small,
+                    border = BorderStroke(1.dp, RoomMateTheme.colors.separator),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.surface,
+                        contentColor = colors.onSurface,
+                        disabledContainerColor = colors.surface,
+                        disabledContentColor = colors.onSurface.copy(alpha = if (busy == AuthAction.Google) 1f else 0.38f),
+                    ),
+                    interactionSource = googleInteractions,
+                ) {
+                    if (busy == AuthAction.Google) {
+                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.size(8.dp))
+                    } else {
                         Image(
                             painterResource(R.drawable.google_sign_in_logo), contentDescription = null,
-                            modifier = Modifier.size(24.dp).background(Color.White, CircleShape).padding(3.dp),
+                            modifier = Modifier.size(22.dp).background(Color.White, CircleShape).padding(2.dp),
                         )
-                    },
-                )
+                        Spacer(Modifier.size(10.dp))
+                    }
+                    Text(
+                        stringResource(R.string.auth_continue_google),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                }
                 Spacer(Modifier.weight(1f))
                 Row(
                     Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,

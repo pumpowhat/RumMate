@@ -28,6 +28,9 @@ import {
   users,
 } from '../../database/schema/index.js';
 import { ChatGateway } from '../chat/chat.gateway.js';
+import { FileUrlSigner } from '../files/file-url-signer.js';
+import { formatVnd } from '../notifications/format.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import type {
   BankAccountDto,
   BankAccountInputDto,
@@ -71,9 +74,11 @@ const paymentFields = {
   fromId: payments.fromMemberId,
   fromName: fromUser.displayName,
   fromAvatar: fromUser.avatarUrl,
+  fromAvatarFileId: fromUser.avatarFileId,
   toId: payments.toMemberId,
   toName: toUser.displayName,
   toAvatar: toUser.avatarUrl,
+  toAvatarFileId: toUser.avatarFileId,
   resentId: resent.id,
 };
 
@@ -102,6 +107,9 @@ export class PaymentsService {
     @Inject(ChatGateway) private readonly events: ChatGateway,
     @Inject(ROOM_MEMBERSHIP_READER)
     private readonly memberships: RoomMembershipReader,
+    @Inject(NotificationsService)
+    private readonly notifications: NotificationsService,
+    @Inject(FileUrlSigner) private readonly fileUrls: FileUrlSigner,
   ) {}
 
   async create(
@@ -193,7 +201,7 @@ export class PaymentsService {
       .limit(query.limit + 1);
     const items = rows
       .slice(0, query.limit)
-      .map((row) => toPayment(row, member.id));
+      .map((row) => toPayment(row, member.id, this.fileUrls));
     const last = items.at(-1);
     const [{ pending }] = await this.db
       .select({ pending: count() })
@@ -222,7 +230,7 @@ export class PaymentsService {
   async get(userId: string, id: string): Promise<PaymentDto> {
     const row = await this.readRow(id.toLowerCase());
     const member = await this.requireMember(row.roomId, userId);
-    return toPayment(row, member.id);
+    return toPayment(row, member.id, this.fileUrls);
   }
 
   /** Only the receiver confirms; both balances move in this transaction. */
@@ -420,9 +428,49 @@ export class PaymentsService {
     paymentId: string,
     viewerMemberId: string,
   ): Promise<PaymentDto> {
-    const payment = toPayment(await this.readRow(paymentId), viewerMemberId);
+    const payment = toPayment(
+      await this.readRow(paymentId),
+      viewerMemberId,
+      this.fileUrls,
+    );
     this.publish(payment);
+    await this.notify(payment);
     return payment;
+  }
+
+  /** The other side of each transition hears about it (README §7.5). */
+  private notify(payment: PaymentDto) {
+    const amount = formatVnd(payment.amount);
+    const { from, to } = payment;
+    const message = {
+      PENDING: {
+        to: to.memberId,
+        title: 'Xác nhận thanh toán',
+        body: `${from.displayName} báo đã chuyển cho bạn ${amount}`,
+      },
+      CONFIRMED: {
+        to: from.memberId,
+        title: 'Thanh toán đã được xác nhận',
+        body: `${to.displayName} đã xác nhận nhận ${amount}`,
+      },
+      REJECTED: {
+        to: from.memberId,
+        title: 'Thanh toán bị từ chối',
+        body: `${to.displayName} đã từ chối khoản ${amount}`,
+      },
+      CANCELLED: {
+        to: to.memberId,
+        title: 'Thanh toán đã bị huỷ',
+        body: `${from.displayName} đã huỷ khoản ${amount}`,
+      },
+    }[payment.status];
+    return this.notifications.notifyMembers([message.to], {
+      roomId: payment.roomId,
+      type: `payment.${payment.status.toLowerCase()}`,
+      title: message.title,
+      body: message.body,
+      data: { paymentId: payment.id },
+    });
   }
 
   private publish(payment: PaymentDto) {
@@ -468,7 +516,11 @@ export class PaymentsService {
 }
 
 /** `viewerMemberId` decides which actions the caller sees. */
-function toPayment(row: PaymentRow, viewerMemberId: string): PaymentDto {
+function toPayment(
+  row: PaymentRow,
+  viewerMemberId: string,
+  fileUrls: FileUrlSigner,
+): PaymentDto {
   const pending = row.status === 'PENDING';
   return {
     id: row.id,
@@ -476,12 +528,15 @@ function toPayment(row: PaymentRow, viewerMemberId: string): PaymentDto {
     from: {
       memberId: row.fromId,
       displayName: row.fromName,
-      avatarUrl: row.fromAvatar,
+      avatarUrl: fileUrls.resolveAvatarUrl(
+        row.fromAvatarFileId,
+        row.fromAvatar,
+      ),
     },
     to: {
       memberId: row.toId,
       displayName: row.toName,
-      avatarUrl: row.toAvatar,
+      avatarUrl: fileUrls.resolveAvatarUrl(row.toAvatarFileId, row.toAvatar),
     },
     amount: row.amount,
     status: row.status,

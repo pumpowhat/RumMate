@@ -481,6 +481,13 @@ flowchart LR
 - Events are emitted **after commit**, so clients never see data that was rolled back.
 - When a socket reconnects, the client re-fetches the latest page through REST, so missed events do not matter.
 
+**Notifications**
+
+- `NotificationService.notify…` runs after commit and never fails the request. Each recipient gets an inbox row (`notifications.payload` holds `title`, `body`, `category` and the item ids), a `notification:new` socket event and an FCM **data** message, so the app builds every notification itself. The actor is never notified.
+- `category` is the bottom-bar tab: `chat`, `expenses` (expenses, payments), `chores`, `home` (announcements, polls) and `room` (join requests, absences). Chat messages are pushed but not stored: the Chat badge counts messages after the member's read marker.
+- `GET /rooms/{roomId}/badges` returns the count per tab (100 means more than 99). `GET /me/notifications?roomId=` lists the inbox, `POST /me/notifications/read` marks ids, a room or one tab of it as read, and `PUT` / `DELETE /me/devices` register or remove the phone's FCM token.
+- Without `FIREBASE_CREDENTIALS_PATH` (server) or `google-services.json` (app) pushes are off; badges and the inbox still work.
+
 **Socket events (server → client)**
 
 | Event | Payload | Used by |
@@ -493,7 +500,7 @@ flowchart LR
 | `payment:status` | payment | F17 |
 | `poll:updated` | poll results | F9 |
 | `request:status` | join / absence / leave request | F3, F5, F6 |
-| `notification:new` | notification | All |
+| `notification:new` | `{roomId, category, type}`, only to the recipients | All: tab badges |
 
 ### 5.6 Scheduled jobs
 

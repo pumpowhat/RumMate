@@ -1,13 +1,17 @@
 import {
   ConflictException,
   ForbiddenException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, desc, eq, gt, sql } from 'drizzle-orm';
 import type { CursorPage } from '../../common/dto/cursor-page.dto.js';
-import type { RoomMembership } from '../../common/guards/access.types.js';
+import {
+  Permission,
+  type RoomMembership,
+} from '../../common/guards/access.types.js';
 import { decodeCursor, encodeCursor } from '../../common/utils/cursor.js';
 import type { Database, Transaction } from '../../database/database.types.js';
 import { auditLogs } from '../../database/schema/admin.js';
@@ -17,7 +21,9 @@ import {
   invites,
   joinRequests,
   roomMembers,
+  rooms,
 } from '../../database/schema/rooms.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import {
   hasInviteUses,
   inviteUnavailable,
@@ -42,7 +48,11 @@ type ReviewDecision =
 
 @Injectable()
 export class JoinRequestsService {
-  constructor(@InjectDrizzle() private readonly db: Database) {}
+  constructor(
+    @InjectDrizzle() private readonly db: Database,
+    @Inject(NotificationsService)
+    private readonly notifications: NotificationsService,
+  ) {}
 
   async submit(
     userId: string,
@@ -56,7 +66,7 @@ export class JoinRequestsService {
       .where(eq(invites.code, code));
     if (!match) throw new NotFoundException('Invite code not found');
 
-    return this.db.transaction(async (tx) => {
+    const { request, created } = await this.db.transaction(async (tx) => {
       // Match the lock order in invite refresh and room capacity updates.
       const room = await lockRoom(tx, match.roomId);
       if (room?.status !== 'ACTIVE') throw inviteUnavailable();
@@ -80,7 +90,8 @@ export class JoinRequestsService {
           ),
         )
         .for('update');
-      if (pending && pending.expiresAt > now) return pending;
+      if (pending && pending.expiresAt > now)
+        return { request: pending, created: false };
 
       if (!(await hasInviteUses(tx, invite))) throw inviteUnavailable();
       await requireRoomCapacity(tx, room.id, room.maxMembers);
@@ -102,8 +113,23 @@ export class JoinRequestsService {
         })
         .returning(joinRequestFields);
       await this.audit(tx, created, 'submitted', userId);
-      return created;
+      return { request: created, created: true };
     });
+    if (created) {
+      const [requester] = await this.db
+        .select({ name: users.displayName })
+        .from(users)
+        .where(eq(users.id, userId));
+      await this.notifications.notifyApprovers(Permission.MemberApprove, {
+        roomId: request.roomId,
+        type: 'join.requested',
+        title: 'Yêu cầu tham gia phòng',
+        body: `${requester?.name ?? 'Một người'} muốn vào phòng`,
+        data: { joinRequestId: request.id },
+        actorUserId: userId,
+      });
+    }
+    return request;
   }
 
   async list(
@@ -154,8 +180,12 @@ export class JoinRequestsService {
     return this.review(actor, id, { status: 'REJECTED', rejectReason });
   }
 
-  private review(actor: RoomMembership, id: string, decision: ReviewDecision) {
-    return this.db.transaction(async (tx) => {
+  private async review(
+    actor: RoomMembership,
+    id: string,
+    decision: ReviewDecision,
+  ) {
+    const resolved = await this.db.transaction(async (tx) => {
       const room = await lockRoom(tx, actor.roomId);
       if (room?.status !== 'ACTIVE') throw new ForbiddenException();
       await requireApprover(tx, actor);
@@ -195,6 +225,27 @@ export class JoinRequestsService {
       );
       return resolved;
     });
+    const [room] = await this.db
+      .select({ name: rooms.name })
+      .from(rooms)
+      .where(eq(rooms.id, resolved.roomId));
+    const roomName = room?.name ?? '';
+    await this.notifications.notifyUsers([resolved.userId], {
+      roomId: resolved.roomId,
+      data: { joinRequestId: resolved.id },
+      ...(decision.status === 'APPROVED'
+        ? {
+            type: 'join.approved',
+            title: 'Đã được vào phòng',
+            body: `Bạn đã là thành viên phòng ${roomName}`,
+          }
+        : {
+            type: 'join.rejected',
+            title: 'Yêu cầu vào phòng bị từ chối',
+            body: `Phòng ${roomName}: ${decision.rejectReason}`,
+          }),
+    });
+    return resolved;
   }
 
   private async audit(

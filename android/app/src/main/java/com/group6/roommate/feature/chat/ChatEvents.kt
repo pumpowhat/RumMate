@@ -50,6 +50,10 @@ internal sealed interface ChatEvent {
         val voterCount: Int,
     ) : ChatEvent
 
+    /** Something was added to this user's notifications in the room; the tab badges reload. */
+    @Serializable
+    data class NotificationNew(val roomId: String, val category: String, val type: String) : ChatEvent
+
     @Serializable
     data class ExpenseCreated(
         val roomId: String,
@@ -108,7 +112,8 @@ internal fun ChatState.applyEvent(event: ChatEvent): ChatState = when (event) {
             }
         })
     }
-    ChatEvent.Joined, is ChatEvent.Disconnected, is ChatEvent.ChoreChanged, is ChatEvent.PaymentChanged -> this
+    ChatEvent.Joined, is ChatEvent.Disconnected, is ChatEvent.ChoreChanged, is ChatEvent.PaymentChanged,
+    is ChatEvent.NotificationNew -> this
 }
 
 internal fun chatEvents(url: HttpUrl, roomId: String, token: String, json: Json): Flow<ChatEvent> = callbackFlow {
@@ -170,6 +175,7 @@ internal fun chatEvents(url: HttpUrl, roomId: String, token: String, json: Json)
     event("expense:created") { json.decodeFromString<ChatEvent.ExpenseCreated>(it).takeIf { it.roomId == roomId } }
     event("chore:changed") { json.decodeFromString<ChatEvent.ChoreChanged>(it).takeIf { it.roomId == roomId } }
     event("payment:status") { json.decodeFromString<ChatEvent.PaymentChanged>(it).takeIf { it.roomId == roomId } }
+    event("notification:new") { json.decodeFromString<ChatEvent.NotificationNew>(it).takeIf { it.roomId == roomId } }
     socket.connect()
     awaitClose {
         socket.off()
