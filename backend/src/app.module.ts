@@ -15,6 +15,7 @@ import { ChatModule } from './modules/chat/chat.module.js';
 import { ChoresModule } from './modules/chores/chores.module.js';
 import { ExpensesModule } from './modules/expenses/expenses.module.js';
 import { FilesModule } from './modules/files/files.module.js';
+import { NotificationsModule } from './modules/notifications/notifications.module.js';
 import { InvitesModule } from './modules/invites/invites.module.js';
 import { PaymentsModule } from './modules/payments/payments.module.js';
 import { PollsModule } from './modules/polls/polls.module.js';
@@ -32,6 +33,7 @@ import { UtilitiesModule } from './modules/utilities/utilities.module.js';
     }),
     ScheduleModule.forRoot(),
     DatabaseModule,
+    NotificationsModule,
     AuthModule,
     RoomsModule,
     InvitesModule,

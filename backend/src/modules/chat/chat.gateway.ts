@@ -20,6 +20,8 @@ import {
 import type { Database } from '../../database/database.types.js';
 import { roomMembers } from '../../database/schema/rooms.js';
 import { JwtStrategy } from '../auth/jwt.strategy.js';
+import type { NotificationCategory } from '../notifications/notification-category.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import type {
   ChatReaderDto,
   MessageDto,
@@ -70,6 +72,12 @@ interface ChatEvents {
       payerName: string;
     };
   }) => void;
+  /** Only to the recipients' sockets; the app refreshes its tab badges. */
+  'notification:new': (event: {
+    roomId: string;
+    category: NotificationCategory;
+    type: string;
+  }) => void;
 }
 
 type ChatSocketData = { userId: string; expiresAt: number };
@@ -97,7 +105,12 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection {
     @Inject(JwtStrategy) private readonly strategy: JwtStrategy,
     @Inject(ROOM_MEMBERSHIP_READER)
     private readonly memberships: RoomMembershipReader,
-  ) {}
+    @Inject(NotificationsService) notifications: NotificationsService,
+  ) {
+    notifications.onNotification(({ roomId, userIds, category, type }) =>
+      this.publish('notification:new', { roomId, category, type }, userIds),
+    );
+  }
 
   afterInit(namespace: ChatNamespace) {
     this.namespace = namespace;
@@ -163,18 +176,25 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection {
     return { ok: true };
   }
 
+  /** Emits to the room's subscribers, or only to those of `userIds` when given. */
   publish<Event extends keyof ChatEvents>(
     event: Event,
-    ...args: Parameters<ChatEvents[Event]>
+    payload: Parameters<ChatEvents[Event]>[0],
+    userIds?: readonly string[],
   ) {
-    const roomId = args[0].roomId;
+    const roomId = payload.roomId;
+    const args = [payload] as Parameters<ChatEvents[Event]>;
     // An event goes out only once its recipients are checked; if the check fails, it is dropped
     // rather than sent to sockets that may have lost access, and later events still go out.
     this.outbox = this.outbox
       .then(async () => {
         const namespace = this.namespace;
         if (!namespace) return;
-        const recipients = await this.checkedRecipients(namespace, roomId);
+        const recipients = await this.checkedRecipients(
+          namespace,
+          roomId,
+          userIds && new Set(userIds),
+        );
         // The adapter is local. Check current subscriptions and emit in the same turn.
         const subscribers = namespace.adapter.rooms.get(topic(roomId));
         const ids = recipients.filter((id) => subscribers?.has(id));
@@ -183,9 +203,15 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection {
       .catch((error: unknown) => this.logger.error(error));
   }
 
-  private async checkedRecipients(namespace: ChatNamespace, roomId: string) {
+  private async checkedRecipients(
+    namespace: ChatNamespace,
+    roomId: string,
+    only?: ReadonlySet<string>,
+  ) {
     const room = topic(roomId);
-    const sockets = await namespace.in(room).fetchSockets();
+    const sockets = (await namespace.in(room).fetchSockets()).filter(
+      (socket) => !only || only.has(socket.data.userId),
+    );
     if (!sockets.length) return [];
     const userIds = [...new Set(sockets.map((socket) => socket.data.userId))];
     const active = await this.db

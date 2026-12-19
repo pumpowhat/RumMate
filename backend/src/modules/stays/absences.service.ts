@@ -17,6 +17,7 @@ import type { Database, Transaction } from '../../database/database.types.js';
 import { users } from '../../database/schema/identity.js';
 import { roomMembers, rooms } from '../../database/schema/rooms.js';
 import { absences } from '../../database/schema/stays.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import type {
   AbsenceResponseDto,
   CreateAbsenceDto,
@@ -55,6 +56,8 @@ export class AbsencesService {
   constructor(
     @InjectDrizzle() private readonly db: Database,
     @Inject(StaysService) private readonly stays: StaysService,
+    @Inject(NotificationsService)
+    private readonly notifications: NotificationsService,
   ) {}
 
   async create(
@@ -119,7 +122,24 @@ export class AbsencesService {
       }
       throw error;
     }
-    return this.get(member.roomId, id);
+    const absence = await this.get(member.roomId, id);
+    // The owner's own absence is approved at once, so nobody needs to review it.
+    if (absence.status === 'PENDING') {
+      const [owner] = await this.db
+        .select({ memberId: rooms.ownerMemberId })
+        .from(rooms)
+        .where(eq(rooms.id, member.roomId));
+      if (owner?.memberId)
+        await this.notifications.notifyMembers([owner.memberId], {
+          roomId: member.roomId,
+          type: 'absence.requested',
+          title: 'Yêu cầu vắng mặt',
+          body: `${absence.member.displayName} vắng ${dateRange(absence)}`,
+          data: { absenceId: absence.id },
+          actorUserId: member.userId,
+        });
+    }
+    return absence;
   }
 
   async list(
@@ -211,7 +231,19 @@ export class AbsencesService {
         })
         .where(eq(absences.id, absenceId));
     });
-    return this.get(member.roomId, absenceId);
+    const absence = await this.get(member.roomId, absenceId);
+    const approved = decision.status === 'APPROVED';
+    await this.notifications.notifyMembers([absence.member.id], {
+      roomId: member.roomId,
+      type: approved ? 'absence.approved' : 'absence.rejected',
+      title: approved ? 'Đã duyệt lịch vắng mặt' : 'Lịch vắng mặt bị từ chối',
+      body: approved
+        ? dateRange(absence)
+        : `${dateRange(absence)}: ${absence.rejectReason ?? ''}`,
+      data: { absenceId: absence.id },
+      actorUserId: member.userId,
+    });
+    return absence;
   }
 
   /** Locks an absence of the room and checks that it is still pending. */
@@ -271,4 +303,12 @@ function toResponse(row: AbsenceRow): AbsenceResponseDto {
     row;
   void requestedAtText;
   return { ...rest, member: { id: memberId, userId, displayName, avatarUrl } };
+}
+
+/** `24/12 – 26/12` for notification text. */
+function dateRange({ startDate, endDate }: AbsenceResponseDto) {
+  const short = (date: string) => date.slice(8, 10) + '/' + date.slice(5, 7);
+  return startDate === endDate
+    ? short(startDate)
+    : `${short(startDate)} – ${short(endDate)}`;
 }

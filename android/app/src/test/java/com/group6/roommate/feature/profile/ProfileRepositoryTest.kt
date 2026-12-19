@@ -5,6 +5,7 @@ import com.group6.roommate.core.auth.TokenStore
 import com.group6.roommate.core.di.createApiRetrofit
 import com.group6.roommate.core.network.ApiCall
 import com.group6.roommate.core.network.ApiResult
+import com.group6.roommate.feature.notification.DeviceRegistration
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,8 +37,11 @@ class ProfileRepositoryTest {
             folder.root.resolve("profile-test.preferences_pb")
         })
     }
+    private val noDevices = object : DeviceRegistration {
+        override suspend fun unregister() = Unit
+    }
     private val repository by lazy {
-        ProfileRepository(createApiRetrofit(server.url("/api/v1/"), tokens, json), ApiCall(json), tokens)
+        ProfileRepository(createApiRetrofit(server.url("/api/v1/"), tokens, json), ApiCall(json), tokens, noDevices)
     }
 
     @After

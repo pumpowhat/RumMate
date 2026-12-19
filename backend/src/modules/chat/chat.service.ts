@@ -45,6 +45,7 @@ import type {
   PinnedMessageDto,
   SendMessageDto,
 } from './chat.dto.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { ChatGateway } from './chat.gateway.js';
 
 const reply = alias(messages, 'reply');
@@ -60,6 +61,8 @@ export class ChatService {
     @Inject(ROOM_MEMBERSHIP_READER)
     private readonly memberships: RoomMembershipReader,
     @Inject(ChatGateway) private readonly events: ChatGateway,
+    @Inject(NotificationsService)
+    private readonly notifications: NotificationsService,
   ) {}
 
   async list(member: RoomMembership, { before, limit }: ListMessagesDto) {
@@ -254,6 +257,32 @@ export class ChatService {
   publishNewMessage(message: MessageDto) {
     const { isMine: _isMine, ...payload } = message;
     this.events.publish('message:new', payload);
+    void this.pushMessage(message);
+  }
+
+  /**
+   * Pushes a member's message to the rest of the room. Not kept in the inbox:
+   * the Chat tab badge comes from the read marker. Poll and expense cards
+   * have their own notifications, and system messages are not pushed.
+   */
+  private pushMessage(message: MessageDto) {
+    const sender = message.sender;
+    const preview: Partial<Record<MessageDto['type'], string>> = {
+      TEXT: message.content ?? '',
+      IMAGE: message.content || '📷 Đã gửi ảnh',
+      RECEIPT: '🧾 Đã gửi hóa đơn',
+    };
+    const body = preview[message.type];
+    if (!sender || body === undefined) return;
+    return this.notifications.notifyRoom({
+      roomId: message.roomId,
+      type: 'message.new',
+      title: sender.displayName,
+      body: body.length > 200 ? `${body.slice(0, 200)}…` : body,
+      data: { messageId: message.id },
+      actorUserId: sender.userId,
+      inbox: false,
+    });
   }
 
   async react(userId: string, id: string, emoji: string) {

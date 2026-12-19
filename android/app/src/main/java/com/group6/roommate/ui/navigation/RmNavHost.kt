@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -41,8 +42,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navDeepLink
@@ -54,6 +57,7 @@ import com.group6.roommate.core.preferences.ThemeMode
 import com.group6.roommate.feature.auth.AuthRepository
 import com.group6.roommate.feature.auth.AuthScreen
 import com.group6.roommate.feature.invite.JoinRoomForm
+import com.group6.roommate.feature.notification.NotificationRoomLink
 import com.group6.roommate.feature.payment.BankAccountScreen
 import com.group6.roommate.feature.profile.ProfileButton
 import com.group6.roommate.feature.profile.ProfileScreen
@@ -227,6 +231,13 @@ private fun RoomNavigation(
                 onProfile = if (signedIn) openProfile else null,
             )
         }
+    }
+
+    // A tapped push opens its room; the room shell then opens the screen it is about.
+    if (signedIn) {
+        val entry by nav.currentBackStackEntryAsState()
+        val roomId = entry?.takeIf { it.destination.hasRoute<RmRoutes.Main>() }?.toRoute<RmRoutes.Main>()?.roomId
+        NotificationRoomLink(roomId, ::openRoom)
     }
 
     // A signed-out user keeps the link until sign-in recreates this graph with signedIn = true.

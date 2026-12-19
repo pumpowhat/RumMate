@@ -21,7 +21,8 @@ Scope check for anything new: you can say what it does, which lesson or extended
 | Show an image | Coil `AsyncImage` | W05 Coil |
 | Small settings and session tokens | DataStore Preferences (already in `core/`); do not add SharedPreferences next to it | W03 preferences; extended: Flow |
 | Local cache | Room (Entity, DAO, Database) | W06–W07 local DB |
-| Push notifications | FCM `FirebaseMessagingService` + `NotificationChannel` + `PendingIntent` to the screen | W08 |
+| Push notifications | FCM `FirebaseMessagingService` (data messages) + one `NotificationChannel` per tab + `PendingIntent` to the screen; `POST_NOTIFICATIONS` asked with `ActivityResultContracts.RequestPermission`. Code in `feature/notification/` | W08 |
+| Unread counts and the notification list | Material 3 `BadgedBox` on the bottom-bar tabs and the top-bar bell, reloaded from `GET /rooms/{roomId}/badges` on socket and push events; the list screen is a `LazyColumn` over `GET /me/notifications` | W05; extended: Coroutine + Flow |
 | Strings | `res/values/*_strings.xml`, Vietnamese UI text | W03 resources |
 
 The backend owns all business logic: split totals, balances, minimum transfers, tiered utility prices, chore rotation, OCR and receipt parsing. The app sends input and shows what the server returns.

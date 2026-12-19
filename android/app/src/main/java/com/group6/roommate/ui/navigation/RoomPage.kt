@@ -16,6 +16,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -35,6 +37,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -45,8 +49,17 @@ import com.group6.roommate.ui.components.RmListRow
 import com.group6.roommate.ui.theme.ButtonBlue
 import com.group6.roommate.ui.theme.RoomMateTheme
 
-/** [onProfile] is null in the signed-out demo room, which has no profile to show. */
-internal data class RoomToolbar(val name: String, val onPickRoom: () -> Unit, val onProfile: (() -> Unit)? = null)
+/**
+ * [onProfile] and [onNotifications] are null in the signed-out demo room. [unread] is read
+ * only by the bell, so a new notification recomposes the bell and not the whole page.
+ */
+internal data class RoomToolbar(
+    val name: String,
+    val onPickRoom: () -> Unit,
+    val onProfile: (() -> Unit)? = null,
+    val onNotifications: (() -> Unit)? = null,
+    val unread: () -> Int = { 0 },
+)
 
 internal val LocalRoomToolbar = staticCompositionLocalOf<RoomToolbar> {
     error("RoomPage must be shown inside RoomShell")
@@ -118,15 +131,20 @@ internal fun RoomPage(
         }
     }
     val actions: @Composable RowScope.() -> Unit = {
-        val dark = theme.dark.value
-        IconButton(onClick = theme::toggle) {
-            Icon(
-                painterResource(if (dark) R.drawable.ic_nav_sun else R.drawable.ic_nav_moon),
-                contentDescription = stringResource(
-                    if (dark) R.string.nav_light_mode else R.string.nav_dark_mode,
-                ),
-                tint = scheme.primary,
-            )
+        val bell = if (onBack == null) room.onNotifications else null
+        bell?.let { NotificationsButton(room.unread(), it) }
+        // The room pill leaves no room for both on a phone; signed-in users switch themes in Profile.
+        if (bell == null) {
+            val dark = theme.dark.value
+            IconButton(onClick = theme::toggle) {
+                Icon(
+                    painterResource(if (dark) R.drawable.ic_nav_sun else R.drawable.ic_nav_moon),
+                    contentDescription = stringResource(
+                        if (dark) R.string.nav_light_mode else R.string.nav_dark_mode,
+                    ),
+                    tint = scheme.primary,
+                )
+            }
         }
         room.onProfile?.let { ProfileButton(it) }
     }
@@ -153,6 +171,22 @@ internal fun RoomPage(
     ) { padding ->
         Box(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize()) {
             content()
+        }
+    }
+}
+
+@Composable
+private fun NotificationsButton(unread: Int, onClick: () -> Unit) {
+    val description = if (unread > 0) {
+        stringResource(R.string.notification_open_count, unread)
+    } else {
+        stringResource(R.string.notification_open)
+    }
+    IconButton(onClick = onClick, modifier = Modifier.semantics { contentDescription = description }) {
+        BadgedBox(badge = {
+            if (unread > 0) Badge { Text(if (unread > 99) "99+" else unread.toString()) }
+        }) {
+            Icon(painterResource(R.drawable.ic_notification), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
         }
     }
 }

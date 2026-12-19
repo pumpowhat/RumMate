@@ -28,6 +28,8 @@ import {
   users,
 } from '../../database/schema/index.js';
 import { ChatGateway } from '../chat/chat.gateway.js';
+import { formatVnd } from '../notifications/format.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import type {
   BankAccountDto,
   BankAccountInputDto,
@@ -102,6 +104,8 @@ export class PaymentsService {
     @Inject(ChatGateway) private readonly events: ChatGateway,
     @Inject(ROOM_MEMBERSHIP_READER)
     private readonly memberships: RoomMembershipReader,
+    @Inject(NotificationsService)
+    private readonly notifications: NotificationsService,
   ) {}
 
   async create(
@@ -422,7 +426,43 @@ export class PaymentsService {
   ): Promise<PaymentDto> {
     const payment = toPayment(await this.readRow(paymentId), viewerMemberId);
     this.publish(payment);
+    await this.notify(payment);
     return payment;
+  }
+
+  /** The other side of each transition hears about it (README §7.5). */
+  private notify(payment: PaymentDto) {
+    const amount = formatVnd(payment.amount);
+    const { from, to } = payment;
+    const message = {
+      PENDING: {
+        to: to.memberId,
+        title: 'Xác nhận thanh toán',
+        body: `${from.displayName} báo đã chuyển cho bạn ${amount}`,
+      },
+      CONFIRMED: {
+        to: from.memberId,
+        title: 'Thanh toán đã được xác nhận',
+        body: `${to.displayName} đã xác nhận nhận ${amount}`,
+      },
+      REJECTED: {
+        to: from.memberId,
+        title: 'Thanh toán bị từ chối',
+        body: `${to.displayName} đã từ chối khoản ${amount}`,
+      },
+      CANCELLED: {
+        to: to.memberId,
+        title: 'Thanh toán đã bị huỷ',
+        body: `${from.displayName} đã huỷ khoản ${amount}`,
+      },
+    }[payment.status];
+    return this.notifications.notifyMembers([message.to], {
+      roomId: payment.roomId,
+      type: `payment.${payment.status.toLowerCase()}`,
+      title: message.title,
+      body: message.body,
+      data: { paymentId: payment.id },
+    });
   }
 
   private publish(payment: PaymentDto) {
