@@ -27,6 +27,7 @@ import {
 import { files } from '../../database/schema/files.js';
 import { users } from '../../database/schema/identity.js';
 import { roomMembers, rooms } from '../../database/schema/rooms.js';
+import { FileUrlSigner } from '../files/file-url-signer.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import type {
   AnnouncementDto,
@@ -42,8 +43,9 @@ const createdAtText = sql<string>`to_char(${announcements.createdAt} at time zon
 
 type AnnouncementRow = Omit<
   AnnouncementDto,
-  'canEdit' | 'canDelete' | 'canPin'
+  'canEdit' | 'canDelete' | 'canPin' | 'author'
 > & {
+  author: AnnouncementDto['author'] & { avatarFileId: string | null };
   pinnedAtText: string | null;
   createdAtText: string;
 };
@@ -54,6 +56,7 @@ export class AnnouncementsService {
     @InjectDrizzle() private readonly db: Database,
     @Inject(NotificationsService)
     private readonly notifications: NotificationsService,
+    @Inject(FileUrlSigner) private readonly fileUrls: FileUrlSigner,
   ) {}
 
   async list(
@@ -76,7 +79,7 @@ export class AnnouncementsService {
     const page = rows.slice(0, limit);
     const last = page.at(-1);
     return {
-      items: page.map((post) => forViewer(post, actor)),
+      items: page.map((post) => forViewer(post, actor, this.fileUrls)),
       nextCursor: rows.length > limit && last ? postCursor(last) : null,
     };
   }
@@ -182,10 +185,11 @@ export class AnnouncementsService {
   async readers(actor: RoomMembership, id: string) {
     return this.db.transaction(async (tx) => {
       const post = await this.lockPost(tx, actor.roomId, id, 'share');
-      return tx
+      const rows = await tx
         .select({
           displayName: users.displayName,
           avatarUrl: users.avatarUrl,
+          avatarFileId: users.avatarFileId,
           readAt: announcementReads.readAt,
         })
         .from(announcementReads)
@@ -199,6 +203,10 @@ export class AnnouncementsService {
           ),
         )
         .orderBy(desc(announcementReads.readAt), roomMembers.id);
+      return rows.map(({ avatarFileId, avatarUrl, ...reader }) => ({
+        ...reader,
+        avatarUrl: this.fileUrls.resolveAvatarUrl(avatarFileId, avatarUrl),
+      }));
     });
   }
 
@@ -240,6 +248,7 @@ export class AnnouncementsService {
           userId: users.id,
           displayName: users.displayName,
           avatarUrl: users.avatarUrl,
+          avatarFileId: users.avatarFileId,
         },
         pinnedAt: announcements.pinnedAt,
         pinnedAtText,
@@ -265,7 +274,7 @@ export class AnnouncementsService {
       and(this.visible(actor.roomId), eq(announcements.id, id)),
     );
     if (!post) throw new NotFoundException('Announcement not found');
-    return forViewer(post, actor);
+    return forViewer(post, actor, this.fileUrls);
   }
 
   private visible(roomId: string) {
@@ -347,12 +356,22 @@ export class AnnouncementsService {
 }
 
 function forViewer(
-  { pinnedAtText: _pin, createdAtText: _created, ...post }: AnnouncementRow,
+  {
+    pinnedAtText: _pin,
+    createdAtText: _created,
+    author: { avatarFileId, avatarUrl, ...authorInfo },
+    ...post
+  }: AnnouncementRow,
   actor: RoomMembership,
+  fileUrls: FileUrlSigner,
 ): AnnouncementDto {
-  const canEdit = post.author.userId === actor.userId;
+  const canEdit = authorInfo.userId === actor.userId;
   return {
     ...post,
+    author: {
+      ...authorInfo,
+      avatarUrl: fileUrls.resolveAvatarUrl(avatarFileId, avatarUrl),
+    },
     canEdit,
     canDelete: canEdit || actor.role === 'OWNER',
     canPin: actor.role === 'OWNER',

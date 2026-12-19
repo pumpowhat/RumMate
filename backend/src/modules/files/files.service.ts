@@ -6,44 +6,31 @@ import {
   NotFoundException,
   StreamableFile,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { eq } from 'drizzle-orm';
-import {
-  createHash,
-  createHmac,
-  hkdfSync,
-  randomUUID,
-  timingSafeEqual,
-} from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   ROOM_MEMBERSHIP_READER,
   type RoomMembershipReader,
 } from '../../common/guards/room-membership-reader.js';
-import type { EnvironmentVariables } from '../../config/env.validation.js';
 import type { Database } from '../../database/database.types.js';
 import { files } from '../../database/schema/files.js';
+import { FileUrlSigner, fileUrlKey } from './file-url-signer.js';
 import { StorageService } from './storage.service.js';
 
-const linkLifetimeMs = 5 * 60 * 1000;
+export { fileUrlKey };
 
 @Injectable()
 export class FilesService {
   private readonly logger = new Logger(FilesService.name);
-  private readonly signingKey: Buffer;
 
   constructor(
     @InjectDrizzle() private readonly db: Database,
     @Inject(StorageService) private readonly storage: StorageService,
     @Inject(ROOM_MEMBERSHIP_READER)
     private readonly membership: RoomMembershipReader,
-    @Inject(ConfigService) config: ConfigService<EnvironmentVariables, true>,
-  ) {
-    this.signingKey = fileUrlKey(
-      config.get('FILE_URL_SECRET', { infer: true }),
-      config.get('JWT_ACCESS_SECRET', { infer: true }),
-    );
-  }
+    @Inject(FileUrlSigner) private readonly signer: FileUrlSigner,
+  ) {}
 
   async upload(
     userId: string,
@@ -83,23 +70,11 @@ export class FilesService {
       throw new ForbiddenException('File access denied');
     }
 
-    const expires = Date.now() + linkLifetimeMs;
-    const signature = this.sign(id, expires).toString('hex');
-    return {
-      url: `/api/v1/files/${id}/content?expires=${expires}&signature=${signature}`,
-      expiresAt: new Date(expires),
-    };
+    return this.signer.signUrl(id);
   }
 
   async download(id: string, expires: unknown, signature: unknown) {
-    const expiration = typeof expires === 'string' ? Number(expires) : NaN;
-    if (
-      !Number.isSafeInteger(expiration) ||
-      expiration <= Date.now() ||
-      typeof signature !== 'string' ||
-      !/^[0-9a-f]{64}$/.test(signature) ||
-      !timingSafeEqual(this.sign(id, expiration), Buffer.from(signature, 'hex'))
-    ) {
+    if (!this.signer.verify(id, expires, signature)) {
       throw new ForbiddenException('Invalid or expired file link');
     }
 
@@ -108,12 +83,6 @@ export class FilesService {
       type: file.mimeType,
       length: file.sizeBytes,
     });
-  }
-
-  private sign(id: string, expires: number) {
-    return createHmac('sha256', this.signingKey)
-      .update(`rummate:file-download:v1:${id}:${expires}`)
-      .digest();
   }
 
   private async findFile(id: string) {
@@ -127,19 +96,4 @@ export class FilesService {
       throw new ForbiddenException('Active room membership is required');
     }
   }
-}
-
-/**
- * The key for file links: FILE_URL_SECRET when set, otherwise a separate key
- * derived from the access-token secret with HKDF, so a file link signature
- * can never be confused with or help forge an access token.
- */
-export function fileUrlKey(
-  fileUrlSecret: string | undefined,
-  accessSecret: string,
-): Buffer {
-  if (fileUrlSecret) return Buffer.from(fileUrlSecret);
-  return Buffer.from(
-    hkdfSync('sha256', accessSecret, '', 'rummate:file-url-key:v1', 32),
-  );
 }
