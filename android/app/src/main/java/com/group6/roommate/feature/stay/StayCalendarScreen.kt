@@ -407,7 +407,7 @@ private fun MembersSection(
                         LocalDate.parse(stay.stayStart).format(fullDate),
                         stay.presentDays,
                     ),
-                    leading = { RoomInitial(stay.member.displayName) },
+                    leading = { RoomInitial(stay.member.displayName, stay.member.avatarUrl) },
                     trailing = { MarkDot(memberColor(index), filled = true, size = 10) },
                     showDivider = index < calendar.members.lastIndex || myStay != null,
                 )
@@ -488,7 +488,7 @@ private fun RequestRow(
         RmListRow(
             title = stringResource(R.string.stay_request_title, name, stringResource(request.reason.label)),
             subtitle = details.joinToString("\n"),
-            leading = { RoomInitial(request.member.displayName) },
+            leading = { RoomInitial(request.member.displayName, request.member.avatarUrl) },
             trailing = { AbsenceChip(request.status) },
         )
         if (request.status == AbsenceStatus.Pending && (canReview || mine)) {
