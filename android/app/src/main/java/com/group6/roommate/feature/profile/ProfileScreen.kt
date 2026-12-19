@@ -47,6 +47,7 @@ import com.group6.roommate.ui.components.RmCard
 import com.group6.roommate.ui.components.RmListGroup
 import com.group6.roommate.ui.components.RmListRow
 import com.group6.roommate.ui.components.RmSegmented
+import com.group6.roommate.ui.components.resolveAvatarUrl
 import com.group6.roommate.ui.navigation.ThemeControls
 import com.group6.roommate.ui.theme.RoomMateTheme
 
@@ -57,6 +58,7 @@ import com.group6.roommate.ui.theme.RoomMateTheme
 @Composable
 internal fun ProfileScreen(
     theme: ThemeControls,
+    onEditProfile: () -> Unit,
     onBankAccount: () -> Unit,
     model: ProfileViewModel = hiltViewModel(),
 ) {
@@ -65,7 +67,12 @@ internal fun ProfileScreen(
     var confirmLogout by rememberSaveable { mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        ProfileHeader(profile, state, onRetry = { model.load(force = true) })
+        ProfileHeader(
+            profile = profile,
+            state = state,
+            onEditProfile = onEditProfile,
+            onRetry = { model.load(force = true) },
+        )
 
         Section(stringResource(R.string.profile_section_appearance)) {
             val modes = listOf(ThemeMode.System, ThemeMode.Light, ThemeMode.Dark)
@@ -153,25 +160,38 @@ internal fun ProfileScreen(
 }
 
 @Composable
-private fun ProfileHeader(profile: Profile?, state: ProfileUiState, onRetry: () -> Unit) {
+private fun ProfileHeader(
+    profile: Profile?,
+    state: ProfileUiState,
+    onEditProfile: () -> Unit,
+    onRetry: () -> Unit,
+) {
     RmCard(Modifier.fillMaxWidth()) {
         when {
-            profile != null -> Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                ProfileAvatar(profile.displayName, profile.avatarUrl, 64.dp)
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(profile.displayName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                    Text(profile.email, color = RoomMateTheme.colors.textSecondary, style = MaterialTheme.typography.bodyMedium)
-                    if (profile.isAdmin) {
-                        Text(
-                            stringResource(R.string.profile_admin),
-                            color = MaterialTheme.colorScheme.primary,
-                            style = MaterialTheme.typography.labelMedium,
-                        )
+            profile != null -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    ProfileAvatar(profile.displayName, profile.avatarUrl, 64.dp)
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(profile.displayName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                        Text(profile.email, color = RoomMateTheme.colors.textSecondary, style = MaterialTheme.typography.bodyMedium)
+                        if (profile.isAdmin) {
+                            Text(
+                                stringResource(R.string.profile_admin),
+                                color = MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
                     }
                 }
+                RmButton(
+                    text = stringResource(R.string.profile_edit),
+                    onClick = onEditProfile,
+                    modifier = Modifier.fillMaxWidth(),
+                    variant = RmButtonVariant.Secondary,
+                )
             }
             state.failed -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.profile_load_error), color = MaterialTheme.colorScheme.error)
@@ -208,7 +228,9 @@ internal fun ProfileAvatar(name: String?, url: String?, size: Dp) {
             Modifier.size(size).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)),
             contentAlignment = Alignment.Center,
         ) {
-            if (!url.isNullOrBlank()) AsyncImage(url, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+            resolveAvatarUrl(url)?.let { resolved ->
+                AsyncImage(resolved, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+            }
         }
     }
 }

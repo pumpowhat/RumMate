@@ -18,8 +18,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.group6.roommate.BuildConfig
 import com.group6.roommate.ui.theme.RoomMateTheme
 import kotlin.math.abs
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 private data class AvatarPalette(val lightBg: Color, val lightFg: Color, val darkBg: Color, val darkFg: Color)
 
@@ -32,6 +34,17 @@ private val AvatarColors = listOf(
     AvatarPalette(Color(0xFFDDF3FB), Color(0xFF00627F), Color(0x3864D2FF), Color(0xFF7FD8FF)), // Cyan
     AvatarPalette(Color(0xFFFCE4EA), Color(0xFFA3123A), Color(0x38FF375F), Color(0xFFFF8FA8)), // Rose
 )
+
+/**
+ * Resolves a backend-relative avatar path (e.g. `/api/v1/files/{id}/content?…`) against [baseUrl],
+ * while keeping absolute URLs (such as Google profile photos or local `content://` URIs) as-is.
+ */
+internal fun resolveAvatarUrl(url: String?, baseUrl: String = BuildConfig.BASE_URL): String? {
+    val trimmed = url?.trim().orEmpty()
+    if (trimmed.isEmpty()) return null
+    if (!trimmed.startsWith("/")) return trimmed
+    return baseUrl.toHttpUrlOrNull()?.resolve(trimmed)?.toString() ?: trimmed
+}
 
 /**
  * Circular member avatar with deterministic per-member color from the RumMate design palette
@@ -70,9 +83,10 @@ fun MemberAvatar(
             fontSize = (size.value * 0.37f).sp,
             fontWeight = FontWeight.Bold,
         )
-        if (!avatarUrl.isNullOrBlank()) {
+        val resolvedUrl = resolveAvatarUrl(avatarUrl)
+        if (resolvedUrl != null) {
             AsyncImage(
-                model = avatarUrl,
+                model = resolvedUrl,
                 contentDescription = null,
                 modifier = Modifier.matchParentSize(),
                 contentScale = ContentScale.Crop,

@@ -106,10 +106,55 @@ class ProfileRepositoryTest {
         assertFalse(tokens.isSignedIn.first())
     }
 
-    private fun respondMe(name: String) {
+    @Test
+    fun uploadAvatarSendsMultipartFileWithoutRoomId() = runBlocking<Unit> {
+        tokens.save("access", "refresh")
+        server.enqueue(
+            MockResponse().setResponseCode(201).setHeader("Content-Type", "application/json").setBody(
+                """{"id":"file-1","mimeType":"image/png","sizeBytes":4}""",
+            ),
+        )
+
+        val result = repository.uploadAvatar(byteArrayOf(1, 2, 3, 4), "avatar.png", "image/png")
+
+        assertEquals("file-1", (result as ApiResult.Success).value?.id)
+        val request = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+        assertEquals("POST", request.method)
+        assertEquals("/api/v1/files", request.path)
+        assertEquals("Bearer access", request.getHeader("Authorization"))
+        val body = request.body.readUtf8()
+        assertTrue(body.contains("""name="file"; filename="avatar.png""""))
+        assertFalse(body.contains("""name="roomId""""))
+    }
+
+    @Test
+    fun updateProfilePatchesMeAndRefreshesViaGetMe() = runBlocking<Unit> {
+        tokens.save("access", "refresh")
+        respondMe("Minh Updated", "/api/v1/files/file-1/content?expires=123&signature=abc")
+        respondMe("Minh Updated", "/api/v1/files/file-1/content?expires=456&signature=def")
+
+        val result = repository.updateProfile(displayName = "Minh Updated", avatarFileId = "file-1")
+
+        assertTrue(result is ApiResult.Success)
+        val patchReq = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+        assertEquals("PATCH", patchReq.method)
+        assertEquals("/api/v1/me", patchReq.path)
+        assertEquals(
+            json.parseToJsonElement("""{"displayName":"Minh Updated","avatarFileId":"file-1"}"""),
+            json.parseToJsonElement(patchReq.body.readUtf8()),
+        )
+        val getReq = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+        assertEquals("GET", getReq.method)
+        assertEquals("/api/v1/me", getReq.path)
+        assertEquals("Minh Updated", repository.profile.value?.displayName)
+        assertEquals("/api/v1/files/file-1/content?expires=456&signature=def", repository.profile.value?.avatarUrl)
+    }
+
+    private fun respondMe(name: String, avatarUrl: String? = null) {
+        val avatarJson = if (avatarUrl == null) "null" else "\"$avatarUrl\""
         server.enqueue(
             MockResponse().setResponseCode(200).setHeader("Content-Type", "application/json").setBody(
-                """{"id":"user-1","email":"minh@example.com","displayName":"$name","avatarUrl":null,"systemRole":"USER"}""",
+                """{"id":"user-1","email":"minh@example.com","displayName":"$name","avatarUrl":$avatarJson,"systemRole":"USER"}""",
             ),
         )
     }

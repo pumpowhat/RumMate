@@ -12,15 +12,29 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.Multipart
+import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.Part
 
 private interface ProfileApi {
     @GET("me")
     suspend fun me(): Response<Profile>
+
+    @PATCH("me")
+    suspend fun updateMe(@Body body: UpdateProfileInput): Response<Profile>
+
+    @Multipart
+    @POST("files")
+    suspend fun uploadAvatar(@Part file: MultipartBody.Part): Response<UploadedAvatarFile>
 
     /** Public: it ends the session named by the refresh token, so it works with an expired access token. */
     @SkipSession
@@ -30,6 +44,19 @@ private interface ProfileApi {
 
 @Serializable
 private data class LogoutInput(val refreshToken: String)
+
+@Serializable
+internal data class UpdateProfileInput(
+    val displayName: String? = null,
+    val avatarFileId: String? = null,
+)
+
+@Serializable
+internal data class UploadedAvatarFile(
+    val id: String,
+    val mimeType: String,
+    val sizeBytes: Long,
+)
 
 @Serializable
 internal data class Profile(
@@ -69,6 +96,31 @@ internal class ProfileRepository @Inject constructor(
         _profile.value?.let { if (!force) return ApiResult.Success(it) }
         val result = apiCall { api.me() }
         if (result is ApiResult.Success && session == tokens.current()?.id) _profile.value = result.value
+        return result
+    }
+
+    /** Uploads a personal avatar image via `POST /files` (multipart field `file`, without `roomId`). */
+    suspend fun uploadAvatar(
+        bytes: ByteArray,
+        fileName: String,
+        mimeType: String,
+    ): ApiResult<UploadedAvatarFile?> {
+        val mediaType = mimeType.toMediaTypeOrNull() ?: "application/octet-stream".toMediaType()
+        val part = MultipartBody.Part.createFormData("file", fileName, bytes.toRequestBody(mediaType))
+        return apiCall { api.uploadAvatar(part) }
+    }
+
+    /** Updates display name and/or avatar file via `PATCH /me`, then refreshes `GET /me`. */
+    suspend fun updateProfile(
+        displayName: String? = null,
+        avatarFileId: String? = null,
+    ): ApiResult<Profile?> {
+        val session = tokens.current()?.id
+        val result = apiCall { api.updateMe(UpdateProfileInput(displayName, avatarFileId)) }
+        if (result is ApiResult.Success && session == tokens.current()?.id) {
+            _profile.value = result.value
+            load(force = true)
+        }
         return result
     }
 

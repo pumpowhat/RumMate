@@ -44,9 +44,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.group6.roommate.R
 import com.group6.roommate.core.network.ApiResult
 import com.group6.roommate.core.preferences.ThemeMode
+import com.group6.roommate.feature.profile.ProfileViewModel
 import com.group6.roommate.ui.components.RmButton
 import com.group6.roommate.ui.components.RmButtonVariant
 import com.group6.roommate.ui.components.RmCard
@@ -206,10 +208,13 @@ private fun RoomManagement(
     onArchived: () -> Unit,
 ) {
     val archive: RoomArchiveModel = hiltViewModel()
+    val profileModel: ProfileViewModel = hiltViewModel()
+    val profile by profileModel.profile.collectAsStateWithLifecycle()
     var editing by rememberSaveable { mutableStateOf(false) }
     var confirming by rememberSaveable { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
-    val current by produceState<ApiResult<RoomOverview>?>(null, rooms, roomId, refresh) {
+    val profileVersion = profile?.let { it.displayName to it.avatarUrl }
+    val current by produceState<ApiResult<RoomOverview>?>(null, rooms, roomId, refresh, profileVersion) {
         value = null
         value = rooms.overview(roomId)
     }
@@ -310,7 +315,7 @@ private fun RoomOverviewCard(overview: RoomOverview) {
             RmListRow(
                 title = member.displayName,
                 subtitle = joinedDate?.let { stringResource(R.string.room_member_joined, it) },
-                leading = { RoomInitial(member.displayName) },
+                leading = { RoomInitial(member.displayName, member.avatarUrl) },
                 trailing = { if (member.role == RoomRole.Owner) StatusChip(RmStatus.Owner) },
                 showDivider = index < members.lastIndex,
             )

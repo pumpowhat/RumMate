@@ -22,6 +22,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,6 +61,7 @@ import com.group6.roommate.feature.auth.AuthScreen
 import com.group6.roommate.feature.invite.JoinRoomForm
 import com.group6.roommate.feature.notification.NotificationRoomLink
 import com.group6.roommate.feature.payment.BankAccountScreen
+import com.group6.roommate.feature.profile.EditProfileScreen
 import com.group6.roommate.feature.profile.ProfileButton
 import com.group6.roommate.feature.profile.ProfileScreen
 import com.group6.roommate.feature.room.RoomEditor
@@ -78,6 +81,8 @@ private const val INVITE_LINK_BASE = "roommate://join"
 
 /** The debug sample room never makes room-scoped API calls. */
 internal const val DEMO_ROOM_ID = "demo-room"
+
+private const val PROFILE_UPDATED_KEY = "profile_updated"
 internal const val DEMO_PAYMENT_ID = "demo-payment"
 
 internal class ThemeControls(
@@ -206,11 +211,37 @@ private fun RoomNavigation(
                 }
             }
         }
-        composable<RmRoutes.Profile> {
+        composable<RmRoutes.Profile> { entry ->
             if (signedIn) {
-                EntryScreen(R.string.nav_profile, onBack = { nav.popBackStack() }) {
-                    ProfileScreen(theme, onBankAccount = {
-                        nav.navigate(RmRoutes.ProfileBankAccount) { launchSingleTop = true }
+                val snackbar = remember { SnackbarHostState() }
+                val updatedMessage = stringResource(R.string.profile_edit_updated)
+                LaunchedEffect(entry, updatedMessage) {
+                    entry.savedStateHandle.getStateFlow(PROFILE_UPDATED_KEY, false).collect { updated ->
+                        if (updated) {
+                            entry.savedStateHandle[PROFILE_UPDATED_KEY] = false
+                            snackbar.showSnackbar(updatedMessage)
+                        }
+                    }
+                }
+                EntryScreen(R.string.nav_profile, onBack = { nav.popBackStack() }, snackbarHostState = snackbar) {
+                    ProfileScreen(
+                        theme = theme,
+                        onEditProfile = {
+                            nav.navigate(RmRoutes.EditProfile) { launchSingleTop = true }
+                        },
+                        onBankAccount = {
+                            nav.navigate(RmRoutes.ProfileBankAccount) { launchSingleTop = true }
+                        },
+                    )
+                }
+            }
+        }
+        composable<RmRoutes.EditProfile> {
+            if (signedIn) {
+                EntryScreen(R.string.profile_edit_title, onBack = { nav.popBackStack() }) {
+                    EditProfileScreen(onSaved = {
+                        nav.previousBackStackEntry?.savedStateHandle?.set(PROFILE_UPDATED_KEY, true)
+                        nav.popBackStack()
                     })
                 }
             }
@@ -260,15 +291,24 @@ private fun EntryScreen(
     @StringRes title: Int,
     onBack: (() -> Unit)? = null,
     action: (@Composable () -> Unit)? = null,
+    snackbarHostState: SnackbarHostState? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(
-            Modifier.safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            EntryHeader(title, onBack, action)
-            content()
+        Box(Modifier.fillMaxSize()) {
+            Column(
+                Modifier.safeDrawingPadding().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                EntryHeader(title, onBack, action)
+                content()
+            }
+            if (snackbarHostState != null) {
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 8.dp),
+                )
+            }
         }
     }
 }
