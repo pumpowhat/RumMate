@@ -166,7 +166,9 @@ private fun RoomTabsHost(
     }
     val badges by (badgesModel?.badges ?: remember { MutableStateFlow(RoomBadges()) }).collectAsState()
     if (badgesModel != null) {
-        RoomNotifications(room.roomId, badgesModel, selected?.category) { route ->
+        // The list lives under the Home tab; it must not mark Home items read before they are seen.
+        val onList = current?.destination?.hasRoute(RmRoutes.Notifications::class) == true
+        RoomNotifications(room.roomId, badgesModel, selected?.category.takeUnless { onList }) { route ->
             if (route == RmRoutes.Chat) selectTab(Tab.Chat) else open(route)
         }
     }

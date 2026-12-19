@@ -178,13 +178,18 @@ internal fun categoryIcon(category: NotificationCategory?) = when (category) {
     NotificationCategory.Home, null -> R.drawable.ic_nav_home
 }
 
-/** "5 phút trước", in the phone's language. */
-private fun relativeTime(timestamp: String): String = try {
-    DateUtils.getRelativeTimeSpanString(
-        Instant.parse(timestamp).toEpochMilli(),
-        System.currentTimeMillis(),
-        DateUtils.MINUTE_IN_MILLIS,
-    ).toString()
-} catch (_: Exception) {
-    timestamp
+/** "Vừa xong", then "5 phút trước" in the phone's language. */
+@Composable
+private fun relativeTime(timestamp: String): String {
+    val time = try {
+        Instant.parse(timestamp).toEpochMilli()
+    } catch (_: Exception) {
+        return timestamp
+    }
+    val now = System.currentTimeMillis()
+    return if (now - time < DateUtils.MINUTE_IN_MILLIS) {
+        stringResource(R.string.notification_just_now)
+    } else {
+        DateUtils.getRelativeTimeSpanString(time, now, DateUtils.MINUTE_IN_MILLIS).toString()
+    }
 }

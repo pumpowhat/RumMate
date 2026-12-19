@@ -10,6 +10,7 @@
     <string name="notification_offline">Không có mạng. Kiểm tra kết nối rồi thử lại.</string>
     <string name="notification_load_failed">Không tải được thông báo</string>
     <string name="notification_unread">Chưa đọc</string>
+    <string name="notification_just_now">Vừa xong</string>
     <string name="notification_channel_chat">Tin nhắn</string>
     <string name="notification_channel_expenses">Chi tiêu &amp; thanh toán</string>
     <string name="notification_channel_chores">Việc nhà</string>

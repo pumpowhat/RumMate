@@ -98,16 +98,20 @@ internal fun RoomPage(
         }
     }
     val actions: @Composable RowScope.() -> Unit = {
-        if (onBack == null) room.onNotifications?.let { NotificationsButton(room.unread(), it) }
-        val dark = theme.dark.value
-        IconButton(onClick = theme::toggle) {
-            Icon(
-                painterResource(if (dark) R.drawable.ic_nav_sun else R.drawable.ic_nav_moon),
-                contentDescription = stringResource(
-                    if (dark) R.string.nav_light_mode else R.string.nav_dark_mode,
-                ),
-                tint = scheme.primary,
-            )
+        val bell = if (onBack == null) room.onNotifications else null
+        bell?.let { NotificationsButton(room.unread(), it) }
+        // A compact bar with the room pill has no room for both; the Room tab still switches themes.
+        if (bell == null || !compact) {
+            val dark = theme.dark.value
+            IconButton(onClick = theme::toggle) {
+                Icon(
+                    painterResource(if (dark) R.drawable.ic_nav_sun else R.drawable.ic_nav_moon),
+                    contentDescription = stringResource(
+                        if (dark) R.string.nav_light_mode else R.string.nav_dark_mode,
+                    ),
+                    tint = scheme.primary,
+                )
+            }
         }
         room.onProfile?.let { ProfileButton(it) }
     }
