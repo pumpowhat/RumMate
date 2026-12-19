@@ -1,5 +1,6 @@
 import {
   ForbiddenException,
+  Inject,
   Injectable,
   NotFoundException,
   UnprocessableEntityException,
@@ -26,6 +27,7 @@ import {
 import { files } from '../../database/schema/files.js';
 import { users } from '../../database/schema/identity.js';
 import { roomMembers, rooms } from '../../database/schema/rooms.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import type {
   AnnouncementDto,
   CreateAnnouncementDto,
@@ -48,7 +50,11 @@ type AnnouncementRow = Omit<
 
 @Injectable()
 export class AnnouncementsService {
-  constructor(@InjectDrizzle() private readonly db: Database) {}
+  constructor(
+    @InjectDrizzle() private readonly db: Database,
+    @Inject(NotificationsService)
+    private readonly notifications: NotificationsService,
+  ) {}
 
   async list(
     actor: RoomMembership,
@@ -79,8 +85,8 @@ export class AnnouncementsService {
     return this.getPost(this.db, actor, id);
   }
 
-  create(actor: RoomMembership, dto: CreateAnnouncementDto) {
-    return this.write(actor, async (tx, member) => {
+  async create(actor: RoomMembership, dto: CreateAnnouncementDto) {
+    const post = await this.write(actor, async (tx, member) => {
       await this.checkImage(tx, member.roomId, dto.imageFileId);
       const [post] = await tx
         .insert(announcements)
@@ -94,6 +100,15 @@ export class AnnouncementsService {
         .returning({ id: announcements.id });
       return this.getPost(tx, member, post.id);
     });
+    await this.notifications.notifyRoom({
+      roomId: actor.roomId,
+      type: 'announcement.created',
+      title: post.title ?? `Thông báo mới từ ${post.author.displayName}`,
+      body: post.body.length > 200 ? `${post.body.slice(0, 200)}…` : post.body,
+      data: { announcementId: post.id },
+      actorUserId: actor.userId,
+    });
+    return post;
   }
 
   update(actor: RoomMembership, id: string, dto: UpdateAnnouncementDto) {

@@ -1,0 +1,44 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "732ab3df-af39-48d5-a90e-98e0438962e8",
+  "prevIds": [
+    "4838f501-8ba5-4913-8554-bf83821cf1fd"
+  ],
+  "footprints": [
+    {
+      "statementType": "recreate_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "notifications"
+      ],
+      "writes": [
+        "s|fk|public.notifications.notifications_room_id_rooms_id_fkey",
+        "n|fk|public.notifications.notifications_room_id_rooms_id_fkey",
+        "e|fk|public.notifications.notifications_room_id_rooms_id_fkey",
+        "n|con|public.notifications.notifications_room_id_rooms_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.notifications",
+        "n|sch|public",
+        "n|tbl|public.rooms",
+        "n|sch|public",
+        "n|col|public.notifications.room_id",
+        "n|col|public.rooms.id",
+        "e|uniqueness|public.rooms.id"
+      ],
+      "sqlHash": "d1367dcc4a8163fc"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "fks\u0000[\"public\",\"notifications\",\"notifications_room_id_rooms_id_fkey\"]",
+      "set": {
+        "onDelete": "CASCADE"
+      }
+    }
+  ]
+}

@@ -19,6 +19,7 @@ import { chores } from '../../database/schema/household.js';
 import { users } from '../../database/schema/identity.js';
 import { roomMembers, rooms } from '../../database/schema/rooms.js';
 import { ChatGateway } from '../chat/chat.gateway.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import type {
   ChoreDto,
   ChorePageDto,
@@ -50,6 +51,8 @@ export class ChoresService {
   constructor(
     @InjectDrizzle() private readonly db: Database,
     @Inject(ChatGateway) private readonly events: ChatGateway,
+    @Inject(NotificationsService)
+    private readonly notifications: NotificationsService,
   ) {}
 
   async list(
@@ -109,6 +112,7 @@ export class ChoresService {
       roomId: member.roomId,
       choreId: chore.id,
     });
+    await this.notifyAssignee(member, chore);
     return chore;
   }
 
@@ -143,6 +147,7 @@ export class ChoresService {
       return {
         chore: await this.getChore(tx, member.roomId, current.id),
         changed,
+        reassigned,
       };
     });
     if (result.changed) {
@@ -151,7 +156,28 @@ export class ChoresService {
         choreId: result.chore.id,
       });
     }
+    if (result.reassigned) await this.notifyAssignee(member, result.chore);
     return result.chore;
+  }
+
+  /** Tells the new assignee, unless they assigned it to themselves. */
+  private async notifyAssignee(actor: RoomMembership, chore: ChoreDto) {
+    if (!chore.assignee) return;
+    const due = chore.dueAt.toLocaleString('vi-VN', {
+      timeZone: 'Asia/Ho_Chi_Minh',
+      hour: '2-digit',
+      minute: '2-digit',
+      day: '2-digit',
+      month: '2-digit',
+    });
+    await this.notifications.notifyMembers([chore.assignee.id], {
+      roomId: actor.roomId,
+      type: 'chore.assigned',
+      title: `Việc mới: ${chore.title}`,
+      body: `Hạn ${due}`,
+      data: { choreId: chore.id },
+      actorUserId: actor.userId,
+    });
   }
 
   async remove(member: RoomMembership, id: string) {

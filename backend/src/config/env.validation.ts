@@ -91,6 +91,11 @@ export class EnvironmentVariables {
   @Matches(/\S/, { message: 'FILE_URL_SECRET must not be empty' })
   FILE_URL_SECRET?: string;
 
+  /** Firebase service account JSON for FCM pushes. Empty or unreadable turns pushes off. */
+  @IsOptional()
+  @IsString()
+  FIREBASE_CREDENTIALS_PATH?: string;
+
   @IsOptional()
   @IsString()
   TZ?: string;

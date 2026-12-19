@@ -104,8 +104,9 @@ export const auditLogs = snakeCase.table(
 );
 
 /**
- * Not specified in README §6 yet ("not shown"): a minimal inbox for the
- * in-app notification list. FCM only delivers; this is the record.
+ * The in-app notification list (README §5.5). FCM only delivers; this is the
+ * record. `payload` holds `title`, `body`, `category` (the bottom-bar tab)
+ * and the ids the app opens. Chat messages are pushed but not stored here.
  */
 export const notifications = snakeCase.table(
   'notifications',
@@ -114,7 +115,7 @@ export const notifications = snakeCase.table(
     userId: uuid()
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    roomId: uuid().references(() => rooms.id),
+    roomId: uuid().references(() => rooms.id, { onDelete: 'cascade' }),
     type: text().notNull(),
     payload: jsonb()
       .notNull()

@@ -34,6 +34,7 @@ import {
 } from '../../database/schema/index.js';
 import { ChatGateway } from '../chat/chat.gateway.js';
 import { ChatService } from '../chat/chat.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import type {
   CreatePollDto,
   PollDetailDto,
@@ -54,6 +55,8 @@ export class PollsService {
     @InjectDrizzle() private readonly db: Database,
     @Inject(ChatService) private readonly chat: ChatService,
     @Inject(ChatGateway) private readonly events: ChatGateway,
+    @Inject(NotificationsService)
+    private readonly notifications: NotificationsService,
   ) {}
 
   async list(
@@ -127,7 +130,16 @@ export class PollsService {
       return { id, card };
     });
     if (card) this.chat.publishNewMessage(card);
-    return this.detail(member, id);
+    const poll = await this.detail(member, id);
+    await this.notifications.notifyRoom({
+      roomId: member.roomId,
+      type: 'poll.created',
+      title: 'Biểu quyết mới',
+      body: dto.question.trim(),
+      data: { pollId: id },
+      actorUserId: member.userId,
+    });
+    return poll;
   }
 
   detail(member: RoomMembership, id: string): Promise<PollDetailDto> {

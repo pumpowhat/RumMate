@@ -421,7 +421,9 @@ export class UtilitiesService {
         .where(eq(meterReadings.id, reading.id));
       return id;
     });
-    return this.expenses.get(member, expenseId);
+    const expense = await this.expenses.get(member, expenseId);
+    await this.expenses.notifyCreated(member, expense);
+    return expense;
   }
 
   /**

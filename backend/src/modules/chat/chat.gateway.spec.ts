@@ -19,6 +19,7 @@ function setUp(query: () => Promise<{ userId: string }[]>) {
     {} as never,
     {} as never,
     {} as never,
+    { onNotification: vi.fn() } as never,
   );
   gateway.afterInit(namespace as never);
   const logger = vi
