@@ -15,6 +15,8 @@ export const RECEIPT_ROOM_THROTTLER = 'receipt_room';
 
 @Injectable()
 export class ReceiptScanThrottlerGuard extends ThrottlerGuard {
+  protected readonly keyPrefix: string = 'receipt-scan';
+
   constructor(
     @InjectThrottlerOptions() options: ThrottlerModuleOptions,
     @InjectThrottlerStorage() storageService: ThrottlerStorage,
@@ -31,13 +33,13 @@ export class ReceiptScanThrottlerGuard extends ThrottlerGuard {
     const req = context.switchToHttp().getRequest<AccessRequest>();
     if (name === RECEIPT_USER_THROTTLER) {
       const userId = req.user?.sub?.toLowerCase();
-      if (userId) return `receipt-scan:user:${userId}`;
+      if (userId) return `${this.keyPrefix}:user:${userId}`;
     }
     if (name === RECEIPT_ROOM_THROTTLER) {
       const paramRoomId =
         typeof req.params?.roomId === 'string' ? req.params.roomId : undefined;
       const roomId = (req.roomMember?.roomId ?? paramRoomId)?.toLowerCase();
-      if (roomId) return `receipt-scan:room:${roomId}`;
+      if (roomId) return `${this.keyPrefix}:room:${roomId}`;
     }
     return super.generateKey(context, suffix, name);
   }
