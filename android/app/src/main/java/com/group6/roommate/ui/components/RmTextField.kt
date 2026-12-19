@@ -45,6 +45,9 @@ fun RmTextField(
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     passwordVisible: Boolean = false,
     grouped: Boolean = false,
+    singleLine: Boolean = true,
+    minLines: Int = 1,
+    maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
     trailingContent: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -72,7 +75,9 @@ fun RmTextField(
                     if (error != null) this.error(error)
                 },
             enabled = enabled,
-            singleLine = true,
+            singleLine = singleLine,
+            minLines = minLines,
+            maxLines = maxLines,
             textStyle = body.copy(color = colors.onSurface.copy(alpha = if (enabled) 1f else 0.38f)),
             cursorBrush = SolidColor(colors.primary),
             keyboardOptions = if (password) keyboardOptions.copy(keyboardType = KeyboardType.Password) else keyboardOptions,
@@ -80,8 +85,8 @@ fun RmTextField(
             visualTransformation = if (password && !passwordVisible) PasswordVisualTransformation() else VisualTransformation.None,
             decorationBox = { field ->
                 Row(
-                    Modifier.padding(horizontal = if (grouped) 0.dp else 14.dp, vertical = if (grouped) 2.dp else 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    Modifier.padding(horizontal = if (grouped) 0.dp else 14.dp, vertical = if (grouped) 2.dp else 10.dp),
+                    verticalAlignment = if (singleLine) Alignment.CenterVertically else Alignment.Top,
                 ) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         if (grouped) fieldLabel()

@@ -17,7 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.group6.roommate.ui.theme.ButtonBlue
-import com.group6.roommate.ui.theme.NeutralControlTint
+import com.group6.roommate.ui.theme.RoomMateTheme
 import com.group6.roommate.ui.theme.pressScale
 
 enum class RmButtonVariant { Primary, Secondary, Text, Link, Destructive }
@@ -33,12 +33,13 @@ fun RmButton(
     leadingIcon: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
+    val rmColors = RoomMateTheme.colors
     val interactions = remember { MutableInteractionSource() }
     val background = when (variant) {
         RmButtonVariant.Primary -> ButtonBlue
-        RmButtonVariant.Secondary -> colors.primary.copy(alpha = 0.12f)
-        RmButtonVariant.Destructive -> colors.error.copy(alpha = 0.10f)
-        RmButtonVariant.Text -> NeutralControlTint
+        RmButtonVariant.Secondary -> colors.primary.copy(alpha = if (rmColors.isDark) 0.20f else 0.12f)
+        RmButtonVariant.Destructive -> colors.error.copy(alpha = if (rmColors.isDark) 0.18f else 0.10f)
+        RmButtonVariant.Text -> rmColors.controlFill
         RmButtonVariant.Link -> Color.Transparent
     }
     val foreground = when (variant) {

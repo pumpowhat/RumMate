@@ -26,8 +26,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.group6.roommate.ui.theme.NeutralControlTint
 import com.group6.roommate.ui.theme.RmMotion
+import com.group6.roommate.ui.theme.RoomMateTheme
 
 @Composable
 fun RmSegmented(
@@ -37,18 +37,21 @@ fun RmSegmented(
     modifier: Modifier = Modifier,
 ) {
     if (options.isEmpty()) return
-    val colors = MaterialTheme.colorScheme
+    val themeColors = RoomMateTheme.colors
     val segmentShape = RoundedCornerShape(8.dp)
     BoxWithConstraints(
         modifier.fillMaxWidth().selectableGroup()
-            .background(NeutralControlTint, RoundedCornerShape(10.dp)).padding(2.dp),
+            .background(themeColors.controlFill, RoundedCornerShape(10.dp)).padding(2.dp),
     ) {
         if (selectedIndex in options.indices) {
             val segmentWidth = maxWidth / options.size
             val offset by animateDpAsState(segmentWidth * selectedIndex.toFloat(), RmMotion.standard(), label = "segment")
             Box(Modifier.matchParentSize()) {
-                Box(Modifier.offset(x = offset).width(segmentWidth).fillMaxHeight()
-                    .shadow(1.dp, segmentShape).background(colors.surface, segmentShape))
+                Box(
+                    Modifier.offset(x = offset).width(segmentWidth).fillMaxHeight()
+                        .then(if (themeColors.isDark) Modifier else Modifier.shadow(1.dp, segmentShape))
+                        .background(themeColors.segmentedThumb, segmentShape),
+                )
             }
         }
         Row {
@@ -60,8 +63,13 @@ fun RmSegmented(
                         .padding(horizontal = 4.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(option, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
+                    Text(
+                        option,
+                        style = MaterialTheme.typography.bodySmall,
+                        textAlign = TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    )
                 }
             }
         }

@@ -1,7 +1,7 @@
 package com.group6.roommate.feature.chore
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,20 +10,24 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -34,8 +38,15 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -44,10 +55,16 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.group6.roommate.R
-import com.group6.roommate.ui.components.RmCard
+import com.group6.roommate.ui.components.MemberAvatar
+import com.group6.roommate.ui.components.RmButton
+import com.group6.roommate.ui.components.RmButtonVariant
+import com.group6.roommate.ui.components.RmMascot
+import com.group6.roommate.ui.components.RmSegmented
+import com.group6.roommate.ui.components.RumMood
 import com.group6.roommate.ui.navigation.FeatureLinks
 import com.group6.roommate.ui.navigation.RoomPageColumn
 import com.group6.roommate.ui.navigation.RmRoutes
+import com.group6.roommate.ui.theme.RoomMateTheme
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -80,54 +97,63 @@ internal fun ChoresScreen(roomId: String, open: (RmRoutes.Feature) -> Unit) {
     }
 
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
-            ChoreFilters(state, model::filter, onCreate = { model.edit(null) })
-            PullToRefreshBox(
-                isRefreshing = state.refreshing,
-                onRefresh = model::refresh,
-                modifier = Modifier.weight(1f),
+        PullToRefreshBox(
+            isRefreshing = state.refreshing,
+            onRefresh = model::refresh,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                LazyColumn(
-                    Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    if (state.memberLoadFailed) {
-                        item {
-                            TextButton(onClick = model::refresh) {
-                                Text(stringResource(R.string.chore_members_retry))
-                            }
-                        }
-                    }
-                    if (state.loading) {
-                        item { Centered { CircularProgressIndicator() } }
-                    } else if (state.listFailed && state.chores.isEmpty()) {
-                        item {
-                            Centered {
-                                Text(stringResource(R.string.chore_list_failed))
-                                TextButton(onClick = model::refresh) { Text(stringResource(R.string.room_retry)) }
-                            }
-                        }
-                    } else if (state.chores.isEmpty()) {
-                        item { Centered { Text(stringResource(R.string.chore_empty)) } }
-                    }
-                    items(state.chores, key = Chore::id) { chore ->
-                        ChoreCard(chore, now) { model.view(chore) }
-                    }
-                    if (state.next != null) {
-                        item {
-                            Centered {
-                                TextButton(onClick = model::more, enabled = !state.fetchingMore) {
-                                    Text(stringResource(if (state.fetchingMore) R.string.chore_loading_more else R.string.chore_more))
-                                }
-                            }
-                        }
-                    }
+                if (!state.loading && !state.listFailed) {
+                    item(key = "chore-hero") { ChoreHeroCard(state.chores, now) }
+                }
+                item(key = "chore-controls") {
+                    ChoreControls(state, model::filter, onCreate = { model.edit(null) })
+                }
+                if (state.memberLoadFailed) {
                     item {
-                        TextButton(onClick = { open(RmRoutes.ChoreSwap) }) {
-                            Text(stringResource(R.string.nav_chore_swap))
+                        TextButton(onClick = model::refresh) {
+                            Text(stringResource(R.string.chore_members_retry))
                         }
                     }
+                }
+                if (state.loading) {
+                    item { Centered { CircularProgressIndicator() } }
+                } else if (state.listFailed && state.chores.isEmpty()) {
+                    item {
+                        Centered {
+                            Text(stringResource(R.string.chore_list_failed))
+                            TextButton(onClick = model::refresh) { Text(stringResource(R.string.room_retry)) }
+                        }
+                    }
+                } else if (state.chores.isEmpty()) {
+                    item {
+                        Centered {
+                            Text(
+                                stringResource(R.string.chore_empty),
+                                color = RoomMateTheme.colors.textSecondary,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    }
+                }
+                items(state.chores, key = Chore::id) { chore ->
+                    ChoreCard(chore, now) { model.view(chore) }
+                }
+                if (state.next != null) {
+                    item {
+                        Centered {
+                            TextButton(onClick = model::more, enabled = !state.fetchingMore) {
+                                Text(stringResource(if (state.fetchingMore) R.string.chore_loading_more else R.string.chore_more))
+                            }
+                        }
+                    }
+                }
+                item(key = "chore-swap-card") {
+                    ChoreSwapCard { open(RmRoutes.ChoreSwap) }
                 }
             }
         }
@@ -168,35 +194,166 @@ internal fun ChoresDemo(open: (RmRoutes.Feature) -> Unit) {
 }
 
 @Composable
-private fun ChoreFilters(state: ChoresState, filter: (ChoreFilter) -> Unit, onCreate: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(state.filter.assigneeId == null, { filter(state.filter.copy(assigneeId = null)) },
-                    label = { Text(stringResource(R.string.chore_all)) })
-                state.myMemberId?.let { self ->
-                    FilterChip(state.filter.assigneeId == self, { filter(state.filter.copy(assigneeId = self)) },
-                        label = { Text(stringResource(R.string.chore_mine)) })
+private fun ChoreControls(state: ChoresState, filter: (ChoreFilter) -> Unit, onCreate: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val colors = RoomMateTheme.colors
+    val softAlpha = if (colors.isDark) 0.20f else 0.12f
+    val otherMembers = remember(state.members, state.myMemberId) {
+        state.members.filterNot { it.id == state.myMemberId }
+    }
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (state.myMemberId != null || state.canAssign) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (state.myMemberId != null) {
+                    val mineSelected = state.filter.assigneeId == state.myMemberId
+                    RmSegmented(
+                        options = listOf(
+                            stringResource(R.string.chore_all),
+                            stringResource(R.string.chore_mine),
+                        ),
+                        selectedIndex = if (mineSelected) 1 else 0,
+                        onSelect = { index ->
+                            filter(state.filter.copy(assigneeId = if (index == 1) state.myMemberId else null))
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
-                state.members.filterNot { it.id == state.myMemberId }.forEach { member ->
-                    FilterChip(state.filter.assigneeId == member.id, { filter(state.filter.copy(assigneeId = member.id)) },
-                        label = { Text(member.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis) })
+                if (state.canAssign) {
+                    val createLabel = stringResource(R.string.chore_create)
+                    Surface(
+                        onClick = onCreate,
+                        enabled = !state.busy,
+                        shape = CircleShape,
+                        color = scheme.primary.copy(alpha = softAlpha),
+                        modifier = Modifier.size(36.dp).semantics { contentDescription = createLabel },
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                painterResource(R.drawable.ic_room_add),
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                                tint = scheme.primary,
+                            )
+                        }
+                    }
                 }
             }
-            if (state.canAssign) {
-                IconButton(onClick = onCreate, enabled = !state.busy) {
-                    Icon(
-                        painterResource(R.drawable.ic_room_add), stringResource(R.string.chore_create),
-                        tint = MaterialTheme.colorScheme.primary,
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ChoreStatus.entries.forEach { status ->
+                val active = state.filter.status == status
+                ChoreFilterPill(
+                    label = stringResource(status.label()),
+                    selected = active,
+                    onClick = {
+                        filter(state.filter.copy(status = status.takeUnless { active }))
+                    },
+                )
+            }
+            if (otherMembers.isNotEmpty()) {
+                Box(Modifier.width(1.dp).height(16.dp).background(colors.separator))
+                otherMembers.forEach { member ->
+                    val active = state.filter.assigneeId == member.id
+                    ChoreFilterPill(
+                        label = member.displayName,
+                        selected = active,
+                        onClick = {
+                            filter(state.filter.copy(assigneeId = member.id.takeUnless { active }))
+                        },
+                        leading = {
+                            MemberAvatar(name = member.displayName, size = 18.dp)
+                        },
                     )
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ChoreStatus.entries.forEach { status ->
-                FilterChip(state.filter.status == status, {
-                    filter(state.filter.copy(status = status.takeUnless { state.filter.status == it }))
-                }, label = { Text(stringResource(status.label())) })
+    }
+}
+
+@Composable
+private fun ChoreFilterPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    leading: (@Composable () -> Unit)? = null,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val colors = RoomMateTheme.colors
+    val softAlpha = if (colors.isDark) 0.22f else 0.13f
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = if (selected) scheme.primary.copy(alpha = softAlpha) else colors.controlFill,
+        modifier = Modifier.semantics {
+            this.role = Role.Checkbox
+            this.selected = selected
+        },
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = if (leading != null) 10.dp else 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            leading?.invoke()
+            Text(
+                label,
+                color = if (selected) scheme.primary else colors.textSecondary,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChoreHeroCard(chores: List<Chore>, now: Instant) {
+    val overdueCount = chores.count { it.status == ChoreStatus.TODO && !Instant.parse(it.dueAt).isAfter(now) }
+    val pendingCount = chores.count { it.status == ChoreStatus.TODO }
+    val (mood, title, subtitle) = when {
+        overdueCount > 0 -> Triple(
+            RumMood.Late,
+            stringResource(R.string.chore_hero_overdue_title, overdueCount),
+            stringResource(R.string.chore_hero_overdue_sub),
+        )
+        pendingCount > 0 -> Triple(
+            RumMood.Chore,
+            stringResource(R.string.chore_hero_pending_title, pendingCount),
+            stringResource(R.string.chore_hero_pending_sub),
+        )
+        chores.isNotEmpty() -> Triple(
+            RumMood.Done,
+            stringResource(R.string.chore_hero_done_title),
+            stringResource(R.string.chore_hero_done_sub),
+        )
+        else -> Triple(
+            RumMood.Empty,
+            stringResource(R.string.chore_hero_empty_title),
+            stringResource(R.string.chore_hero_empty_sub),
+        )
+    }
+    val elevation = if (RoomMateTheme.colors.isDark) 0.dp else 2.dp
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), shadowElevation = elevation) {
+        Row(
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            RmMascot(mood = mood, size = 76.dp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(subtitle, color = RoomMateTheme.colors.textSecondary, style = MaterialTheme.typography.bodySmall)
             }
         }
     }
@@ -204,17 +361,131 @@ private fun ChoreFilters(state: ChoresState, filter: (ChoreFilter) -> Unit, onCr
 
 @Composable
 private fun ChoreCard(chore: Chore, now: Instant, select: () -> Unit) {
-    RmCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().clickable(onClick = select), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(chore.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(chore.priority.label()), style = MaterialTheme.typography.labelMedium,
-                    color = if (chore.priority == ChorePriority.HIGH) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+    val scheme = MaterialTheme.colorScheme
+    val colors = RoomMateTheme.colors
+    val overdue = chore.status == ChoreStatus.TODO && !Instant.parse(chore.dueAt).isAfter(now)
+    val done = chore.status == ChoreStatus.DONE
+    val submitted = chore.status == ChoreStatus.SUBMITTED
+    val softAlpha = if (colors.isDark) 0.18f else 0.12f
+    val (iconRes, iconBg, iconFg) = when {
+        done -> Triple(R.drawable.ic_check, colors.success, Color.White)
+        overdue -> Triple(R.drawable.ic_alert, scheme.error.copy(alpha = softAlpha), scheme.error)
+        submitted -> Triple(R.drawable.ic_check, scheme.primary.copy(alpha = softAlpha), scheme.primary)
+        chore.priority == ChorePriority.HIGH -> Triple(R.drawable.ic_nav_chores, colors.warning.copy(alpha = softAlpha), colors.warning)
+        else -> Triple(R.drawable.ic_nav_chores, colors.controlFill, colors.textSecondary)
+    }
+    val (chipBg, chipFg) = when {
+        done -> colors.success.copy(alpha = softAlpha) to colors.success
+        overdue -> scheme.error.copy(alpha = softAlpha) to scheme.error
+        submitted -> scheme.primary.copy(alpha = softAlpha) to scheme.primary
+        chore.priority == ChorePriority.HIGH -> colors.warning.copy(alpha = softAlpha) to colors.warning
+        else -> colors.controlFill to colors.textSecondary
+    }
+    Surface(
+        onClick = select,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = scheme.surface,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier.size(40.dp).background(iconBg, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(iconRes), contentDescription = null, modifier = Modifier.size(20.dp), tint = iconFg)
             }
-            Text(chore.assignee?.name ?: stringResource(R.string.chore_unassigned), style = MaterialTheme.typography.bodyMedium)
-            Text(formatDue(chore.dueAt), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            ChoreStatusText(chore, now)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(chore.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "${chore.assignee?.name ?: stringResource(R.string.chore_unassigned)} · ${formatDue(chore.dueAt)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary,
+                )
+                Row(
+                    modifier = Modifier.padding(top = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Surface(shape = CircleShape, color = chipBg) {
+                        Text(
+                            stringResource(if (overdue) R.string.chore_overdue else chore.status.label()),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            color = chipFg,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    if (chore.priority == ChorePriority.HIGH && !done) {
+                        Surface(shape = CircleShape, color = colors.warning.copy(alpha = softAlpha)) {
+                            Text(
+                                stringResource(chore.priority.label()),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                color = colors.warning,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+            }
+            Icon(
+                painterResource(R.drawable.ic_room_chevron),
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = colors.textSecondary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChoreSwapCard(onClick: () -> Unit) {
+    val colors = RoomMateTheme.colors
+    val indigoAlpha = if (colors.isDark) 0.22f else 0.14f
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                Modifier.size(36.dp).background(colors.accent.copy(alpha = indigoAlpha), RoundedCornerShape(11.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_swap),
+                    contentDescription = null,
+                    modifier = Modifier.size(19.dp),
+                    tint = colors.accent,
+                )
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    stringResource(R.string.nav_chore_swap),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    stringResource(R.string.chore_swap_subtitle),
+                    color = colors.textSecondary,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            Icon(
+                painterResource(R.drawable.ic_room_chevron),
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = colors.textSecondary,
+            )
         }
     }
 }
@@ -223,36 +494,78 @@ private fun ChoreCard(chore: Chore, now: Instant, select: () -> Unit) {
 private fun ChoreDetail(
     chore: Chore, editable: Boolean, now: Instant, dismiss: () -> Unit, edit: () -> Unit, remove: () -> Unit,
 ) {
+    val colors = RoomMateTheme.colors
+    val scheme = MaterialTheme.colorScheme
+    val overdue = chore.status == ChoreStatus.TODO && !Instant.parse(chore.dueAt).isAfter(now)
+    val softAlpha = if (colors.isDark) 0.18f else 0.12f
+    val (chipBg, chipFg) = when {
+        chore.status == ChoreStatus.DONE -> colors.success.copy(alpha = softAlpha) to colors.success
+        overdue -> scheme.error.copy(alpha = softAlpha) to scheme.error
+        chore.status == ChoreStatus.SUBMITTED -> scheme.primary.copy(alpha = softAlpha) to scheme.primary
+        else -> colors.controlFill to colors.textSecondary
+    }
     AlertDialog(
         onDismissRequest = dismiss,
-        title = { Text(chore.title) },
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(chore.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Surface(shape = CircleShape, color = chipBg) {
+                    Text(
+                        stringResource(if (overdue) R.string.chore_overdue else chore.status.label()),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        color = chipFg,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                chore.description?.let { Text(it) }
-                Text(stringResource(R.string.chore_assignee_value, chore.assignee?.name ?: stringResource(R.string.chore_unassigned)))
-                Text(stringResource(R.string.chore_due_value, formatDue(chore.dueAt)))
-                Text(stringResource(chore.priority.label()))
-                ChoreStatusText(chore, now)
+                chore.description?.let {
+                    Text(it, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurface)
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    chore.assignee?.let {
+                        MemberAvatar(name = it.name, avatarUrl = it.avatarUrl, size = 24.dp)
+                    }
+                    Text(
+                        stringResource(R.string.chore_assignee_value, chore.assignee?.name ?: stringResource(R.string.chore_unassigned)),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textSecondary,
+                    )
+                }
+                Text(
+                    stringResource(R.string.chore_due_value, formatDue(chore.dueAt)),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (overdue) scheme.error else colors.textSecondary,
+                )
+                Text(
+                    "${stringResource(R.string.chore_priority)} · ${stringResource(chore.priority.label())}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary,
+                )
             }
         },
         dismissButton = if (editable) {
-            { TextButton(onClick = remove) { Text(stringResource(R.string.chore_delete), color = MaterialTheme.colorScheme.error) } }
+            {
+                RmButton(
+                    stringResource(R.string.chore_delete),
+                    remove,
+                    variant = RmButtonVariant.Destructive,
+                )
+            }
         } else null,
         confirmButton = {
-            TextButton(onClick = if (editable) edit else dismiss) {
-                Text(stringResource(if (editable) R.string.chore_edit else R.string.announcement_close))
-            }
+            RmButton(
+                stringResource(if (editable) R.string.chore_edit else R.string.announcement_close),
+                if (editable) edit else dismiss,
+                variant = if (editable) RmButtonVariant.Primary else RmButtonVariant.Secondary,
+            )
         },
-    )
-}
-
-@Composable
-private fun ChoreStatusText(chore: Chore, now: Instant) {
-    val overdue = chore.status == ChoreStatus.TODO && !Instant.parse(chore.dueAt).isAfter(now)
-    Text(
-        stringResource(if (overdue) R.string.chore_overdue else chore.status.label()),
-        color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-        style = MaterialTheme.typography.labelMedium,
     )
 }
 

@@ -1,18 +1,22 @@
 package com.group6.roommate.feature.expense
 
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -43,15 +47,39 @@ internal val ExpenseCategory.label: Int
         ExpenseCategory.Other -> R.string.expense_category_other
     }
 
-private val ExpenseCategory.emoji: String
-    get() = when (this) {
-        ExpenseCategory.Food -> "🛒"
-        ExpenseCategory.Utilities -> "⚡"
-        ExpenseCategory.Rent -> "🏠"
-        ExpenseCategory.Household -> "📦"
-        ExpenseCategory.Repair -> "🔧"
-        ExpenseCategory.Other -> "🧾"
+internal data class CategoryVisual(
+    @get:DrawableRes val icon: Int,
+    val fg: Color,
+    val bg: Color,
+)
+
+@Composable
+internal fun categoryVisual(category: ExpenseCategory): CategoryVisual {
+    val colors = RoomMateTheme.colors
+    val scheme = MaterialTheme.colorScheme
+    val softAlpha = if (colors.isDark) 0.18f else 0.12f
+    val fg = when (category) {
+        ExpenseCategory.Food -> colors.warning
+        ExpenseCategory.Utilities -> colors.accent
+        ExpenseCategory.Rent -> scheme.primary
+        ExpenseCategory.Household -> colors.success
+        ExpenseCategory.Repair -> colors.warning
+        ExpenseCategory.Other -> colors.textSecondary
     }
+    val icon = when (category) {
+        ExpenseCategory.Food -> R.drawable.ic_cart
+        ExpenseCategory.Utilities -> R.drawable.ic_bolt
+        ExpenseCategory.Rent -> R.drawable.ic_nav_home
+        ExpenseCategory.Household -> R.drawable.ic_box
+        ExpenseCategory.Repair -> R.drawable.ic_wrench
+        ExpenseCategory.Other -> R.drawable.ic_receipt
+    }
+    return CategoryVisual(
+        icon = icon,
+        fg = fg,
+        bg = if (category == ExpenseCategory.Other) colors.controlFill else fg.copy(alpha = softAlpha),
+    )
+}
 
 @get:StringRes
 internal val SplitMode.shortLabel: Int
@@ -80,14 +108,20 @@ internal val SplitMode.hint: Int
         SplitMode.Days -> R.string.expense_hint_days
     }
 
-/** The round category mark in front of an expense. */
+/** Rounded-square category icon badge matching the design's 38dp 11dp-radius category tiles. */
 @Composable
 internal fun CategoryBadge(category: ExpenseCategory) {
+    val visual = categoryVisual(category)
     Box(
-        Modifier.size(36.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f), CircleShape),
+        Modifier.size(38.dp).background(visual.bg, RoundedCornerShape(11.dp)),
         contentAlignment = Alignment.Center,
     ) {
-        Text(category.emoji, style = MaterialTheme.typography.titleMedium)
+        Icon(
+            painterResource(visual.icon),
+            contentDescription = null,
+            modifier = Modifier.size(20.dp),
+            tint = visual.fg,
+        )
     }
 }
 

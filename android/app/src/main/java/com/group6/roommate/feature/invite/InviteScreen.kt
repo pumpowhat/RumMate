@@ -3,6 +3,7 @@ package com.group6.roommate.feature.invite
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,12 +12,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -33,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -107,6 +112,7 @@ internal fun InviteScreen(roomId: String, model: InviteViewModel = hiltViewModel
                 onReload = { model.loadQueue() },
                 onRetryReview = model::retryReview,
             )
+            InviteShieldNote()
         }
     }
 
@@ -166,8 +172,8 @@ private fun InviteCard(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (live) InviteQr(qrUrl, loader)
-            Text(stringResource(R.string.invite_card_title), color = RoomMateTheme.colors.textSecondary)
-            Text(invite.code, style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(R.string.invite_card_title), color = RoomMateTheme.colors.textSecondary, style = MaterialTheme.typography.bodySmall)
+            Text(invite.code, style = RoomMateTheme.monoCode, textAlign = TextAlign.Center)
             Text(
                 when {
                     expired -> expiryText.orEmpty()
@@ -178,7 +184,11 @@ private fun InviteCard(
                 style = MaterialTheme.typography.bodySmall,
                 textAlign = TextAlign.Center,
             )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 RmButton(
                     shareTitle,
                     onClick = {
@@ -188,6 +198,7 @@ private fun InviteCard(
                     },
                     modifier = Modifier.weight(1f),
                     enabled = enabled,
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_share), contentDescription = null, modifier = Modifier.size(17.dp)) },
                 )
                 RmButton(
                     stringResource(R.string.invite_copy),
@@ -198,10 +209,26 @@ private fun InviteCard(
                     modifier = Modifier.weight(1f),
                     variant = RmButtonVariant.Secondary,
                     enabled = enabled,
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_copy), contentDescription = null, modifier = Modifier.size(17.dp)) },
                 )
-            }
-            if (onRefresh != null) {
-                RmButton(stringResource(R.string.invite_refresh_code), onRefresh, variant = RmButtonVariant.Link, loading = busy)
+                if (onRefresh != null) {
+                    val refreshLabel = stringResource(R.string.invite_refresh_code)
+                    Surface(
+                        onClick = onRefresh,
+                        enabled = !busy,
+                        shape = RoundedCornerShape(12.dp),
+                        color = RoomMateTheme.colors.controlFill,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ) {
+                        Box(Modifier.size(50.dp), contentAlignment = Alignment.Center) {
+                            if (busy) {
+                                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            } else {
+                                Icon(painterResource(R.drawable.ic_refresh), contentDescription = refreshLabel, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -220,13 +247,19 @@ private fun InviteQr(url: String, loader: ImageLoader) {
             ImageRequest.Builder(context).data(url)
                 .memoryCachePolicy(CachePolicy.DISABLED).diskCachePolicy(CachePolicy.DISABLED).build()
         }
-        AsyncImage(
-            model = image,
-            imageLoader = loader,
-            contentDescription = stringResource(R.string.invite_qr_description),
-            onError = { failed = true },
-            modifier = Modifier.size(176.dp).background(Color.White),
-        )
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = Color.White,
+            border = BorderStroke(1.dp, RoomMateTheme.colors.separator),
+        ) {
+            AsyncImage(
+                model = image,
+                imageLoader = loader,
+                contentDescription = stringResource(R.string.invite_qr_description),
+                onError = { failed = true },
+                modifier = Modifier.padding(12.dp).size(172.dp).background(Color.White),
+            )
+        }
     }
 }
 
@@ -241,10 +274,15 @@ private fun PendingRequests(
 ) {
     // Hidden until the first queue page answers, so a member without `member.approve` never sees it flash.
     if (!state.canReview) return
+    val queue = state.queue
+    val pendingHeader = if (queue != null && queue.items.isNotEmpty()) {
+        stringResource(R.string.invite_pending_header_count, queue.items.size)
+    } else {
+        stringResource(R.string.invite_pending_header)
+    }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.invite_pending_header), color = RoomMateTheme.colors.textSecondary,
+        Text(pendingHeader, Modifier.padding(horizontal = 4.dp), color = RoomMateTheme.colors.textSecondary,
             style = MaterialTheme.typography.labelLarge)
-        val queue = state.queue
         if (queue != null) {
             if (queue.items.isEmpty()) {
                 // While the next page loads after the last loaded row was reviewed, show the spinner only.
@@ -301,9 +339,12 @@ private fun PendingRequestRow(request: PendingJoinRequest, enabled: Boolean, app
         style = MaterialTheme.typography.bodySmall,
         modifier = Modifier.padding(horizontal = 16.dp),
     )
-    Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.End) {
-        RmButton(stringResource(R.string.invite_reject), reject, enabled = enabled, variant = RmButtonVariant.Destructive)
-        RmButton(stringResource(R.string.invite_approve), approve, enabled = enabled, variant = RmButtonVariant.Link)
+    Row(
+        Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        RmButton(stringResource(R.string.invite_reject), reject, Modifier.weight(1f), enabled = enabled, variant = RmButtonVariant.Text)
+        RmButton(stringResource(R.string.invite_approve), approve, Modifier.weight(1f), enabled = enabled, variant = RmButtonVariant.Primary)
     }
 }
 
@@ -416,4 +457,33 @@ private fun InviteFailure(error: ApiResult<Nothing>, joining: Boolean = false, r
         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
     )
     if (retry != null) RmButton(stringResource(R.string.room_retry), retry, variant = RmButtonVariant.Link)
+}
+
+@Composable
+private fun InviteShieldNote() {
+    val scheme = MaterialTheme.colorScheme
+    val tintAlpha = if (RoomMateTheme.colors.isDark) 0.18f else 0.10f
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = scheme.primary.copy(alpha = tintAlpha),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_shield),
+                contentDescription = null,
+                modifier = Modifier.padding(top = 1.dp).size(18.dp),
+                tint = scheme.primary,
+            )
+            Text(
+                stringResource(R.string.invite_shield_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurface,
+            )
+        }
+    }
 }

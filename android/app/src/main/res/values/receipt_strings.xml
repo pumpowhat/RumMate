@@ -26,8 +26,12 @@
     <string name="receipt_default_split">Cách chia mặc định: %1$s</string>
 
     <!-- Actions & dialogs -->
-    <string name="receipt_confirm">Xác nhận</string>
+    <string name="receipt_confirm">Xác nhận khoản chi</string>
     <string name="receipt_cancel">Hủy</string>
+    <string name="receipt_manual_entry">Đọc sai? Nhập tay</string>
+    <string name="receipt_done_title">Rum đã đọc xong</string>
+    <string name="receipt_done_subtitle">Kiểm tra lại rồi xác nhận nhé. Người trả là bạn.</string>
+    <string name="receipt_confidence_pct">%1$d%%</string>
     <string name="receipt_confirmed_toast">Đã xác nhận khoản chi</string>
     <string name="receipt_cancelled_toast">Đã hủy bản nháp hóa đơn</string>
     <string name="receipt_cancel_title">Hủy bản nháp hóa đơn?</string>

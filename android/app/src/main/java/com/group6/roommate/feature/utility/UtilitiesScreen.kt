@@ -1,5 +1,6 @@
 package com.group6.roommate.feature.utility
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,9 +9,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +43,7 @@ import com.group6.roommate.ui.components.RmButton
 import com.group6.roommate.ui.components.RmButtonVariant
 import com.group6.roommate.ui.components.RmCard
 import com.group6.roommate.ui.components.RmSegmented
+import com.group6.roommate.ui.theme.RoomMateTheme
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -96,6 +100,11 @@ internal fun UtilitiesScreen(
                                 variant = RmButtonVariant.Secondary,
                             )
                         }
+                    }
+                }
+                if (history.items.isNotEmpty()) {
+                    item(key = "usage-chart") {
+                        UtilityBarChartCard(history.items.take(6).reversed(), kind)
                     }
                 }
                 item {
@@ -306,3 +315,54 @@ internal fun UtilityRetry(message: UiText, retry: () -> Unit) {
 }
 
 internal fun monthLabel(period: String): String = LocalDate.parse(period).format(DateTimeFormatter.ofPattern("MM/yyyy"))
+
+@Composable
+private fun UtilityBarChartCard(readings: List<MeterReading>, kind: UtilityKind) {
+    val maxUsage = readings.maxOfOrNull { it.usage }?.takeIf { it > 0.0 } ?: 1.0
+    val scheme = MaterialTheme.colorScheme
+    val colors = RoomMateTheme.colors
+    val softPrimary = scheme.primary.copy(alpha = if (colors.isDark) 0.22f else 0.14f)
+    val unit = stringResource(kind.unit())
+    RmCard(Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(stringResource(R.string.utility_latest), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(unit, color = colors.textSecondary, style = MaterialTheme.typography.bodySmall)
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().height(132.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                readings.forEachIndexed { index, reading ->
+                    val isLatest = index == readings.lastIndex
+                    val barHeight = ((reading.usage / maxUsage).coerceIn(0.0, 1.0) * 86.0).coerceAtLeast(4.0).dp
+                    val shortMonth = runCatching { "T${LocalDate.parse(reading.periodStart).monthValue}" }.getOrDefault(reading.periodStart)
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.Bottom),
+                    ) {
+                        Text(
+                            displayQuantity(reading.usage),
+                            color = colors.textSecondary,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(barHeight)
+                                .background(
+                                    color = if (isLatest) scheme.primary else softPrimary,
+                                    shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 4.dp, bottomEnd = 4.dp),
+                                ),
+                        )
+                        Text(shortMonth, color = colors.textSecondary, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+        }
+    }
+}
