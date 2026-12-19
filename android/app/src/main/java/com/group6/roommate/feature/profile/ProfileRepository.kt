@@ -4,6 +4,7 @@ import com.group6.roommate.core.auth.SkipSession
 import com.group6.roommate.core.auth.TokenStore
 import com.group6.roommate.core.network.ApiCall
 import com.group6.roommate.core.network.ApiResult
+import com.group6.roommate.feature.notification.DeviceRegistration
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -51,6 +52,7 @@ internal class ProfileRepository @Inject constructor(
     retrofit: Retrofit,
     private val apiCall: ApiCall,
     private val tokens: TokenStore,
+    private val devices: DeviceRegistration,
 ) {
     private val api = retrofit.create(ProfileApi::class.java)
     private var sessionId: String? = null
@@ -75,6 +77,8 @@ internal class ProfileRepository @Inject constructor(
      * even when the server cannot be reached, so the user is never stuck signed in.
      */
     suspend fun logout() {
+        // While still signed in, so this phone stops getting the user's pushes.
+        devices.unregister()
         tokens.current()?.let { session ->
             apiCall { api.logout(LogoutInput(session.refreshToken)) }
         }
