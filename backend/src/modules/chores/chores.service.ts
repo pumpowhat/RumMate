@@ -19,6 +19,7 @@ import { chores } from '../../database/schema/household.js';
 import { users } from '../../database/schema/identity.js';
 import { roomMembers, rooms } from '../../database/schema/rooms.js';
 import { ChatGateway } from '../chat/chat.gateway.js';
+import { FileUrlSigner } from '../files/file-url-signer.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import type {
   ChoreDto,
@@ -53,6 +54,7 @@ export class ChoresService {
     @Inject(ChatGateway) private readonly events: ChatGateway,
     @Inject(NotificationsService)
     private readonly notifications: NotificationsService,
+    @Inject(FileUrlSigner) private readonly fileUrls: FileUrlSigner,
   ) {}
 
   async list(
@@ -74,7 +76,9 @@ export class ChoresService {
       )
       .orderBy(asc(chores.dueAt), asc(chores.id))
       .limit(limit + 1);
-    const items = rows.slice(0, limit).map(toChore);
+    const items = rows
+      .slice(0, limit)
+      .map((row) => toChore(row, this.fileUrls));
     const last = items.at(-1);
     return {
       items,
@@ -206,6 +210,7 @@ export class ChoresService {
         assigneeId: roomMembers.id,
         assigneeName: users.displayName,
         assigneeAvatar: users.avatarUrl,
+        assigneeAvatarFileId: users.avatarFileId,
       })
       .from(chores)
       .leftJoin(roomMembers, eq(roomMembers.id, chores.assigneeMemberId))
@@ -217,7 +222,7 @@ export class ChoresService {
       and(visible(roomId), eq(chores.id, id)),
     );
     if (!row) throw new NotFoundException('Chore not found');
-    return toChore(row);
+    return toChore(row, this.fileUrls);
   }
 
   private async lockChore(tx: Transaction, roomId: string, id: string) {
@@ -276,21 +281,33 @@ export class ChoresService {
   }
 }
 
-function toChore({
-  assigneeId,
-  assigneeName,
-  assigneeAvatar,
-  ...chore
-}: Omit<ChoreDto, 'assignee'> & {
-  assigneeId: string | null;
-  assigneeName: string | null;
-  assigneeAvatar: string | null;
-}): ChoreDto {
+function toChore(
+  {
+    assigneeId,
+    assigneeName,
+    assigneeAvatar,
+    assigneeAvatarFileId,
+    ...chore
+  }: Omit<ChoreDto, 'assignee'> & {
+    assigneeId: string | null;
+    assigneeName: string | null;
+    assigneeAvatar: string | null;
+    assigneeAvatarFileId: string | null;
+  },
+  fileUrls: FileUrlSigner,
+): ChoreDto {
   return {
     ...chore,
     assignee:
       assigneeId && assigneeName !== null
-        ? { id: assigneeId, name: assigneeName, avatarUrl: assigneeAvatar }
+        ? {
+            id: assigneeId,
+            name: assigneeName,
+            avatarUrl: fileUrls.resolveAvatarUrl(
+              assigneeAvatarFileId,
+              assigneeAvatar,
+            ),
+          }
         : null,
   };
 }

@@ -17,6 +17,7 @@ import type { Database, Transaction } from '../../database/database.types.js';
 import { users } from '../../database/schema/identity.js';
 import { roomMembers, rooms } from '../../database/schema/rooms.js';
 import { absences } from '../../database/schema/stays.js';
+import { FileUrlSigner } from '../files/file-url-signer.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import type {
   AbsenceResponseDto,
@@ -58,6 +59,7 @@ export class AbsencesService {
     @Inject(StaysService) private readonly stays: StaysService,
     @Inject(NotificationsService)
     private readonly notifications: NotificationsService,
+    @Inject(FileUrlSigner) private readonly fileUrls: FileUrlSigner,
   ) {}
 
   async create(
@@ -165,7 +167,7 @@ export class AbsencesService {
     const page = rows.slice(0, query.limit);
     const last = page.at(-1);
     return {
-      items: page.map(toResponse),
+      items: page.map((row) => toResponse(row, this.fileUrls)),
       nextCursor:
         rows.length > query.limit && last
           ? encodeCursor({ createdAt: last.requestedAtText, id: last.id })
@@ -267,7 +269,7 @@ export class AbsencesService {
       and(eq(absences.id, id), eq(absences.roomId, roomId)),
     );
     if (!row) throw new NotFoundException('Absence not found');
-    return toResponse(row);
+    return toResponse(row, this.fileUrls);
   }
 
   private select() {
@@ -278,6 +280,7 @@ export class AbsencesService {
         userId: roomMembers.userId,
         displayName: users.displayName,
         avatarUrl: users.avatarUrl,
+        avatarFileId: users.avatarFileId,
         startDate: absences.startDate,
         endDate: absences.endDate,
         reason: absences.reason,
@@ -298,11 +301,29 @@ export class AbsencesService {
 
 type AbsenceRow = Awaited<ReturnType<AbsencesService['select']>>[number];
 
-function toResponse(row: AbsenceRow): AbsenceResponseDto {
-  const { memberId, userId, displayName, avatarUrl, requestedAtText, ...rest } =
-    row;
+function toResponse(
+  row: AbsenceRow,
+  fileUrls: FileUrlSigner,
+): AbsenceResponseDto {
+  const {
+    memberId,
+    userId,
+    displayName,
+    avatarUrl,
+    avatarFileId,
+    requestedAtText,
+    ...rest
+  } = row;
   void requestedAtText;
-  return { ...rest, member: { id: memberId, userId, displayName, avatarUrl } };
+  return {
+    ...rest,
+    member: {
+      id: memberId,
+      userId,
+      displayName,
+      avatarUrl: fileUrls.resolveAvatarUrl(avatarFileId, avatarUrl),
+    },
+  };
 }
 
 /** `24/12 – 26/12` for notification text. */

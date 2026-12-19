@@ -1,5 +1,6 @@
 import {
   ForbiddenException,
+  Inject,
   Injectable,
   UnprocessableEntityException,
 } from '@nestjs/common';
@@ -10,6 +11,7 @@ import type { Database, Transaction } from '../../database/database.types.js';
 import { users } from '../../database/schema/identity.js';
 import { roomMembers } from '../../database/schema/rooms.js';
 import { absences } from '../../database/schema/stays.js';
+import { FileUrlSigner } from '../files/file-url-signer.js';
 import type {
   CalendarAbsenceDto,
   MoveInResponseDto,
@@ -42,7 +44,10 @@ export const stayStartSql = sql<string>`coalesce(${roomMembers.moveInOn}, (${roo
  */
 @Injectable()
 export class StaysService {
-  constructor(@InjectDrizzle() private readonly db: Database) {}
+  constructor(
+    @InjectDrizzle() private readonly db: Database,
+    @Inject(FileUrlSigner) private readonly fileUrls: FileUrlSigner,
+  ) {}
 
   /** Active members among `memberIds`, with the first day of their stay. */
   async activeStayStarts(
@@ -160,6 +165,7 @@ export class StaysService {
         userId: roomMembers.userId,
         displayName: users.displayName,
         avatarUrl: users.avatarUrl,
+        avatarFileId: users.avatarFileId,
         stayStart: stayStartSql,
       })
       .from(roomMembers)
@@ -182,16 +188,24 @@ export class StaysService {
     return {
       month,
       ...period,
-      members: members.map(({ stayStart, ...member }) => {
-        const list = away.get(member.id) ?? [];
-        const approved = list.filter((a) => a.status === 'APPROVED');
-        return {
-          member,
-          stayStart,
-          presentDays: presentDays(period, stayStart, approved.map(toRange)),
-          absences: list,
-        };
-      }),
+      members: members.map(
+        ({ stayStart, avatarFileId, avatarUrl, ...member }) => {
+          const list = away.get(member.id) ?? [];
+          const approved = list.filter((a) => a.status === 'APPROVED');
+          return {
+            member: {
+              ...member,
+              avatarUrl: this.fileUrls.resolveAvatarUrl(
+                avatarFileId,
+                avatarUrl,
+              ),
+            },
+            stayStart,
+            presentDays: presentDays(period, stayStart, approved.map(toRange)),
+            absences: list,
+          };
+        },
+      ),
     };
   }
 

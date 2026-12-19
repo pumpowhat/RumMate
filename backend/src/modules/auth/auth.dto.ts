@@ -1,12 +1,14 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
   IsEmail,
   IsString,
+  IsUUID,
   Matches,
   MaxLength,
   MinLength,
   NotContains,
+  ValidateIf,
 } from 'class-validator';
 
 export function normalizeEmail(email: string): string {
@@ -102,4 +104,24 @@ export class MeDto {
 
   @ApiProperty({ enum: ['USER', 'ADMIN'] })
   systemRole!: 'USER' | 'ADMIN';
+}
+
+export class UpdateMeDto {
+  @ApiPropertyOptional({ type: String, minLength: 1, maxLength: 50 })
+  @ValidateIf((_object, value: unknown) => value !== undefined)
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
+  @MinLength(1)
+  @MaxLength(50)
+  @NotContains('\0', {
+    message: 'displayName contains an invalid character',
+  })
+  displayName?: string;
+
+  @ApiPropertyOptional({ type: String, format: 'uuid' })
+  @ValidateIf((_object, value: unknown) => value !== undefined)
+  @IsUUID()
+  avatarFileId?: string;
 }

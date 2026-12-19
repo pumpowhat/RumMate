@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  type AnyPgColumn,
   check,
   index,
   snakeCase,
@@ -16,6 +17,7 @@ import {
   systemRole,
   userStatus,
 } from './enums.js';
+import { files } from './files.js';
 
 /** README §6.1 (F1). Owner: Nhật. */
 
@@ -28,6 +30,9 @@ export const users = snakeCase.table(
     googleSub: text().unique(),
     displayName: text().notNull(),
     avatarUrl: text(),
+    avatarFileId: uuid().references((): AnyPgColumn => files.id, {
+      onDelete: 'set null',
+    }),
     systemRole: systemRole().notNull().default('USER'),
     status: userStatus().notNull().default('ACTIVE'),
     emailVerifiedAt: timestamptz(),
