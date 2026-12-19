@@ -39,6 +39,7 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -85,7 +86,9 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.group6.roommate.R
 import com.group6.roommate.core.util.formatVnd
+import com.group6.roommate.ui.components.MemberAvatar
 import com.group6.roommate.ui.navigation.RmRoutes
+import com.group6.roommate.ui.theme.ButtonBlue
 import com.group6.roommate.ui.theme.RoomMateTheme
 import java.io.File
 import java.io.IOException
@@ -344,9 +347,9 @@ private fun ChatComposer(
                     null -> Unit
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ChatQuickAction(R.string.chat_receipt, receipt, primary = true)
-                    ChatQuickAction(R.string.chat_new_expense, newExpense)
-                    ChatQuickAction(R.string.chat_create_poll, poll)
+                    ChatQuickAction(R.string.chat_receipt, R.drawable.ic_camera, receipt, primary = true)
+                    ChatQuickAction(R.string.chat_new_expense, R.drawable.ic_room_add, newExpense)
+                    ChatQuickAction(R.string.chat_create_poll, R.drawable.ic_chat_poll, poll)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box {
@@ -388,9 +391,15 @@ private fun ChatComposer(
                     FilledIconButton(
                         onClick = send,
                         enabled = draft.isNotBlank() && !state.sending,
-                        modifier = Modifier.size(48.dp).semantics { contentDescription = sendLabel },
+                        modifier = Modifier.size(44.dp).semantics { contentDescription = sendLabel },
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = ButtonBlue,
+                            contentColor = Color.White,
+                            disabledContainerColor = RoomMateTheme.colors.textSecondary.copy(alpha = 0.35f),
+                            disabledContentColor = Color.White.copy(alpha = 0.8f),
+                        ),
                     ) {
-                        Text("↑", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Icon(painterResource(R.drawable.ic_arrow_up), contentDescription = null, modifier = Modifier.size(20.dp))
                     }
                 }
             }
@@ -399,16 +408,24 @@ private fun ChatComposer(
 }
 
 @Composable
-private fun ChatQuickAction(label: Int, onClick: () -> Unit, primary: Boolean = false) {
+private fun ChatQuickAction(label: Int, icon: Int, onClick: () -> Unit, primary: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     AssistChip(
         onClick = onClick,
-        label = { Text(stringResource(label), maxLines = 1) },
+        leadingIcon = {
+            Icon(
+                painterResource(icon),
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+            )
+        },
+        label = { Text(stringResource(label), maxLines = 1, fontWeight = FontWeight.SemiBold) },
         shape = CircleShape,
         border = null,
         colors = AssistChipDefaults.assistChipColors(
-            containerColor = if (primary) colors.primary else colors.surface,
-            labelColor = if (primary) colors.onPrimary else colors.onSurface,
+            containerColor = if (primary) ButtonBlue else colors.surface,
+            labelColor = if (primary) Color.White else colors.onSurface,
+            leadingIconContentColor = if (primary) Color.White else colors.onSurface,
         ),
     )
 }
@@ -426,17 +443,29 @@ private fun PinnedMessageBar(message: PinnedChatMessage, enabled: Boolean, onCli
         onClick = onClick,
         enabled = enabled,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-        shape = RoundedCornerShape(16.dp),
-        color = colors.primary.copy(alpha = 0.12f),
+        shape = RoundedCornerShape(14.dp),
+        color = colors.surface,
         contentColor = colors.onSurface,
     ) {
-        Text(
-            stringResource(R.string.chat_pin_banner, text),
-            Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 13.dp),
-            style = MaterialTheme.typography.bodyMedium,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Row(
+            modifier = Modifier.heightIn(min = 44.dp).padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_announcement_pin),
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                tint = colors.primary,
+            )
+            Text(
+                stringResource(R.string.chat_pin_banner, text),
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -494,33 +523,63 @@ private fun ChatSeen(readers: List<ChatReader>) {
 
 @Composable
 private fun ChatAvatar(name: String, url: String?, modifier: Modifier, announceName: Boolean = false) {
-    val color = MaterialTheme.colorScheme.primary
-    val description = name.takeIf { announceName }
-    Box(
-        modifier.clip(CircleShape).background(color.copy(alpha = 0.14f)).semantics { description?.let { contentDescription = it } },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(name.trim().take(1).uppercase(), color = color, style = MaterialTheme.typography.labelSmall)
-        if (!url.isNullOrBlank()) {
-            AsyncImage(model = url, contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-        }
-    }
+    MemberAvatar(name = name, modifier = modifier, avatarUrl = url, size = 28.dp, announceName = announceName)
 }
 
 @Composable
-private fun ChatExpenseCard(expense: ChatExpense) {
-    val colors = MaterialTheme.colorScheme
-    Column(
-        Modifier.fillMaxWidth().background(colors.surface).padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+private fun ChatExpenseCard(expense: ChatExpense, shape: RoundedCornerShape) {
+    val scheme = MaterialTheme.colorScheme
+    val colors = RoomMateTheme.colors
+    val greenAlpha = if (colors.isDark) 0.18f else 0.12f
+    Surface(
+        modifier = Modifier.width(252.dp),
+        shape = shape,
+        color = scheme.surface,
+        border = BorderStroke(1.dp, colors.separator),
     ) {
-        Text(expense.title, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
-        Text(formatVnd(expense.amount), style = MaterialTheme.typography.titleLarge, color = RoomMateTheme.colors.success)
-        Text(
-            stringResource(R.string.chat_expense_payer, expense.payerName),
-            style = MaterialTheme.typography.labelMedium,
-            color = RoomMateTheme.colors.textSecondary,
-        )
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_receipt),
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = scheme.primary,
+                )
+                Text(
+                    stringResource(R.string.chat_expense_badge),
+                    color = scheme.primary,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            Text(expense.title, style = MaterialTheme.typography.titleMedium, color = scheme.onSurface, fontWeight = FontWeight.SemiBold)
+            Text(
+                formatVnd(expense.amount),
+                style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
+                color = scheme.onSurface,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                stringResource(R.string.chat_expense_payer, expense.payerName),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary,
+            )
+            HorizontalDivider(color = colors.separator, thickness = 0.5.dp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Surface(shape = CircleShape, color = colors.success.copy(alpha = greenAlpha)) {
+                    Text(
+                        stringResource(R.string.chat_receipt_confirmed),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        color = colors.success,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -634,7 +693,7 @@ private fun ChatBubble(
     }
 
     val mine = message.isMine
-    val isCard = message.poll != null || message.receipt != null
+    val isCard = message.expense != null || message.poll != null || message.receipt != null
     val radius = 18.dp
     val shape = RoundedCornerShape(
         topStart = radius,
@@ -677,12 +736,12 @@ private fun ChatBubble(
                 if (!content.isNullOrBlank()) {
                     Text(
                         content,
-                        Modifier.background(if (mine) theme.primary else theme.surface, shape).padding(horizontal = 14.dp, vertical = 9.dp),
-                        color = if (mine) theme.onPrimary else theme.onSurface,
+                        Modifier.background(if (mine) ButtonBlue else theme.surface, shape).padding(horizontal = 14.dp, vertical = 9.dp),
+                        color = if (mine) Color.White else theme.onSurface,
                         style = MaterialTheme.typography.bodyLarge,
                     )
                 }
-                message.expense?.let { ChatExpenseCard(it) }
+                message.expense?.let { ChatExpenseCard(it, shape) }
                 message.poll?.let { ChatPollCard(it, shape) }
                 message.receipt?.let { ChatReceiptCard(it, loadPhoto, shape) }
                 if (message.type == "EXPENSE_CARD" && message.expense == null) {

@@ -42,10 +42,13 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.group6.roommate.R
 import com.group6.roommate.core.util.formatVnd
+import com.group6.roommate.ui.components.MemberAvatar
 import com.group6.roommate.ui.components.RmButton
 import com.group6.roommate.ui.components.RmButtonVariant
 import com.group6.roommate.ui.components.RmListGroup
 import com.group6.roommate.ui.components.RmListRow
+import com.group6.roommate.ui.components.RmMascot
+import com.group6.roommate.ui.components.RumMood
 import com.group6.roommate.ui.navigation.RoomPageColumn
 import com.group6.roommate.ui.theme.RoomMateTheme
 import kotlin.math.abs
@@ -117,16 +120,31 @@ private fun MyBalanceHero(balances: Balances, transfers: List<SuggestedTransfer>
         net == 0L -> stringResource(R.string.balance_caption_settled)
         else -> null
     }
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(stringResource(label), color = RoomMateTheme.colors.textSecondary, style = MaterialTheme.typography.bodyMedium)
-            Text(
-                formatVnd(net, showPositiveSign = true),
-                color = balanceColor(net),
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-            )
-            caption?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+    val mood = when {
+        net < 0 -> RumMood.Debt
+        net > 0 -> RumMood.Hello
+        else -> RumMood.Settled
+    }
+    val elevation = if (RoomMateTheme.colors.isDark) 0.dp else 2.dp
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), shadowElevation = elevation) {
+        Row(
+            Modifier.padding(18.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RmMascot(mood = mood, size = 84.dp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(stringResource(label), color = RoomMateTheme.colors.textSecondary, style = MaterialTheme.typography.bodySmall)
+                Text(
+                    formatVnd(net, showPositiveSign = true),
+                    color = balanceColor(net),
+                    style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.Bold,
+                )
+                caption?.let {
+                    Text(it, color = RoomMateTheme.colors.textSecondary, style = MaterialTheme.typography.bodySmall)
+                }
+            }
         }
     }
 }
@@ -239,24 +257,15 @@ private fun TransferRow(
                 stringResource(R.string.payment_pay_action),
                 { onPay(transfer.to.memberId, transfer.to.displayName, transfer.amount) },
                 Modifier.semantics { contentDescription = payDescription },
-                variant = RmButtonVariant.Secondary,
+                variant = RmButtonVariant.Primary,
             )
         }
     }
 }
 
 @Composable
-internal fun MemberInitial(name: String) {
-    Box(
-        Modifier.size(32.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f), CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            name.trim().firstOrNull()?.uppercase() ?: "?",
-            color = MaterialTheme.colorScheme.primary,
-            style = MaterialTheme.typography.labelLarge,
-        )
-    }
+internal fun MemberInitial(name: String, size: androidx.compose.ui.unit.Dp = 32.dp) {
+    MemberAvatar(name = name, size = size)
 }
 
 @Composable

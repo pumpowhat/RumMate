@@ -4,13 +4,20 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,13 +28,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import coil.compose.AsyncImage
 import com.group6.roommate.R
@@ -37,6 +53,7 @@ import com.group6.roommate.feature.stay.RoomZone
 import com.group6.roommate.ui.components.RmButton
 import com.group6.roommate.ui.components.RmButtonVariant
 import com.group6.roommate.ui.components.RmCard
+import com.group6.roommate.ui.components.RmListGroup
 import com.group6.roommate.ui.components.RmTextField
 import com.group6.roommate.ui.navigation.RoomPageColumn
 import com.group6.roommate.ui.theme.RoomMateTheme
@@ -82,6 +99,8 @@ internal fun ExpenseFormScreen(
 private fun ExpenseForm(state: ExpenseFormState, model: ExpenseFormViewModel) {
     var pickingDate by rememberSaveable { mutableStateOf(false) }
     val enabled = !state.saving
+    val scheme = MaterialTheme.colorScheme
+    val colors = RoomMateTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (state.receiptFileId != null) {
             RmCard(Modifier.fillMaxWidth()) {
@@ -99,54 +118,110 @@ private fun ExpenseForm(state: ExpenseFormState, model: ExpenseFormViewModel) {
             }
         }
 
-        RmTextField(
-            state.amountText,
-            model::setAmount,
-            stringResource(R.string.expense_amount),
-            Modifier.fillMaxWidth(),
-            enabled = enabled && !state.amountFromMeter,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            containerColor = MaterialTheme.colorScheme.surface,
-            trailingContent = { Text("₫", color = RoomMateTheme.colors.textSecondary) },
-        )
-        state.amount?.let {
-            Text(formatVnd(it), color = RoomMateTheme.colors.textSecondary, style = MaterialTheme.typography.bodySmall)
+        // Design hero amount input: centered 44sp Bold + ₫ suffix.
+        val amountLabel = stringResource(R.string.expense_amount)
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(amountLabel, color = colors.textSecondary, style = MaterialTheme.typography.bodySmall)
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                BasicTextField(
+                    value = state.amountText,
+                    onValueChange = model::setAmount,
+                    enabled = enabled && !state.amountFromMeter,
+                    singleLine = true,
+                    modifier = Modifier.widthIn(min = 120.dp, max = 260.dp).semantics { contentDescription = amountLabel },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    cursorBrush = SolidColor(scheme.primary),
+                    textStyle = MaterialTheme.typography.displayLarge.copy(
+                        fontSize = 42.sp,
+                        lineHeight = 48.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.03f).em,
+                        fontFeatureSettings = "tnum",
+                        textAlign = TextAlign.Center,
+                        color = scheme.onSurface.copy(alpha = if (enabled && !state.amountFromMeter) 1f else 0.55f),
+                    ),
+                    decorationBox = { inner ->
+                        Box(contentAlignment = Alignment.Center) {
+                            if (state.amountText.isEmpty()) {
+                                Text(
+                                    "0",
+                                    style = MaterialTheme.typography.displayLarge.copy(
+                                        fontSize = 42.sp,
+                                        lineHeight = 48.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.textSecondary.copy(alpha = 0.45f),
+                                    ),
+                                )
+                            }
+                            inner()
+                        }
+                    },
+                )
+                Text(
+                    "₫",
+                    modifier = Modifier.padding(bottom = 5.dp),
+                    color = colors.textSecondary,
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            state.amount?.let {
+                Text(formatVnd(it), color = colors.textSecondary, style = MaterialTheme.typography.bodySmall)
+            }
+            if (state.amountFromMeter) {
+                Text(
+                    stringResource(R.string.expense_amount_from_meter),
+                    color = colors.textSecondary,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
         }
-        if (state.amountFromMeter) {
-            Text(
-                stringResource(R.string.expense_amount_from_meter),
-                color = RoomMateTheme.colors.textSecondary,
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-        // Save sits at the bottom of a long form, so a missing title scrolls back up to its error.
+
+        // Grouped card matching the design's white inset-grouped details section.
         val titleView = remember { BringIntoViewRequester() }
         LaunchedEffect(state.titleMissing) { if (state.titleMissing) titleView.bringIntoView() }
-        RmTextField(
-            state.title,
-            model::setTitle,
-            stringResource(R.string.expense_title),
-            Modifier.fillMaxWidth().bringIntoViewRequester(titleView),
-            error = if (state.titleMissing) stringResource(R.string.expense_title_required) else null,
-            enabled = enabled,
-            placeholder = stringResource(R.string.expense_title_hint),
-            containerColor = MaterialTheme.colorScheme.surface,
-        )
-        PayerPicker(state, enabled, model::setPayer)
-
-        ExpenseCategoryChips(state.category, enabled, onSelect = model::setCategory)
-
-        ExpenseFieldLabel(R.string.expense_spent_on)
-        ExpenseFieldButton(state.spentOn.format(expenseDate), enabled) { pickingDate = true }
-
-        RmTextField(
-            state.note,
-            model::setNote,
-            stringResource(R.string.expense_note),
-            Modifier.fillMaxWidth(),
-            enabled = enabled,
-            containerColor = MaterialTheme.colorScheme.surface,
-        )
+        RmListGroup {
+            RmTextField(
+                state.title,
+                model::setTitle,
+                stringResource(R.string.expense_title),
+                Modifier.padding(horizontal = 16.dp, vertical = 8.dp).bringIntoViewRequester(titleView),
+                error = if (state.titleMissing) stringResource(R.string.expense_title_required) else null,
+                enabled = enabled,
+                placeholder = stringResource(R.string.expense_title_hint),
+                containerColor = scheme.surface,
+                grouped = true,
+            )
+            HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.separator, thickness = 0.5.dp)
+            PayerPickerRow(state, enabled, model::setPayer)
+            HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.separator, thickness = 0.5.dp)
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                ExpenseCategoryChips(state.category, enabled, onSelect = model::setCategory)
+            }
+            HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.separator, thickness = 0.5.dp)
+            ExpenseFieldButton(
+                text = "${stringResource(R.string.expense_spent_on)}: ${state.spentOn.format(expenseDate)}",
+                enabled = enabled,
+                trailingChevron = true,
+            ) { pickingDate = true }
+            HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.separator, thickness = 0.5.dp)
+            RmTextField(
+                state.note,
+                model::setNote,
+                stringResource(R.string.expense_note),
+                Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                enabled = enabled,
+                containerColor = scheme.surface,
+                grouped = true,
+            )
+        }
 
         SplitEditorSection(
             members = state.members,
@@ -188,12 +263,16 @@ private fun ExpenseForm(state: ExpenseFormState, model: ExpenseFormViewModel) {
 }
 
 @Composable
-private fun PayerPicker(state: ExpenseFormState, enabled: Boolean, onPick: (String) -> Unit) {
+private fun PayerPickerRow(state: ExpenseFormState, enabled: Boolean, onPick: (String) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
-    ExpenseFieldLabel(R.string.expense_payer)
+    val payer = state.members.firstOrNull { it.id == state.payerId }
+    val value = payer?.let { expenseMemberName(state.myMemberId, it) }.orEmpty()
     Box {
-        val payer = state.members.firstOrNull { it.id == state.payerId }
-        ExpenseFieldButton(payer?.let { expenseMemberName(state.myMemberId, it) }.orEmpty(), enabled) { open = true }
+        ExpenseFieldButton(
+            text = "${stringResource(R.string.expense_payer)}: $value",
+            enabled = enabled,
+            trailingChevron = true,
+        ) { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             state.members.forEach { member ->
                 DropdownMenuItem(

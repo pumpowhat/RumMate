@@ -113,13 +113,28 @@ internal fun RoomScreen(
 private fun RoomSettings(themeMode: ThemeMode, onThemeModeChange: (ThemeMode) -> Unit, open: (RmRoutes.Feature) -> Unit) {
     val dark = themeMode.isDark(isSystemInDarkTheme())
     val explicitMode = if (dark) ThemeMode.Dark else ThemeMode.Light
+    val colors = RoomMateTheme.colors
+    val chevron: @Composable () -> Unit = {
+        Icon(
+            painterResource(R.drawable.ic_room_chevron),
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+            tint = colors.textSecondary,
+        )
+    }
     RmListGroup {
         listOf(
-            R.string.nav_invite to RmRoutes.Invite,
-            R.string.nav_member_permissions to RmRoutes.MemberPermissions,
-            R.string.nav_stay_calendar to RmRoutes.StayCalendar,
-        ).forEach { (label, route) ->
-            RmListRow(title = stringResource(label), onClick = { open(route) }, showDivider = true)
+            Triple(R.string.nav_invite, RmRoutes.Invite, R.drawable.ic_room_qr to colors.success),
+            Triple(R.string.nav_member_permissions, RmRoutes.MemberPermissions, R.drawable.ic_shield to ButtonBlue),
+            Triple(R.string.nav_stay_calendar, RmRoutes.StayCalendar, R.drawable.ic_calendar to colors.accent),
+        ).forEach { (label, route, badge) ->
+            RmListRow(
+                title = stringResource(label),
+                leading = { RoomSettingIcon(badge.first, badge.second) },
+                trailing = chevron,
+                onClick = { open(route) },
+                showDivider = true,
+            )
         }
         // Turning "follow system" off keeps the theme currently on screen.
         RoomSwitchRow(R.drawable.ic_nav_sun, ButtonBlue, R.string.room_system_theme, themeMode == ThemeMode.System) {

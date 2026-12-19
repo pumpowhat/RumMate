@@ -10,6 +10,10 @@
     <string name="expense_settle">Đối soát</string>
     <string name="expense_recent">GẦN ĐÂY</string>
     <string name="expense_other">KHÁC</string>
+    <string name="expense_tile_payment_sub">Xác nhận &amp; lịch sử</string>
+    <string name="expense_tile_utility_sub">Chỉ số &amp; đơn giá</string>
+    <string name="expense_tile_recurring_sub">Định kỳ &amp; quỹ chung</string>
+    <string name="expense_tile_report_sub">Biểu đồ · PDF / CSV</string>
     <string name="expense_empty">Chưa có khoản chi nào. Bấm “Thêm khoản chi” để ghi khoản đầu tiên.</string>
     <string name="expense_load_more">Xem thêm</string>
     <string name="expense_retry">Thử lại</string>

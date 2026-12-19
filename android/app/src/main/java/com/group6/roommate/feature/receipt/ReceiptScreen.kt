@@ -5,16 +5,27 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -31,6 +42,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -60,7 +73,9 @@ import com.group6.roommate.feature.stay.RoomZone
 import com.group6.roommate.ui.components.RmButton
 import com.group6.roommate.ui.components.RmButtonVariant
 import com.group6.roommate.ui.components.RmCard
+import com.group6.roommate.ui.components.RmMascot
 import com.group6.roommate.ui.components.RmTextField
+import com.group6.roommate.ui.components.RumMood
 import com.group6.roommate.ui.navigation.RoomPageColumn
 import com.group6.roommate.ui.theme.RoomMateTheme
 import java.io.File
@@ -149,6 +164,7 @@ internal fun ReceiptScreen(
                 state = current,
                 model = model,
                 onOpenExpense = onOpenExpense,
+                onManualFallback = { onManualFallback(current.draft.fileId) },
             )
         }
     }
@@ -182,29 +198,90 @@ private fun ReceiptPickPhotoCard(
 
 @Composable
 private fun ReceiptScanningCard(state: ReceiptStage.Scanning) {
-    RmCard(Modifier.fillMaxWidth()) {
-        Column(
-            Modifier.fillMaxWidth().padding(vertical = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+    val transition = rememberInfiniteTransition(label = "receiptScan")
+    val lineFraction by transition.animateFloat(
+        initialValue = 0.08f,
+        targetValue = 0.92f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(900, easing = CubicBezierEasing(0.45f, 0f, 0.55f, 1f)),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "scanLine",
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(220.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color(0xFF1C1C1E)),
+            contentAlignment = Alignment.Center,
         ) {
-            CircularProgressIndicator(Modifier.size(36.dp))
-            Text(
-                text = if (state.uploading) {
-                    val pct = (state.uploadProgress * 100).toInt().coerceIn(0, 100)
-                    stringResource(R.string.receipt_uploading, pct)
-                } else {
-                    stringResource(R.string.receipt_reading)
-                },
-                style = MaterialTheme.typography.titleMedium,
-                textAlign = TextAlign.Center,
-            )
-            if (!state.uploading) {
+            Surface(
+                modifier = Modifier.width(140.dp).height(164.dp),
+                shape = RoundedCornerShape(6.dp),
+                color = Color(0xFFFAFAF7),
+            ) {
+                Column(
+                    Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    repeat(5) { idx ->
+                        Box(
+                            Modifier
+                                .fillMaxWidth(if (idx == 3) 0.65f else 1f)
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(Color(0xFFD2D2D7)),
+                        )
+                    }
+                    Box(
+                        Modifier
+                            .padding(top = 12.dp)
+                            .fillMaxWidth()
+                            .height(10.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color(0xFF3395FF).copy(alpha = 0.35f)),
+                    )
+                }
+            }
+            Canvas(Modifier.fillMaxSize()) {
+                val y = size.height * lineFraction
+                drawLine(
+                    color = Color(0xFF3395FF).copy(alpha = 0.25f),
+                    start = Offset(size.width * 0.1f, y),
+                    end = Offset(size.width * 0.9f, y),
+                    strokeWidth = 14f,
+                )
+                drawLine(
+                    color = Color(0xFF3395FF),
+                    start = Offset(size.width * 0.1f, y),
+                    end = Offset(size.width * 0.9f, y),
+                    strokeWidth = 4f,
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            RmMascot(mood = RumMood.Scan, size = 64.dp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    text = if (state.uploading) {
+                        val pct = (state.uploadProgress * 100).toInt().coerceIn(0, 100)
+                        stringResource(R.string.receipt_uploading, pct)
+                    } else {
+                        stringResource(R.string.receipt_reading)
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
                 Text(
                     stringResource(R.string.receipt_reading_hint),
                     color = RoomMateTheme.colors.textSecondary,
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.bodySmall,
                 )
             }
         }
@@ -233,20 +310,40 @@ private fun ReceiptDraftContent(
     state: ReceiptStage.Draft,
     model: ReceiptViewModel,
     onOpenExpense: (String) -> Unit,
+    onManualFallback: () -> Unit,
 ) {
     var pickingDate by rememberSaveable { mutableStateOf(false) }
     var confirmingCancel by rememberSaveable { mutableStateOf(false) }
     val editable = state.editable
     val inputsEnabled = editable && !state.submitting
     val checkAgain = stringResource(R.string.receipt_check_again)
+    val confidence = state.draft.confidence
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ReceiptStatusPill(state.draft.status)
+        RmCard(Modifier.fillMaxWidth()) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                state.photoUrl?.let { url ->
+                    AsyncImage(
+                        model = url,
+                        contentDescription = stringResource(R.string.receipt_photo),
+                        modifier = Modifier.width(52.dp).height(68.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF1C1C1E)),
+                        contentScale = ContentScale.Crop,
+                    )
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(stringResource(R.string.receipt_done_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        stringResource(R.string.receipt_done_subtitle),
+                        color = RoomMateTheme.colors.textSecondary,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                ReceiptStatusPill(state.draft.status)
+            }
         }
 
         if (state.draft.status == ReceiptStatus.Draft && !state.draft.canEdit) {
@@ -293,7 +390,12 @@ private fun ReceiptDraftContent(
             enabled = inputsEnabled,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             containerColor = MaterialTheme.colorScheme.surface,
-            trailingContent = { Text("₫", color = RoomMateTheme.colors.textSecondary) },
+            trailingContent = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ConfidenceBadge(confidence.total)
+                    Text("₫", color = RoomMateTheme.colors.textSecondary)
+                }
+            },
         )
         state.amount?.let {
             Text(formatVnd(it), color = RoomMateTheme.colors.textSecondary, style = MaterialTheme.typography.bodySmall)
@@ -308,16 +410,31 @@ private fun ReceiptDraftContent(
             enabled = inputsEnabled,
             placeholder = stringResource(R.string.receipt_store_hint),
             containerColor = MaterialTheme.colorScheme.surface,
+            trailingContent = { ConfidenceBadge(confidence.store) },
         )
 
-        ExpenseFieldLabel(R.string.receipt_date)
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ExpenseFieldLabel(R.string.receipt_date)
+            ConfidenceBadge(confidence.date)
+        }
         ExpenseFieldButton(
             text = state.spentOn.format(expenseDate),
             enabled = inputsEnabled,
             warning = if (editable && state.dateLowConfidence) checkAgain else null,
+            trailingChevron = true,
             onClick = { pickingDate = true },
         )
 
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            ConfidenceBadge(confidence.category)
+        }
         ExpenseCategoryChips(
             selected = state.category,
             enabled = inputsEnabled,
@@ -360,6 +477,13 @@ private fun ReceiptDraftContent(
                 Modifier.fillMaxWidth(),
                 enabled = state.canConfirm,
                 loading = state.submitting,
+            )
+            RmButton(
+                stringResource(R.string.receipt_manual_entry),
+                onManualFallback,
+                Modifier.fillMaxWidth(),
+                variant = RmButtonVariant.Link,
+                enabled = !state.submitting,
             )
             RmButton(
                 stringResource(R.string.receipt_cancel),
@@ -449,6 +573,24 @@ private fun ReceiptStatusPill(status: ReceiptStatus) {
             Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
             color = foreground,
             style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+}
+
+@Composable
+private fun ConfidenceBadge(confidence: Double) {
+    if (confidence <= 0.0) return
+    val pct = (confidence * 100).toInt().coerceIn(0, 100)
+    val theme = RoomMateTheme.colors
+    val fg = if (confidence >= 0.8) theme.success else theme.warning
+    val alpha = if (theme.isDark) 0.18f else 0.12f
+    Surface(shape = RoundedCornerShape(6.dp), color = fg.copy(alpha = alpha)) {
+        Text(
+            stringResource(R.string.receipt_confidence_pct, pct),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            color = fg,
+            style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
         )
     }
