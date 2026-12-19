@@ -1,5 +1,6 @@
 package com.group6.roommate.feature.utility
 
+import android.content.ActivityNotFoundException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -32,14 +33,19 @@ import coil.compose.AsyncImage
 import com.group6.roommate.R
 import com.group6.roommate.core.network.ApiResult
 import com.group6.roommate.core.util.formatVnd
+import com.group6.roommate.feature.chat.chatCaptureDirectory
+import com.group6.roommate.feature.chat.chatCaptureUri
 import com.group6.roommate.feature.expense.UiText
 import com.group6.roommate.feature.stay.RoomZone
 import com.group6.roommate.ui.components.RmButton
 import com.group6.roommate.ui.components.RmButtonVariant
 import com.group6.roommate.ui.components.RmCard
 import com.group6.roommate.ui.navigation.RoomPageColumn
+import java.io.File
+import java.io.IOException
 import java.time.LocalDate
 import java.time.YearMonth
+import kotlin.math.roundToInt
 
 @Composable
 internal fun UtilityReadingScreen(
@@ -49,14 +55,66 @@ internal fun UtilityReadingScreen(
     onSaved: () -> Unit,
     model: UtilitiesViewModel = hiltViewModel(),
 ) {
-    val resolver = LocalContext.current.contentResolver
+    val context = LocalContext.current
+    val resolver = context.contentResolver
     val write by model.write.collectAsStateWithLifecycle()
+    val scanState by model.scan.collectAsStateWithLifecycle()
     var period by rememberSaveable { mutableStateOf(YearMonth.now(RoomZone).atDay(1).toString()) }
     var startOverride by rememberSaveable(period) { mutableStateOf<String?>(null) }
     var end by rememberSaveable { mutableStateOf("") }
     var photo by rememberSaveable { mutableStateOf<String?>(null) }
+    var captureName by rememberSaveable { mutableStateOf<String?>(null) }
+    var scanApplied by rememberSaveable { mutableStateOf(false) }
+    var cameraUnavailable by rememberSaveable { mutableStateOf(false) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) { photo = uri.toString(); model.clearError() }
+        if (uri != null) {
+            photo = uri.toString()
+            scanApplied = false
+            cameraUnavailable = false
+            model.clearScan()
+            model.clearError()
+        }
+    }
+    val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+        val capture = captureName?.let { File(chatCaptureDirectory(context), it) }
+        captureName = null
+        if (capture != null) {
+            if (success) {
+                photo = chatCaptureUri(context, capture).toString()
+                scanApplied = false
+                cameraUnavailable = false
+                model.clearScan()
+                model.clearError()
+            } else {
+                capture.delete()
+            }
+        }
+    }
+
+    fun launchCamera() {
+        try {
+            val directory = chatCaptureDirectory(context).apply { mkdirs() }
+            val file = File.createTempFile("meter-", ".jpg", directory)
+            captureName = file.name
+            cameraUnavailable = false
+            takePhoto.launch(chatCaptureUri(context, file))
+        } catch (_: ActivityNotFoundException) {
+            captureName?.let { File(chatCaptureDirectory(context), it).delete() }
+            captureName = null
+            cameraUnavailable = true
+        } catch (_: IOException) {
+            captureName = null
+            cameraUnavailable = true
+        }
+    }
+
+    val doneScan = (scanState as? MeterScanState.Done)?.takeIf { it.uri == photo }
+    LaunchedEffect(doneScan) {
+        if (doneScan != null && !scanApplied) {
+            end = inputValue(doneScan.scan.reading)
+            scanApplied = true
+            model.clearError()
+        }
     }
     val key = UtilityRoomKind(roomId, kind)
     val historyState by model.history.collectAsStateWithLifecycle()
@@ -121,6 +179,28 @@ internal fun UtilityReadingScreen(
                     { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                     variant = RmButtonVariant.Secondary, enabled = !write.busy,
                 )
+                RmButton(
+                    stringResource(R.string.utility_take_photo),
+                    ::launchCamera,
+                    variant = RmButtonVariant.Secondary, enabled = !write.busy,
+                )
+            }
+            if (cameraUnavailable) UtilityError(UiText(R.string.utility_camera_unavailable))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                RmButton(
+                    stringResource(R.string.utility_scan_meter),
+                    {
+                        val uri = photo
+                        if (uri != null) {
+                            scanApplied = false
+                            model.clearError()
+                            model.scanReading(roomId, resolver, uri.toUri(), kind, period)
+                        }
+                    },
+                    variant = RmButtonVariant.Secondary,
+                    enabled = photo != null && !write.busy && scanState !is MeterScanState.Scanning,
+                    loading = scanState is MeterScanState.Scanning,
+                )
                 photo?.let {
                     AsyncImage(
                         it.toUri(), stringResource(R.string.utility_meter_photo),
@@ -128,6 +208,8 @@ internal fun UtilityReadingScreen(
                     )
                 }
             }
+            if (doneScan != null) MeterOcrCard(doneScan.scan)
+            else if (scanState is MeterScanState.Failed) UtilityError((scanState as MeterScanState.Failed).message)
             if (input != null && previewResult == null) {
                 CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
             }
@@ -156,6 +238,36 @@ internal fun UtilityReadingScreen(
                 enabled = input != null && quote != null && photo != null,
                 loading = write.busy,
             )
+        }
+    }
+}
+
+@Composable
+private fun MeterOcrCard(scan: MeterScan) {
+    val confidencePercent = (scan.confidence * 100.0).roundToInt().coerceIn(0, 100)
+    RmCard(Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                stringResource(R.string.utility_ocr_result, inputValue(scan.reading), confidencePercent),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+            )
+            scan.warnings.forEach { warning ->
+                val textId = when (warning) {
+                    "LOW_CONFIDENCE" -> R.string.utility_ocr_low_confidence
+                    "KIND_MISMATCH" -> R.string.utility_ocr_kind_mismatch
+                    "BELOW_PREVIOUS" -> R.string.utility_ocr_below_previous
+                    "UNUSUAL_SPIKE" -> R.string.utility_ocr_unusual_spike
+                    else -> null
+                }
+                if (textId != null) {
+                    Text(
+                        stringResource(textId),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
         }
     }
 }
