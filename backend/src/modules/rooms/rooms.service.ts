@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   ConflictException,
+  Inject,
   Injectable,
   NotFoundException,
   UnprocessableEntityException,
@@ -14,13 +15,17 @@ import { PERMISSIONS } from '../../database/schema/enums.js';
 import { memberBalances, roomFunds } from '../../database/schema/finance.js';
 import { users } from '../../database/schema/identity.js';
 import { roomMembers, rooms } from '../../database/schema/rooms.js';
+import { FileUrlSigner } from '../files/file-url-signer.js';
 import { insertInvite } from '../invites/invite-queries.js';
 import { lockOwnedRoom } from './room-lock.js';
 import type { CreateRoomDto, UpdateRoomDto } from './rooms.dto.js';
 
 @Injectable()
 export class RoomsService {
-  constructor(@InjectDrizzle() private readonly db: Database) {}
+  constructor(
+    @InjectDrizzle() private readonly db: Database,
+    @Inject(FileUrlSigner) private readonly fileUrls: FileUrlSigner,
+  ) {}
 
   create(userId: string, { name, address, maxMembers }: CreateRoomDto) {
     return this.db.transaction(async (tx) => {
@@ -88,6 +93,7 @@ export class RoomsService {
           userId: users.id,
           displayName: users.displayName,
           avatarUrl: users.avatarUrl,
+          avatarFileId: users.avatarFileId,
         },
         memberCount: this.db.$count(
           roomMembers,
@@ -103,9 +109,13 @@ export class RoomsService {
       .where(and(eq(rooms.id, roomId), eq(rooms.status, 'ACTIVE')));
 
     if (!result) throw new NotFoundException('Room not found');
+    const { avatarFileId, avatarUrl, ...owner } = result.owner;
     return {
       ...result.room,
-      owner: result.owner,
+      owner: {
+        ...owner,
+        avatarUrl: this.fileUrls.resolveAvatarUrl(avatarFileId, avatarUrl),
+      },
       memberCount: result.memberCount,
     };
   }

@@ -3,6 +3,9 @@ import { getDrizzleToken } from '@nestjs/drizzle';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import { randomUUID } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { and, eq, inArray } from 'drizzle-orm';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
@@ -21,11 +24,21 @@ import {
   utilityTariffs,
 } from '../src/database/schema/index.js';
 import { currentLocalMonth } from '../src/modules/stays/stay-days.js';
+import {
+  METER_READER,
+  type MeterReader,
+} from '../src/modules/utilities/meter-reader.js';
+
+const png = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jvZkAAAAASUVORK5CYII=',
+  'base64',
+);
 
 describe('Utilities (PostgreSQL e2e)', () => {
   let app: INestApplication<App>;
   let db: Database;
   let jwt: JwtService;
+  let dir: string;
   let room: string;
   let otherRoom: string;
   let photo: string;
@@ -33,8 +46,14 @@ describe('Utilities (PostgreSQL e2e)', () => {
   let residentMember: string;
   const owner = randomUUID();
   const resident = randomUUID();
+  const outsider = randomUUID();
   const ownerToken = () => jwt.sign({ sub: owner, role: 'USER' });
   const residentToken = () => jwt.sign({ sub: resident, role: 'USER' });
+  const outsiderToken = () => jwt.sign({ sub: outsider, role: 'USER' });
+  const readerMock = vi.fn<MeterReader['read']>();
+  const fakeReader: MeterReader = {
+    read: (input) => readerMock(input),
+  };
   const http = () => request(app.getHttpServer());
   const route = (path: string, roomId = room) =>
     `/api/v1/rooms/${roomId}/${path}`;
@@ -62,20 +81,26 @@ describe('Utilities (PostgreSQL e2e)', () => {
   ];
 
   beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'rummate-utilities-e2e-'));
+    vi.stubEnv('FILE_STORAGE_DIR', dir);
     vi.stubEnv('JWT_ACCESS_SECRET', 'utilities-e2e-secret-only-123456789');
     const { AppModule } = await import('../src/app.module.js');
     const testing = await Test.createTestingModule({
       imports: [AppModule],
-    }).compile();
+    })
+      .overrideProvider(METER_READER)
+      .useValue(fakeReader)
+      .compile();
     app = testing.createNestApplication();
     configureApp(app);
     await app.init();
     db = app.get<Database>(getDrizzleToken());
     jwt = app.get(JwtService);
     await db.insert(users).values(
-      [owner, resident].map((id, index) => ({
+      [owner, resident, outsider].map((id, index) => ({
         id,
-        displayName: index === 0 ? 'Owner' : 'Resident',
+        displayName:
+          index === 0 ? 'Owner' : index === 1 ? 'Resident' : 'Outsider',
         email: `${id}@example.com`,
         passwordHash: 'unused',
       })),
@@ -140,10 +165,13 @@ describe('Utilities (PostgreSQL e2e)', () => {
             .where(inArray(roomMembers.roomId, roomIds));
           await tx.delete(rooms).where(inArray(rooms.id, roomIds));
         }
-        await tx.delete(users).where(inArray(users.id, [owner, resident]));
+        await tx
+          .delete(users)
+          .where(inArray(users.id, [owner, resident, outsider]));
       });
     } finally {
       await app?.close();
+      await rm(dir, { recursive: true, force: true });
       vi.unstubAllEnvs();
     }
   });
@@ -422,5 +450,135 @@ describe('Utilities (PostgreSQL e2e)', () => {
           stayFrom: periodStart,
         }),
       );
+  });
+
+  it('scans a meter photo with OCR, returns warnings, and enforces room access and rate limits', async () => {
+    const uploaded = await http()
+      .post('/api/v1/files')
+      .auth(ownerToken(), { type: 'bearer' })
+      .field('roomId', room)
+      .attach('file', png, 'meter.png')
+      .expect(201);
+    const uploadedPhotoId = (uploaded.body as { id: string }).id;
+
+    readerMock.mockResolvedValueOnce(
+      JSON.stringify({
+        reading: 1512.5,
+        rawText: '01512.5',
+        detectedKind: 'ELECTRIC',
+        confidence: 0.94,
+      }),
+    );
+    await post('meter-readings/ocr', {
+      kind: 'ELECTRIC',
+      photoFileId: uploadedPhotoId,
+      periodStart: '2025-05-01',
+    })
+      .expect(200)
+      .expect(({ body }: { body: unknown }) =>
+        expect(body).toEqual({
+          reading: 1512.5,
+          rawText: '01512.5',
+          detectedKind: 'ELECTRIC',
+          confidence: 0.94,
+          warnings: [],
+          previousEndIndex: 1450,
+        }),
+      );
+
+    readerMock.mockResolvedValueOnce(
+      JSON.stringify({
+        reading: 1400,
+        rawText: '1400',
+        detectedKind: 'WATER',
+        confidence: 0.9,
+      }),
+    );
+    await post('meter-readings/ocr', {
+      kind: 'ELECTRIC',
+      photoFileId: uploadedPhotoId,
+      periodStart: '2025-05-01',
+    })
+      .expect(200)
+      .expect(({ body }: { body: unknown }) =>
+        expect(body).toEqual({
+          reading: 1400,
+          rawText: '1400',
+          detectedKind: 'WATER',
+          confidence: 0.9,
+          warnings: ['KIND_MISMATCH', 'BELOW_PREVIOUS'],
+          previousEndIndex: 1450,
+        }),
+      );
+
+    readerMock.mockResolvedValueOnce(
+      JSON.stringify({
+        reading: null,
+        rawText: null,
+        detectedKind: 'UNKNOWN',
+        confidence: 0.2,
+      }),
+    );
+    await post('meter-readings/ocr', {
+      kind: 'ELECTRIC',
+      photoFileId: uploadedPhotoId,
+      periodStart: '2025-05-01',
+    })
+      .expect(422)
+      .expect(({ body }: { body: unknown }) =>
+        expect(body).toMatchObject({ message: 'Meter not readable' }),
+      );
+
+    await post('meter-readings/ocr', {
+      kind: 'ELECTRIC',
+      photoFileId: otherPhoto,
+      periodStart: '2025-05-01',
+    }).expect(404);
+
+    await post(
+      'meter-readings/ocr',
+      {
+        kind: 'ELECTRIC',
+        photoFileId: uploadedPhotoId,
+        periodStart: '2025-05-01',
+      },
+      outsiderToken(),
+    ).expect(403);
+
+    await post('meter-readings/ocr', {
+      kind: 'ELECTRIC',
+      photoFileId: uploadedPhotoId,
+      periodStart: '2025-05-02',
+    }).expect(400);
+
+    readerMock.mockResolvedValue(
+      JSON.stringify({
+        reading: 1500,
+        rawText: '1500',
+        detectedKind: 'ELECTRIC',
+        confidence: 0.95,
+      }),
+    );
+    for (let i = 0; i < 5; i += 1) {
+      await post(
+        'meter-readings/ocr',
+        {
+          kind: 'ELECTRIC',
+          photoFileId: uploadedPhotoId,
+          periodStart: '2025-05-01',
+        },
+        residentToken(),
+      ).expect(200);
+    }
+    const limited = await post(
+      'meter-readings/ocr',
+      {
+        kind: 'ELECTRIC',
+        photoFileId: uploadedPhotoId,
+        periodStart: '2025-05-01',
+      },
+      residentToken(),
+    ).expect(429);
+    expect(Number(limited.headers['retry-after'])).toBeGreaterThanOrEqual(1);
   });
 });

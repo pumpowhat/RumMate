@@ -38,6 +38,7 @@ import {
   Public,
 } from '../../common/decorators/auth.decorators.js';
 import type { AccessUser } from '../../common/guards/access.types.js';
+import { AVATAR_MAX_BYTES } from './file-url-signer.js';
 import { FilesService } from './files.service.js';
 
 const maxBytes = 10 * 1024 * 1024;
@@ -113,9 +114,10 @@ export class FilesController {
     @Body() scope: UploadScopeDto,
     @UploadedFile() file?: { buffer: Buffer; mimetype: string; size: number },
   ) {
+    const byteLimit = scope.roomId ? maxBytes : AVATAR_MAX_BYTES;
     if (
       !file?.buffer.length ||
-      file.size > maxBytes ||
+      file.size > byteLimit ||
       !(await imageType.isValid(file))
     ) {
       throw new BadRequestException(invalidImage);

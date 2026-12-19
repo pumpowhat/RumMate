@@ -35,12 +35,15 @@ import {
 } from '../../database/schema/utilities.js';
 import { MAX_EXPENSE_AMOUNT } from '../expenses/dto/preview-split.dto.js';
 import { ExpensesService } from '../expenses/expenses.service.js';
+import { StorageService } from '../files/storage.service.js';
 import { lockOwnedRoom } from '../rooms/room-lock.js';
 import {
   currentLocalDate,
   currentLocalMonth,
   monthRange,
 } from '../stays/stay-days.js';
+import { meterWarnings, parseMeterJson } from './meter-ocr-parser.js';
+import { METER_READER, type MeterReader } from './meter-reader.js';
 import {
   asDecimal,
   milliUnits,
@@ -49,11 +52,13 @@ import {
 } from './utility-pricing.js';
 import type {
   CreateReadingDto,
+  MeterOcrResultDto,
   PreviewReadingDto,
   PutTariffDto,
   ReadingDto,
   ReadingExpenseInput,
   ReadingHistoryDto,
+  ScanMeterReadingDto,
   TariffDto,
   TariffTierInput,
   UtilityKind,
@@ -107,6 +112,8 @@ export class UtilitiesService {
   constructor(
     @InjectDrizzle() private readonly db: Database,
     @Inject(ExpensesService) private readonly expenses: ExpensesService,
+    @Inject(StorageService) private readonly storage: StorageService,
+    @Inject(METER_READER) private readonly reader: MeterReader,
   ) {}
 
   async getTariff(
@@ -469,6 +476,75 @@ export class UtilitiesService {
       }
       await tx.delete(meterReadings).where(eq(meterReadings.id, reading.id));
     });
+  }
+
+  async scanReading(
+    member: RoomMembership,
+    dto: ScanMeterReadingDto,
+  ): Promise<MeterOcrResultDto> {
+    const fileId = dto.photoFileId.toLowerCase();
+    const [file] = await this.db
+      .select({
+        id: files.id,
+        storageKey: files.storageKey,
+        mimeType: files.mimeType,
+      })
+      .from(files)
+      .where(
+        and(
+          eq(files.id, fileId),
+          eq(files.roomId, member.roomId),
+          like(files.mimeType, 'image/%'),
+        ),
+      );
+    if (!file) {
+      throw new NotFoundException('File not found');
+    }
+
+    const bytes = await this.storage.readBytes(file.storageKey);
+    const raw = await this.reader.read({ bytes, mimeType: file.mimeType });
+    const parsed = parseMeterJson(raw);
+    if (parsed.reading === null) {
+      throw new UnprocessableEntityException('Meter not readable');
+    }
+
+    const rows = await this.db
+      .select({
+        startIndex: meterReadings.startIndex,
+        endIndex: meterReadings.endIndex,
+      })
+      .from(meterReadings)
+      .where(
+        and(
+          eq(meterReadings.roomId, member.roomId),
+          eq(meterReadings.kind, dto.kind),
+          lt(meterReadings.periodStart, dto.periodStart),
+        ),
+      )
+      .orderBy(desc(meterReadings.periodStart))
+      .limit(4);
+
+    const previousEnd = rows[0] ? Number(rows[0].endIndex) : null;
+    const recentUsages = rows
+      .slice(0, 3)
+      .map((row) => Number(row.endIndex) - Number(row.startIndex));
+    const warnings = meterWarnings({
+      kind: dto.kind,
+      reading: parsed.reading,
+      detectedKind: parsed.detectedKind,
+      confidence: parsed.confidence,
+      previousEnd,
+      recentUsages,
+    });
+
+    return {
+      reading: parsed.reading,
+      rawText: parsed.rawText,
+      detectedKind: parsed.detectedKind,
+      confidence: parsed.confidence,
+      warnings,
+      previousEndIndex: previousEnd,
+    };
   }
 
   private async applicableTariff(

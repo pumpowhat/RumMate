@@ -28,6 +28,13 @@ import { IsLocalDate } from '../stays/dto/stays.dto.js';
 export const UTILITY_KINDS = utilityKind.enumValues;
 export type UtilityKind = (typeof UTILITY_KINDS)[number];
 export type PricingMode = (typeof pricingMode.enumValues)[number];
+export const METER_OCR_WARNINGS = [
+  'LOW_CONFIDENCE',
+  'KIND_MISMATCH',
+  'BELOW_PREVIOUS',
+  'UNUSUAL_SPIKE',
+] as const;
+export type MeterOcrWarning = (typeof METER_OCR_WARNINGS)[number];
 
 const quantity = () =>
   ValidateBy({
@@ -212,4 +219,34 @@ export class ReadingHistoryDto {
   @ApiProperty({ type: [ReadingDto] }) items!: ReadingDto[];
   @ApiProperty() canCreateExpense!: boolean;
   @ApiProperty() canManageTariffs!: boolean;
+}
+
+export class ScanMeterReadingDto extends TariffKindDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  photoFileId!: string;
+
+  @ApiProperty({ format: 'date', example: '2026-12-01' })
+  @period()
+  periodStart!: string;
+}
+
+export class MeterOcrResultDto {
+  @ApiProperty({ example: 1418.5 })
+  reading!: number;
+
+  @ApiProperty({ type: String, nullable: true, example: '01418.5' })
+  rawText!: string | null;
+
+  @ApiProperty({ enum: [...UTILITY_KINDS, 'UNKNOWN'] })
+  detectedKind!: UtilityKind | 'UNKNOWN';
+
+  @ApiProperty({ example: 0.94 })
+  confidence!: number;
+
+  @ApiProperty({ enum: METER_OCR_WARNINGS, isArray: true })
+  warnings!: MeterOcrWarning[];
+
+  @ApiProperty({ type: Number, nullable: true, example: 1000 })
+  previousEndIndex!: number | null;
 }

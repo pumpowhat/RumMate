@@ -223,7 +223,7 @@ private fun MemberRoster(
                 title = member.displayName,
                 modifier = Modifier.background(background).semantics { selected = isSelected },
                 subtitle = joined?.let { stringResource(R.string.room_member_joined, it) },
-                leading = { RoomInitial(member.displayName) },
+                leading = { RoomInitial(member.displayName, member.avatarUrl) },
                 trailing = {
                     if (member.role == RoomRole.Owner) {
                         StatusChip(RmStatus.Owner)

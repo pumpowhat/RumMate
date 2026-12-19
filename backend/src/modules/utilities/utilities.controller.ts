@@ -11,6 +11,7 @@ import {
   Post,
   Put,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
@@ -22,6 +23,7 @@ import {
   ApiOkResponse,
   ApiParam,
   ApiTags,
+  ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
@@ -37,6 +39,7 @@ import {
 import { ExpenseDetailDto } from '../expenses/dto/expense.dto.js';
 import {
   CreateReadingDto,
+  MeterOcrResultDto,
   PreviewReadingDto,
   PutTariffDto,
   ReadingDto,
@@ -44,11 +47,13 @@ import {
   ReadingHistoryDto,
   ReadingHistoryQueryDto,
   ReadingPreviewDto,
+  ScanMeterReadingDto,
   TariffDto,
   TariffQueryDto,
   UTILITY_KINDS,
   type UtilityKind,
 } from './utilities.dto.js';
+import { MeterOcrThrottlerGuard } from './meter-ocr-throttler.guard.js';
 import { UtilitiesService } from './utilities.service.js';
 
 @ApiTags('Utilities')
@@ -100,6 +105,22 @@ export class UtilitiesController {
     @Body() dto: PreviewReadingDto,
   ) {
     return this.utilities.preview(member.roomId, dto);
+  }
+
+  @Post('meter-readings/ocr')
+  @HttpCode(200)
+  @UseGuards(MeterOcrThrottlerGuard)
+  @ApiOkResponse({ type: MeterOcrResultDto })
+  @ApiNotFoundResponse({ description: 'File not found in this room' })
+  @ApiUnprocessableEntityResponse({ description: 'Meter not readable' })
+  @ApiTooManyRequestsResponse({
+    description: 'Too many meter scan requests (includes Retry-After header)',
+  })
+  scan(
+    @CurrentMember() member: RoomMembership,
+    @Body() dto: ScanMeterReadingDto,
+  ) {
+    return this.utilities.scanReading(member, dto);
   }
 
   @Post('meter-readings')

@@ -5,6 +5,7 @@ import {
   HttpCode,
   HttpStatus,
   Inject,
+  Patch,
   Post,
 } from '@nestjs/common';
 import {
@@ -24,7 +25,7 @@ import {
   Public,
 } from '../../common/decorators/auth.decorators.js';
 import type { AccessUser } from '../../common/guards/access.types.js';
-import { requireActiveUser, UsersService } from '../users/users.service.js';
+import { UsersService } from '../users/users.service.js';
 import { AuthService } from './auth.service.js';
 import {
   GoogleLoginDto,
@@ -33,6 +34,7 @@ import {
   RefreshTokenDto,
   RegisterDto,
   TokenPairDto,
+  UpdateMeDto,
 } from './auth.dto.js';
 import { SessionService } from './session.service.js';
 
@@ -102,10 +104,20 @@ export class MeController {
   @ApiOkResponse({ type: MeDto })
   @ApiUnauthorizedResponse({ description: 'Invalid access token' })
   @ApiForbiddenResponse({ description: 'Account is locked' })
-  async me(@CurrentUser() caller: AccessUser): Promise<MeDto> {
-    const { id, email, displayName, avatarUrl, systemRole } = requireActiveUser(
-      await this.users.findById(caller.sub),
-    );
-    return { id, email, displayName, avatarUrl, systemRole };
+  me(@CurrentUser() caller: AccessUser): Promise<MeDto> {
+    return this.users.getProfile(caller.sub);
+  }
+
+  @Patch()
+  @ApiBearerAuth()
+  @ApiOkResponse({ type: MeDto })
+  @ApiBadRequestResponse({ description: 'Invalid profile update payload' })
+  @ApiUnauthorizedResponse({ description: 'Invalid access token' })
+  @ApiForbiddenResponse({ description: 'Account is locked' })
+  updateMe(
+    @CurrentUser() caller: AccessUser,
+    @Body() body: UpdateMeDto,
+  ): Promise<MeDto> {
+    return this.users.updateProfile(caller.sub, body);
   }
 }

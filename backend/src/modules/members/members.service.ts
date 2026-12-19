@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -24,6 +25,7 @@ import {
   leaveRequests,
   ownershipTransfers,
 } from '../../database/schema/stays.js';
+import { FileUrlSigner } from '../files/file-url-signer.js';
 import { lockOwnedRoom } from '../rooms/room-lock.js';
 import type {
   PermissionLogResponseDto,
@@ -40,7 +42,10 @@ const MEMBER_PERMISSIONS: Permission[] = ['expense.create'];
 
 @Injectable()
 export class MembersService implements RoomMembershipReader {
-  constructor(@InjectDrizzle() private readonly db: Database) {}
+  constructor(
+    @InjectDrizzle() private readonly db: Database,
+    @Inject(FileUrlSigner) private readonly fileUrls: FileUrlSigner,
+  ) {}
 
   async findActiveMember(
     roomId: string,
@@ -68,13 +73,14 @@ export class MembersService implements RoomMembershipReader {
     return member ?? null;
   }
 
-  listActiveMembers(roomId: string) {
-    return this.db
+  async listActiveMembers(roomId: string) {
+    const rows = await this.db
       .select({
         id: roomMembers.id,
         userId: roomMembers.userId,
         displayName: users.displayName,
         avatarUrl: users.avatarUrl,
+        avatarFileId: users.avatarFileId,
         role: roomMembers.role,
         permissions: roomMembers.permissions,
         joinedAt: roomMembers.joinedAt,
@@ -89,6 +95,10 @@ export class MembersService implements RoomMembershipReader {
         asc(roomMembers.joinedAt),
         asc(roomMembers.id),
       );
+    return rows.map(({ avatarFileId, avatarUrl, ...member }) => ({
+      ...member,
+      avatarUrl: this.fileUrls.resolveAvatarUrl(avatarFileId, avatarUrl),
+    }));
   }
 
   updatePermissions(

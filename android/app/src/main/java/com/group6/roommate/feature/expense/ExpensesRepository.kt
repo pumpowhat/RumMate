@@ -66,6 +66,7 @@ internal data class ExpenseSplit(
     val share: Long,
     /** Percent for PERCENT, days present for DAYS, null otherwise. */
     val weight: Double? = null,
+    val avatarUrl: String? = null,
 )
 
 @Serializable

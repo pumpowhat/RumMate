@@ -76,7 +76,7 @@ internal fun ExpenseDetailScreen(
                             RmListRow(
                                 title = split.displayName,
                                 subtitle = weightText(expense.splitMode, split.weight),
-                                leading = { RoomInitial(split.displayName) },
+                                leading = { RoomInitial(split.displayName, split.avatarUrl) },
                                 trailing = { Text(formatVnd(split.share), style = MaterialTheme.typography.bodyLarge) },
                                 showDivider = index < expense.splits.lastIndex,
                             )
