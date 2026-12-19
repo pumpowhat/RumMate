@@ -45,6 +45,7 @@ import type {
   PinnedMessageDto,
   SendMessageDto,
 } from './chat.dto.js';
+import { FileUrlSigner } from '../files/file-url-signer.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { ChatGateway } from './chat.gateway.js';
 
@@ -63,6 +64,7 @@ export class ChatService {
     @Inject(ChatGateway) private readonly events: ChatGateway,
     @Inject(NotificationsService)
     private readonly notifications: NotificationsService,
+    @Inject(FileUrlSigner) private readonly fileUrls: FileUrlSigner,
   ) {}
 
   async list(member: RoomMembership, { before, limit }: ListMessagesDto) {
@@ -414,19 +416,24 @@ export class ChatService {
     };
   }
 
-  private readers(condition: SQL | undefined) {
-    return this.db
+  private async readers(condition: SQL | undefined) {
+    const rows = await this.db
       .select({
         memberId: chatReadStates.memberId,
         lastReadMessageId: chatReadStates.lastReadMessageId,
         updatedAt: chatReadStates.updatedAt,
         displayName: users.displayName,
         avatarUrl: users.avatarUrl,
+        avatarFileId: users.avatarFileId,
       })
       .from(chatReadStates)
       .innerJoin(roomMembers, eq(roomMembers.id, chatReadStates.memberId))
       .innerJoin(users, eq(users.id, roomMembers.userId))
       .where(condition);
+    return rows.map(({ avatarFileId, avatarUrl, ...reader }) => ({
+      ...reader,
+      avatarUrl: this.fileUrls.resolveAvatarUrl(avatarFileId, avatarUrl),
+    }));
   }
 
   private async pinnedMessage(
@@ -510,6 +517,7 @@ export class ChatService {
           userId: users.id,
           displayName: users.displayName,
           avatarUrl: users.avatarUrl,
+          avatarFileId: users.avatarFileId,
         },
         replyTo: { id: reply.id, type: reply.type, content: reply.content },
         pollId: polls.id,
@@ -603,7 +611,10 @@ export class ChatService {
                 memberId: sender.memberId,
                 userId: sender.userId,
                 displayName: sender.displayName,
-                avatarUrl: sender.avatarUrl,
+                avatarUrl: this.fileUrls.resolveAvatarUrl(
+                  sender.avatarFileId,
+                  sender.avatarUrl,
+                ),
               }
             : null,
         isMine: sender?.memberId === member.id,

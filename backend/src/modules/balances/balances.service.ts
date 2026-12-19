@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { CursorPage } from '../../common/dto/cursor-page.dto.js';
@@ -11,6 +11,7 @@ import {
   decodeLedgerCursor,
   encodeLedgerCursor,
 } from '../expenses/ledger-cursor.js';
+import { FileUrlSigner } from '../files/file-url-signer.js';
 import { monthRange } from '../stays/stay-days.js';
 import type {
   BalanceEntryDto,
@@ -27,6 +28,7 @@ interface BalanceRow {
   member_id: string;
   display_name: string;
   avatar_url: string | null;
+  avatar_file_id: string | null;
   net: string;
   active: boolean;
 }
@@ -55,7 +57,10 @@ const settlementCreatedAt = sql<string>`to_char(${settlements.createdAt} at time
 export class BalancesService {
   private readonly logger = new Logger(BalancesService.name);
 
-  constructor(@InjectDrizzle() private readonly db: Database) {}
+  constructor(
+    @InjectDrizzle() private readonly db: Database,
+    @Inject(FileUrlSigner) private readonly fileUrls: FileUrlSigner,
+  ) {}
 
   /** Every active member's balance, plus former members who still have one. */
   async list(member: RoomMembership): Promise<BalancesDto> {
@@ -293,7 +298,7 @@ export class BalancesService {
 
   private async roomBalances(roomId: string): Promise<MemberBalanceDto[]> {
     const { rows } = await this.db.execute<BalanceRow>(sql`
-      select m.id as member_id, u.display_name, u.avatar_url,
+      select m.id as member_id, u.display_name, u.avatar_url, u.avatar_file_id,
         coalesce(b.net, 0) as net, m.status = 'ACTIVE' as active
       from room_members m
       join users u on u.id = m.user_id
@@ -304,7 +309,10 @@ export class BalancesService {
     return rows.map((row) => ({
       memberId: row.member_id,
       displayName: row.display_name,
-      avatarUrl: row.avatar_url,
+      avatarUrl: this.fileUrls.resolveAvatarUrl(
+        row.avatar_file_id,
+        row.avatar_url,
+      ),
       net: Number(row.net),
       active: row.active,
     }));
