@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -112,7 +113,7 @@ private fun RotationCard(
         color = scheme.surface,
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
@@ -197,20 +198,22 @@ private fun RosterRow(entry: RosterEntry, softAlpha: Float) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Column(Modifier.padding(end = 2.dp)) {
+        Column(Modifier.width(70.dp)) {
             Text(
                 stringResource(R.string.rotation_week_number, weekNum),
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.textSecondary,
                 lineHeight = 15.sp,
+                maxLines = 1,
             )
             Text(
                 rangeText,
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.textSecondary,
                 lineHeight = 15.sp,
+                maxLines = 1,
             )
         }
 

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -80,9 +81,9 @@ internal fun RotationEditor(
         containerColor = scheme.background,
     ) {
         Column(
-            Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState())
+            Modifier.fillMaxWidth().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState())
                 .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
                 stringResource(if (draft.source == null) R.string.rotation_create else R.string.rotation_edit),
@@ -103,8 +104,8 @@ internal fun RotationEditor(
                 enabled = !busy,
                 containerColor = fieldColor,
                 singleLine = false,
-                minLines = 2,
-                maxLines = 4,
+                minLines = 1,
+                maxLines = 3,
             )
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -162,7 +163,7 @@ internal fun RotationEditor(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Icon(
-                            painterResource(R.drawable.ic_calendar),
+                            painterResource(R.drawable.ic_clock),
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                             tint = scheme.primary,
