@@ -157,9 +157,7 @@ export class IssuesService {
       roomId: actor.roomId,
       type: 'issue.created',
       title:
-        dto.priority === 'URGENT'
-          ? 'Sự cố khẩn cấp mới'
-          : 'Báo cáo sự cố mới',
+        dto.priority === 'URGENT' ? 'Sự cố khẩn cấp mới' : 'Báo cáo sự cố mới',
       body: `${dto.title} (${dto.location})`,
       data: { issueId: createdId },
       actorUserId: actor.userId,
@@ -182,7 +180,12 @@ export class IssuesService {
       }
 
       let newlyAssignedMemberId: string | null = null;
-      if (dto.assigneeMemberId !== undefined && dto.assigneeMemberId !== null) {
+      // The app sends the whole plan back, so an unchanged assignee is not
+      // checked: a finished issue may keep one who has left the room.
+      if (
+        dto.assigneeMemberId &&
+        dto.assigneeMemberId !== issue.assigneeMemberId
+      ) {
         const [target] = await tx
           .select({ id: roomMembers.id })
           .from(roomMembers)
@@ -198,9 +201,7 @@ export class IssuesService {
             'Assignee must be an active member of this room',
           );
         }
-        if (target.id !== issue.assigneeMemberId) {
-          newlyAssignedMemberId = target.id;
-        }
+        newlyAssignedMemberId = target.id;
       }
 
       const patchValues: Partial<typeof issues.$inferInsert> = {};

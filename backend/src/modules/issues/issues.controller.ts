@@ -48,9 +48,7 @@ import { IssuesService } from './issues.service.js';
 @Controller('rooms/:roomId/issues')
 @RoomScoped()
 export class IssuesController {
-  constructor(
-    @Inject(IssuesService) private readonly issues: IssuesService,
-  ) {}
+  constructor(@Inject(IssuesService) private readonly issues: IssuesService) {}
 
   @Get()
   @ApiCursorPage(IssueSummaryDto)
@@ -78,10 +76,7 @@ export class IssuesController {
   @ApiUnprocessableEntityResponse({
     description: 'Photos must be images uploaded to this room',
   })
-  create(
-    @CurrentMember() actor: RoomMembership,
-    @Body() dto: CreateIssueDto,
-  ) {
+  create(@CurrentMember() actor: RoomMembership, @Body() dto: CreateIssueDto) {
     return this.issues.create(actor, dto);
   }
 

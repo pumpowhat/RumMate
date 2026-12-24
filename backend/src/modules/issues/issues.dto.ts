@@ -13,6 +13,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -115,7 +116,12 @@ export class UpdateIssueDto {
     description: 'ISO 8601 repair schedule timestamp, or null to clear',
   })
   @ValidateIf(sentNonNull)
-  @IsISO8601({ strict: true })
+  @IsISO8601({ strict: true, strictSeparator: true })
+  // ISO week and ordinal dates are valid too, but Date cannot parse them.
+  @Matches(
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/,
+    { message: 'scheduledRepairAt must be a date and time with an offset' },
+  )
   scheduledRepairAt?: string | null;
 
   @ApiPropertyOptional({

@@ -260,7 +260,9 @@ describe('Issues (PostgreSQL e2e)', () => {
     expect(created.photoCount).toBe(2);
     expect(created.photos).toHaveLength(2);
     expect(created.photos[0].fileId).toBe(roomPhoto1);
-    expect(created.photos[0].url).toContain(`/api/v1/files/${roomPhoto1}/content`);
+    expect(created.photos[0].url).toContain(
+      `/api/v1/files/${roomPhoto1}/content`,
+    );
     expect(created.updates).toHaveLength(1);
     expect(created.updates[0].statusAfter).toBe('NEW');
     expect(created.canManage).toBe(true);
@@ -296,7 +298,9 @@ describe('Issues (PostgreSQL e2e)', () => {
     expect(body1.nextCursor).toBeTruthy();
 
     const page2 = await http()
-      .get(`${issuesPath(roomId)}?limit=1&cursor=${encodeURIComponent(body1.nextCursor!)}`)
+      .get(
+        `${issuesPath(roomId)}?limit=1&cursor=${encodeURIComponent(body1.nextCursor!)}`,
+      )
       .auth(token(owner), { type: 'bearer' })
       .expect(200);
     const body2 = page2.body as {
@@ -316,11 +320,8 @@ describe('Issues (PostgreSQL e2e)', () => {
   });
 
   it('assigns handler, enforces permissions & active membership, notifies assignee, and enforces status transition rules', async () => {
-    const {
-      roomId,
-      assigneeMemberId,
-      leftMemberId,
-    } = await createRoomWithMembers();
+    const { roomId, assigneeMemberId, leftMemberId } =
+      await createRoomWithMembers();
     const otherRes = await http()
       .post('/api/v1/rooms')
       .auth(token(outsider), { type: 'bearer' })
@@ -472,6 +473,84 @@ describe('Issues (PostgreSQL e2e)', () => {
       .send({ body: 'Đã vặn chặt lại', status: 'DONE' })
       .expect(201);
     expect((quickDone.body as { status: string }).status).toBe('DONE');
+  });
+
+  it('unassigns a member who leaves, tells the owner and the reporter, and rejects unreadable dates', async () => {
+    const { roomId, assigneeMemberId } = await createRoomWithMembers();
+    const report = async (title: string) => {
+      const res = await http()
+        .post(issuesPath(roomId))
+        .auth(token(reporter), { type: 'bearer' })
+        .send({ title, description: 'Rỉ nước', location: 'Bếp' })
+        .expect(201);
+      return (res.body as { id: string }).id;
+    };
+    const patch = (id: string, body: object) =>
+      http()
+        .patch(`${issuesPath(roomId)}/${id}`)
+        .auth(token(owner), { type: 'bearer' })
+        .send(body);
+    const openId = await report('Vòi nước');
+    const doneId = await report('Bóng đèn');
+    for (const id of [openId, doneId]) {
+      await patch(id, { assigneeMemberId }).expect(200);
+    }
+    await http()
+      .post(`${issuesPath(roomId)}/${doneId}/updates`)
+      .auth(token(assignee), { type: 'bearer' })
+      .send({ status: 'DONE' })
+      .expect(201);
+
+    await http()
+      .delete(`/api/v1/rooms/${roomId}/members/${assigneeMemberId}`)
+      .auth(token(owner), { type: 'bearer' })
+      .expect(204);
+
+    // The open issue waits for a new handler; the finished one keeps its history.
+    const open = await patch(openId, { estimatedCost: 1000 }).expect(200);
+    expect((open.body as { assignee: unknown }).assignee).toBeNull();
+    const done = await patch(doneId, {
+      assigneeMemberId,
+      estimatedCost: 2000,
+    }).expect(200);
+    expect(
+      (done.body as { assignee: { memberId: string } }).assignee.memberId,
+    ).toBe(assigneeMemberId);
+    // Someone who left cannot be picked again.
+    await patch(openId, { assigneeMemberId }).expect(422);
+
+    const told = await db
+      .select({ userId: notifications.userId, payload: notifications.payload })
+      .from(notifications)
+      .where(
+        and(
+          eq(notifications.roomId, roomId),
+          eq(notifications.type, 'issue.unassigned'),
+        ),
+      );
+    expect(told.map((n) => n.userId).sort()).toEqual([owner, reporter].sort());
+    expect(told[0].payload).toMatchObject({ issueId: openId });
+    // It shows up in the notification list, not only as a push.
+    const inbox = await http()
+      .get(`/api/v1/me/notifications?roomId=${roomId}`)
+      .auth(token(reporter), { type: 'bearer' })
+      .expect(200);
+    expect(
+      (inbox.body as { items: { type: string }[] }).items.map((n) => n.type),
+    ).toContain('issue.unassigned');
+
+    for (const scheduledRepairAt of [
+      '2026-W52-4',
+      '2026-W52-4T10:00:00Z',
+      '2026-358',
+      '20261224',
+      '2026-12-24',
+    ]) {
+      await patch(openId, { scheduledRepairAt }).expect(400);
+    }
+    await patch(openId, {
+      scheduledRepairAt: '2026-12-28T14:00:00+07:00',
+    }).expect(200);
   });
 
   it('records repair expense once with source ISSUE & category REPAIR, enforces permissions, and resets link on soft delete', async () => {
