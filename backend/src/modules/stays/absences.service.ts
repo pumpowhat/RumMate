@@ -7,21 +7,24 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, desc, eq, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, isNull, sql, type SQL } from 'drizzle-orm';
 import { DrizzleQueryError } from 'drizzle-orm/errors';
 import { DatabaseError } from 'pg';
 import type { CursorPage } from '../../common/dto/cursor-page.dto.js';
 import type { RoomMembership } from '../../common/guards/access.types.js';
 import { decodeCursor, encodeCursor } from '../../common/utils/cursor.js';
 import type { Database, Transaction } from '../../database/database.types.js';
+import { chores } from '../../database/schema/household.js';
 import { users } from '../../database/schema/identity.js';
 import { roomMembers, rooms } from '../../database/schema/rooms.js';
 import { absences } from '../../database/schema/stays.js';
 import { FileUrlSigner } from '../files/file-url-signer.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import type {
+  AbsenceChoreDto,
   AbsenceResponseDto,
   CreateAbsenceDto,
+  CreatedAbsenceDto,
   ListAbsencesQueryDto,
 } from './dto/stays.dto.js';
 import { dayNumber, rangeLength } from './stay-days.js';
@@ -65,7 +68,7 @@ export class AbsencesService {
   async create(
     member: RoomMembership,
     dto: CreateAbsenceDto,
-  ): Promise<AbsenceResponseDto> {
+  ): Promise<CreatedAbsenceDto> {
     const { startDate, endDate } = dto;
     if (dayNumber(endDate) < dayNumber(startDate)) {
       throw unprocessable('endDate', 'endDate must be on or after startDate');
@@ -141,7 +144,39 @@ export class AbsencesService {
           actorUserId: member.userId,
         });
     }
-    return absence;
+    const choreConflicts = await this.choresDuring(absence);
+    if (choreConflicts.length > 0) {
+      const names = choreConflicts
+        .slice(0, 3)
+        .map((chore) => `${chore.title} ${shortDate(chore.dueAt)}`);
+      await this.notifications.notifyMembers([member.id], {
+        roomId: member.roomId,
+        type: 'chore.absence',
+        title: `Bạn có ${choreConflicts.length} việc nhà trong lúc vắng`,
+        body: `${names.join(', ')}${choreConflicts.length > 3 ? '…' : ''}. Hãy xin đổi ca trực.`,
+        data: { absenceId: absence.id, choreId: choreConflicts[0].id },
+      });
+    }
+    return Object.assign(absence, { choreConflicts });
+  }
+
+  /** Unfinished chores the member still has to do while they are away. */
+  private choresDuring(
+    absence: AbsenceResponseDto,
+  ): Promise<AbsenceChoreDto[]> {
+    return this.db
+      .select({ id: chores.id, title: chores.title, dueAt: chores.dueAt })
+      .from(chores)
+      .where(
+        and(
+          eq(chores.assigneeMemberId, absence.member.id),
+          eq(chores.status, 'TODO'),
+          isNull(chores.deletedAt),
+          gt(chores.dueAt, sql`now()`),
+          sql`(${chores.dueAt} at time zone 'Asia/Ho_Chi_Minh')::date between ${absence.startDate}::date and ${absence.endDate}::date`,
+        ),
+      )
+      .orderBy(asc(chores.dueAt), asc(chores.id));
   }
 
   async list(
@@ -235,12 +270,16 @@ export class AbsencesService {
     });
     const absence = await this.get(member.roomId, absenceId);
     const approved = decision.status === 'APPROVED';
+    const conflicts = approved ? await this.choresDuring(absence) : [];
     await this.notifications.notifyMembers([absence.member.id], {
       roomId: member.roomId,
       type: approved ? 'absence.approved' : 'absence.rejected',
       title: approved ? 'Đã duyệt lịch vắng mặt' : 'Lịch vắng mặt bị từ chối',
       body: approved
-        ? dateRange(absence)
+        ? dateRange(absence) +
+          (conflicts.length > 0
+            ? `. Bạn còn ${conflicts.length} việc nhà chưa đổi ca.`
+            : '')
         : `${dateRange(absence)}: ${absence.rejectReason ?? ''}`,
       data: { absenceId: absence.id },
       actorUserId: member.userId,
@@ -324,6 +363,14 @@ function toResponse(
       avatarUrl: fileUrls.resolveAvatarUrl(avatarFileId, avatarUrl),
     },
   };
+}
+
+function shortDate(date: Date) {
+  return date.toLocaleDateString('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    day: '2-digit',
+    month: '2-digit',
+  });
 }
 
 /** `24/12 – 26/12` for notification text. */

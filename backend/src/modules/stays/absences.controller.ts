@@ -31,6 +31,7 @@ import { AbsencesService } from './absences.service.js';
 import {
   AbsenceResponseDto,
   CreateAbsenceDto,
+  CreatedAbsenceDto,
   ListAbsencesQueryDto,
   RejectAbsenceDto,
 } from './dto/stays.dto.js';
@@ -53,7 +54,7 @@ export class AbsencesController {
     description:
       'Dates are inclusive local dates (Asia/Ho_Chi_Minh). The owner’s own absence is approved at once; others wait for the owner.',
   })
-  @ApiCreatedResponse({ type: AbsenceResponseDto })
+  @ApiCreatedResponse({ type: CreatedAbsenceDto })
   @ApiBadRequestResponse({ description: 'Malformed body (field details)' })
   @ApiConflictResponse({
     description: 'Overlaps another pending or approved absence',

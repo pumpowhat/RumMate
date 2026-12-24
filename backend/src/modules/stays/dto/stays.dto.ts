@@ -174,6 +174,26 @@ export class AbsenceResponseDto {
   rejectReason!: string | null;
 }
 
+export class AbsenceChoreDto {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty()
+  title!: string;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  dueAt!: Date;
+}
+
+export class CreatedAbsenceDto extends AbsenceResponseDto {
+  @ApiProperty({
+    type: [AbsenceChoreDto],
+    description:
+      'Your unfinished chores due while you are away. They stay yours until you swap them.',
+  })
+  choreConflicts!: AbsenceChoreDto[];
+}
+
 export class CalendarAbsenceDto {
   @ApiProperty({ format: 'uuid' })
   id!: string;
