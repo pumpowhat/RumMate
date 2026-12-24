@@ -71,6 +71,9 @@ import com.group6.roommate.feature.poll.PollDetailScreen
 import com.group6.roommate.feature.poll.PollFormScreen
 import com.group6.roommate.feature.poll.PollsTab
 import com.group6.roommate.feature.home.HomeScreen
+import com.group6.roommate.feature.issue.IssueDetailScreen
+import com.group6.roommate.feature.issue.IssuesScreen
+import com.group6.roommate.feature.issue.NewIssueScreen
 import com.group6.roommate.feature.notification.NotificationCategory
 import com.group6.roommate.feature.notification.NotificationsScreen
 import com.group6.roommate.feature.notification.RoomBadges
@@ -352,7 +355,37 @@ private fun RoomTabsHost(
                         NotificationsScreen(room.roomId, open)
                     }
                     roomPage<RmRoutes.AssetLoans>(R.string.nav_asset_loans, theme, back)
-                    roomPage<RmRoutes.Issues>(R.string.nav_issues, theme, back)
+                    roomPage<RmRoutes.Issues>(R.string.nav_issues, theme, back, compact = true) {
+                        if (room.roomId != DEMO_ROOM_ID) {
+                            IssuesScreen(
+                                roomId = room.roomId,
+                                onCreate = { open(RmRoutes.NewIssue) },
+                                onDetail = { open(RmRoutes.IssueDetail(it)) },
+                            )
+                        }
+                    }
+                    roomPage<RmRoutes.NewIssue>(R.string.nav_new_issue, theme, back, compact = true) {
+                        if (room.roomId != DEMO_ROOM_ID) {
+                            NewIssueScreen(
+                                roomId = room.roomId,
+                                onCreated = { issueId ->
+                                    nav.navigate(RmRoutes.IssueDetail(issueId)) {
+                                        popUpTo<RmRoutes.NewIssue> { inclusive = true }
+                                        launchSingleTop = true
+                                    }
+                                },
+                            )
+                        }
+                    }
+                    roomPageOf<RmRoutes.IssueDetail>(R.string.nav_issue_detail, theme, back, compact = true) { route ->
+                        if (room.roomId != DEMO_ROOM_ID) {
+                            IssueDetailScreen(
+                                roomId = room.roomId,
+                                issueId = route.issueId,
+                                onOpenExpense = { open(RmRoutes.ExpenseDetail(it)) },
+                            )
+                        }
+                    }
                 }
                 navigation<RmRoutes.RoomTab>(startDestination = RmRoutes.Room) {
                     roomPage<RmRoutes.Room>(R.string.nav_room, theme) {

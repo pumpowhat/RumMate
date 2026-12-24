@@ -63,6 +63,8 @@ internal object RmRoutes {
     @Serializable data class PollDetail(val pollId: String) : Feature
     @Serializable data object AssetLoans : Feature
     @Serializable data object Issues : Feature
+    @Serializable data object NewIssue : Feature
+    @Serializable data class IssueDetail(val issueId: String) : Feature
     /** The room's notification list, opened from the bell in the top bar. */
     @Serializable data object Notifications : Feature
 
