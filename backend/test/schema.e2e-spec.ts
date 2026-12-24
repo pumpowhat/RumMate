@@ -411,8 +411,8 @@ describe('household and inventory', () => {
       const { roomId, members } = await seedRoom(c);
       const r = await one<{ id: string }>(
         c,
-        `insert into chore_rotations (room_id, created_by_member_id, title, due_weekday, due_time)
-         values ($1, $2, 'Đổ rác', 7, '20:00') returning id`,
+        `insert into chore_rotations (room_id, created_by_member_id, title, start_date, queue_since, due_time)
+         values ($1, $2, 'Đổ rác', '2026-12-24', '2026-12-24', '20:00') returning id`,
         [roomId, members[0]],
       );
       for (const [i, member] of members.entries()) {

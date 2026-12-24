@@ -316,7 +316,8 @@ describe('Chores (PostgreSQL e2e)', () => {
         roomId,
         createdByMemberId: ownerMember,
         title: 'Rotate',
-        dueWeekday: 1,
+        startDate: '2026-12-14',
+        queueSince: '2026-12-14',
         dueTime: '09:00',
       })
       .returning({ id: choreRotations.id });

@@ -34,8 +34,11 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -74,10 +77,14 @@ import kotlinx.coroutines.delay
 @Composable
 internal fun ChoresScreen(roomId: String, open: (RmRoutes.Feature) -> Unit) {
     val model: ChoresViewModel = hiltViewModel()
+    val rotationsModel: RotationsViewModel = hiltViewModel()
     val state by model.state.collectAsStateWithLifecycle()
+    val rotationState by rotationsModel.state.collectAsStateWithLifecycle()
+    var showRoster by rememberSaveable(roomId) { mutableStateOf(false) }
     val owner = LocalLifecycleOwner.current
     val snackbar = remember { SnackbarHostState() }
     val alert = state.notice?.let { stringResource(it.label()) }
+    val rotationAlert = rotationState.notice?.let { stringResource(it.label()) }
     val now by produceState(Instant.now()) {
         while (true) {
             delay(30_000)
@@ -87,7 +94,11 @@ internal fun ChoresScreen(roomId: String, open: (RmRoutes.Feature) -> Unit) {
 
     LaunchedEffect(roomId, owner) {
         model.open(roomId)
+        rotationsModel.open(roomId)
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { model.listen(roomId) }
+    }
+    LaunchedEffect(showRoster, state.chores, state.revision) {
+        if (showRoster) rotationsModel.refresh(background = true)
     }
     LaunchedEffect(alert, state.draft) {
         if (alert != null && state.draft == null) {
@@ -95,11 +106,20 @@ internal fun ChoresScreen(roomId: String, open: (RmRoutes.Feature) -> Unit) {
             model.clearNotice()
         }
     }
+    LaunchedEffect(rotationAlert, rotationState.draft) {
+        if (rotationAlert != null && rotationState.draft == null) {
+            snackbar.showSnackbar(rotationAlert)
+            rotationsModel.clearNotice()
+        }
+    }
 
     Box(Modifier.fillMaxSize()) {
         PullToRefreshBox(
-            isRefreshing = state.refreshing,
-            onRefresh = model::refresh,
+            isRefreshing = if (showRoster) rotationState.refreshing else state.refreshing,
+            onRefresh = {
+                model.refresh()
+                rotationsModel.refresh()
+            },
             modifier = Modifier.fillMaxSize(),
         ) {
             LazyColumn(
@@ -111,7 +131,16 @@ internal fun ChoresScreen(roomId: String, open: (RmRoutes.Feature) -> Unit) {
                     item(key = "chore-hero") { ChoreHeroCard(state.chores, now) }
                 }
                 item(key = "chore-controls") {
-                    ChoreControls(state, model::filter, onCreate = { model.edit(null) })
+                    ChoreControls(
+                        state = state,
+                        showRoster = showRoster,
+                        canAssignRotation = rotationState.canAssign || state.canAssign,
+                        rotationBusy = rotationState.busy,
+                        onShowRoster = { showRoster = it },
+                        filter = model::filter,
+                        onCreateChore = { model.edit(null) },
+                        onCreateRotation = { rotationsModel.edit(null) },
+                    )
                 }
                 if (state.memberLoadFailed) {
                     item {
@@ -120,40 +149,49 @@ internal fun ChoresScreen(roomId: String, open: (RmRoutes.Feature) -> Unit) {
                         }
                     }
                 }
-                if (state.loading) {
-                    item { Centered { CircularProgressIndicator() } }
-                } else if (state.listFailed && state.chores.isEmpty()) {
-                    item {
-                        Centered {
-                            Text(stringResource(R.string.chore_list_failed))
-                            TextButton(onClick = model::refresh) { Text(stringResource(R.string.room_retry)) }
+                if (showRoster) {
+                    rotationsContent(
+                        state = rotationState,
+                        onRetry = { rotationsModel.refresh() },
+                        onEdit = { rotationsModel.edit(it) },
+                        onToggle = { rotation, enabled -> rotationsModel.toggle(rotation, enabled) },
+                    )
+                } else {
+                    if (state.loading) {
+                        item { Centered { CircularProgressIndicator() } }
+                    } else if (state.listFailed && state.chores.isEmpty()) {
+                        item {
+                            Centered {
+                                Text(stringResource(R.string.chore_list_failed))
+                                TextButton(onClick = model::refresh) { Text(stringResource(R.string.room_retry)) }
+                            }
                         }
-                    }
-                } else if (state.chores.isEmpty()) {
-                    item {
-                        Centered {
-                            Text(
-                                stringResource(R.string.chore_empty),
-                                color = RoomMateTheme.colors.textSecondary,
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        }
-                    }
-                }
-                items(state.chores, key = Chore::id) { chore ->
-                    ChoreCard(chore, now) { model.view(chore) }
-                }
-                if (state.next != null) {
-                    item {
-                        Centered {
-                            TextButton(onClick = model::more, enabled = !state.fetchingMore) {
-                                Text(stringResource(if (state.fetchingMore) R.string.chore_loading_more else R.string.chore_more))
+                    } else if (state.chores.isEmpty()) {
+                        item {
+                            Centered {
+                                Text(
+                                    stringResource(R.string.chore_empty),
+                                    color = RoomMateTheme.colors.textSecondary,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
                             }
                         }
                     }
-                }
-                item(key = "chore-swap-card") {
-                    ChoreSwapCard { open(RmRoutes.ChoreSwap) }
+                    items(state.chores, key = Chore::id) { chore ->
+                        ChoreCard(chore, now) { model.view(chore) }
+                    }
+                    if (state.next != null) {
+                        item {
+                            Centered {
+                                TextButton(onClick = model::more, enabled = !state.fetchingMore) {
+                                    Text(stringResource(if (state.fetchingMore) R.string.chore_loading_more else R.string.chore_more))
+                                }
+                            }
+                        }
+                    }
+                    item(key = "chore-swap-card") {
+                        ChoreSwapCard { open(RmRoutes.ChoreSwap) }
+                    }
                 }
             }
         }
@@ -168,6 +206,26 @@ internal fun ChoresScreen(roomId: String, open: (RmRoutes.Feature) -> Unit) {
     }
     state.draft?.let { draft ->
         ChoreEditor(draft, state.members, alert, state.busy, model)
+    }
+    rotationState.draft?.let { draft ->
+        RotationEditor(draft, state.members, rotationAlert, rotationState.busy, rotationsModel)
+        if (rotationState.confirmingDelete) {
+            AlertDialog(
+                onDismissRequest = { rotationsModel.confirmDelete(false) },
+                title = { Text(stringResource(R.string.rotation_delete_title)) },
+                text = { Text(stringResource(R.string.rotation_delete_message, draft.source?.title.orEmpty())) },
+                confirmButton = {
+                    TextButton(onClick = rotationsModel::delete, enabled = !rotationState.busy) {
+                        Text(stringResource(R.string.rotation_delete), color = MaterialTheme.colorScheme.error)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { rotationsModel.confirmDelete(false) }, enabled = !rotationState.busy) {
+                        Text(stringResource(R.string.room_cancel))
+                    }
+                },
+            )
+        }
     }
     state.deleting?.let { chore ->
         AlertDialog(
@@ -194,86 +252,109 @@ internal fun ChoresDemo(open: (RmRoutes.Feature) -> Unit) {
 }
 
 @Composable
-private fun ChoreControls(state: ChoresState, filter: (ChoreFilter) -> Unit, onCreate: () -> Unit) {
+private fun ChoreControls(
+    state: ChoresState,
+    showRoster: Boolean,
+    canAssignRotation: Boolean,
+    rotationBusy: Boolean,
+    onShowRoster: (Boolean) -> Unit,
+    filter: (ChoreFilter) -> Unit,
+    onCreateChore: () -> Unit,
+    onCreateRotation: () -> Unit,
+) {
     val scheme = MaterialTheme.colorScheme
     val colors = RoomMateTheme.colors
     val softAlpha = if (colors.isDark) 0.20f else 0.12f
     val otherMembers = remember(state.members, state.myMemberId) {
         state.members.filterNot { it.id == state.myMemberId }
     }
+    val canCreate = if (showRoster) canAssignRotation else state.canAssign
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (state.myMemberId != null || state.canAssign) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                if (state.myMemberId != null) {
-                    val mineSelected = state.filter.assigneeId == state.myMemberId
-                    RmSegmented(
-                        options = listOf(
-                            stringResource(R.string.chore_all),
-                            stringResource(R.string.chore_mine),
-                        ),
-                        selectedIndex = if (mineSelected) 1 else 0,
-                        onSelect = { index ->
-                            filter(state.filter.copy(assigneeId = if (index == 1) state.myMemberId else null))
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                if (state.canAssign) {
-                    val createLabel = stringResource(R.string.chore_create)
-                    Surface(
-                        onClick = onCreate,
-                        enabled = !state.busy,
-                        shape = CircleShape,
-                        color = scheme.primary.copy(alpha = softAlpha),
-                        modifier = Modifier.size(36.dp).semantics { contentDescription = createLabel },
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                painterResource(R.drawable.ic_room_add),
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                                tint = scheme.primary,
-                            )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            val selectedTab = when {
+                showRoster -> 2
+                state.myMemberId != null && state.filter.assigneeId == state.myMemberId -> 1
+                else -> 0
+            }
+            RmSegmented(
+                options = listOf(
+                    stringResource(R.string.chore_all),
+                    stringResource(R.string.chore_mine),
+                    stringResource(R.string.rotation_tab),
+                ),
+                selectedIndex = selectedTab,
+                onSelect = { index ->
+                    when (index) {
+                        0 -> {
+                            onShowRoster(false)
+                            filter(state.filter.copy(assigneeId = null))
                         }
+                        1 -> {
+                            onShowRoster(false)
+                            state.myMemberId?.let { filter(state.filter.copy(assigneeId = it)) }
+                        }
+                        2 -> onShowRoster(true)
+                    }
+                },
+                modifier = Modifier.weight(1f),
+            )
+            if (canCreate) {
+                val createLabel = stringResource(if (showRoster) R.string.rotation_create else R.string.chore_create)
+                Surface(
+                    onClick = if (showRoster) onCreateRotation else onCreateChore,
+                    enabled = if (showRoster) !rotationBusy else !state.busy,
+                    shape = CircleShape,
+                    color = scheme.primary.copy(alpha = softAlpha),
+                    modifier = Modifier.size(36.dp).semantics { contentDescription = createLabel },
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            painterResource(R.drawable.ic_room_add),
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = scheme.primary,
+                        )
                     }
                 }
             }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ChoreStatus.entries.forEach { status ->
-                val active = state.filter.status == status
-                ChoreFilterPill(
-                    label = stringResource(status.label()),
-                    selected = active,
-                    onClick = {
-                        filter(state.filter.copy(status = status.takeUnless { active }))
-                    },
-                )
-            }
-            if (otherMembers.isNotEmpty()) {
-                Box(Modifier.width(1.dp).height(16.dp).background(colors.separator))
-                otherMembers.forEach { member ->
-                    val active = state.filter.assigneeId == member.id
+        if (!showRoster) {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ChoreStatus.entries.forEach { status ->
+                    val active = state.filter.status == status
                     ChoreFilterPill(
-                        label = member.displayName,
+                        label = stringResource(status.label()),
                         selected = active,
                         onClick = {
-                            filter(state.filter.copy(assigneeId = member.id.takeUnless { active }))
-                        },
-                        leading = {
-                            MemberAvatar(name = member.displayName, size = 18.dp)
+                            filter(state.filter.copy(status = status.takeUnless { active }))
                         },
                     )
+                }
+                if (otherMembers.isNotEmpty()) {
+                    Box(Modifier.width(1.dp).height(16.dp).background(colors.separator))
+                    otherMembers.forEach { member ->
+                        val active = state.filter.assigneeId == member.id
+                        ChoreFilterPill(
+                            label = member.displayName,
+                            selected = active,
+                            onClick = {
+                                filter(state.filter.copy(assigneeId = member.id.takeUnless { active }))
+                            },
+                            leading = {
+                                MemberAvatar(name = member.displayName, size = 18.dp)
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -585,7 +666,7 @@ internal fun ChorePriority.label(): Int = when (this) {
 }
 
 @StringRes
-private fun ChoreStatus.label(): Int = when (this) {
+internal fun ChoreStatus.label(): Int = when (this) {
     ChoreStatus.TODO -> R.string.chore_todo
     ChoreStatus.SUBMITTED -> R.string.chore_submitted
     ChoreStatus.DONE -> R.string.chore_done

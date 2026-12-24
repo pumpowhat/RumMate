@@ -129,8 +129,9 @@ export class ExpensesService {
   /**
    * Tells the payer and everyone with a share that the expense was recorded,
    * each with their own share. Call after the creating transaction commits.
+   * `actor` is not notified; pass null when a job recorded it.
    */
-  async notifyCreated(actor: RoomMembership, expense: ExpenseDetailDto) {
+  async notifyCreated(actor: RoomMembership | null, expense: ExpenseDetailDto) {
     const bodies = new Map<string, string[]>();
     const add = (memberId: string, body: string) =>
       bodies.set(body, [...(bodies.get(body) ?? []), memberId]);
@@ -153,7 +154,7 @@ export class ExpensesService {
         title: `Khoản chi mới: ${expense.title}`,
         body,
         data: { expenseId: expense.id },
-        actorUserId: actor.userId,
+        actorUserId: actor?.userId,
       });
     }
   }

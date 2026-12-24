@@ -193,7 +193,8 @@ internal fun SplitEditorSection(
     onPercent: (String, String) -> Unit,
     onFixed: (String, String) -> Unit,
     onStep: (String, Boolean) -> Unit,
-    onShiftMonth: (Long) -> Unit,
+    /** Null hides the stay range, for a caller whose range the server decides. */
+    onShiftMonth: ((Long) -> Unit)?,
 ) {
     ExpenseSectionLabel(R.string.expense_split)
     RmSegmented(
@@ -202,7 +203,7 @@ internal fun SplitEditorSection(
         onSelect = { if (enabled) onMode(SplitMode.entries[it]) },
     )
     Text(stringResource(draft.mode.hint), color = RoomMateTheme.colors.textSecondary, style = MaterialTheme.typography.bodySmall)
-    if (draft.mode == SplitMode.Days) {
+    if (draft.mode == SplitMode.Days && onShiftMonth != null) {
         // The range gets its own line: squeezed between the buttons it broke inside a date.
         Text(
             stringResource(R.string.expense_days_range, draft.stayFrom.format(expenseDate), draft.stayTo.format(expenseDate)),

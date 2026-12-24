@@ -22,6 +22,7 @@ import { IssuesModule } from './modules/issues/issues.module.js';
 import { PaymentsModule } from './modules/payments/payments.module.js';
 import { PollsModule } from './modules/polls/polls.module.js';
 import { ReceiptsModule } from './modules/receipts/receipts.module.js';
+import { RecurringChargesModule } from './modules/recurring-charges/recurring-charges.module.js';
 import { RoomsModule } from './modules/rooms/rooms.module.js';
 import { StaysModule } from './modules/stays/stays.module.js';
 import { UtilitiesModule } from './modules/utilities/utilities.module.js';
@@ -52,6 +53,7 @@ import { UtilitiesModule } from './modules/utilities/utilities.module.js';
     PaymentsModule,
     ReceiptsModule,
     UtilitiesModule,
+    RecurringChargesModule,
   ],
   controllers: [AppController],
   providers: [

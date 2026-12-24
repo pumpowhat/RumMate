@@ -118,71 +118,13 @@ private fun ExpenseForm(state: ExpenseFormState, model: ExpenseFormViewModel) {
             }
         }
 
-        // Design hero amount input: centered 44sp Bold + ₫ suffix.
-        val amountLabel = stringResource(R.string.expense_amount)
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(amountLabel, color = colors.textSecondary, style = MaterialTheme.typography.bodySmall)
-            Row(
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                BasicTextField(
-                    value = state.amountText,
-                    onValueChange = model::setAmount,
-                    enabled = enabled && !state.amountFromMeter,
-                    singleLine = true,
-                    modifier = Modifier.widthIn(min = 120.dp, max = 260.dp).semantics { contentDescription = amountLabel },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    cursorBrush = SolidColor(scheme.primary),
-                    textStyle = MaterialTheme.typography.displayLarge.copy(
-                        fontSize = 42.sp,
-                        lineHeight = 48.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.03f).em,
-                        fontFeatureSettings = "tnum",
-                        textAlign = TextAlign.Center,
-                        color = scheme.onSurface.copy(alpha = if (enabled && !state.amountFromMeter) 1f else 0.55f),
-                    ),
-                    decorationBox = { inner ->
-                        Box(contentAlignment = Alignment.Center) {
-                            if (state.amountText.isEmpty()) {
-                                Text(
-                                    "0",
-                                    style = MaterialTheme.typography.displayLarge.copy(
-                                        fontSize = 42.sp,
-                                        lineHeight = 48.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = colors.textSecondary.copy(alpha = 0.45f),
-                                    ),
-                                )
-                            }
-                            inner()
-                        }
-                    },
-                )
-                Text(
-                    "₫",
-                    modifier = Modifier.padding(bottom = 5.dp),
-                    color = colors.textSecondary,
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-            state.amount?.let {
-                Text(formatVnd(it), color = colors.textSecondary, style = MaterialTheme.typography.bodySmall)
-            }
-            if (state.amountFromMeter) {
-                Text(
-                    stringResource(R.string.expense_amount_from_meter),
-                    color = colors.textSecondary,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-        }
+        AmountInput(
+            text = state.amountText,
+            amount = state.amount,
+            enabled = enabled && !state.amountFromMeter,
+            note = if (state.amountFromMeter) stringResource(R.string.expense_amount_from_meter) else null,
+            onChange = model::setAmount,
+        )
 
         // Grouped card matching the design's white inset-grouped details section.
         val titleView = remember { BringIntoViewRequester() }
@@ -200,7 +142,7 @@ private fun ExpenseForm(state: ExpenseFormState, model: ExpenseFormViewModel) {
                 grouped = true,
             )
             HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.separator, thickness = 0.5.dp)
-            PayerPickerRow(state, enabled, model::setPayer)
+            PayerPickerRow(state.members, state.myMemberId, state.payerId, enabled, model::setPayer)
             HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.separator, thickness = 0.5.dp)
             Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                 ExpenseCategoryChips(state.category, enabled, onSelect = model::setCategory)
@@ -262,11 +204,88 @@ private fun ExpenseForm(state: ExpenseFormState, model: ExpenseFormViewModel) {
     }
 }
 
+/** The design's hero amount input: a large centered number with ₫. */
 @Composable
-private fun PayerPickerRow(state: ExpenseFormState, enabled: Boolean, onPick: (String) -> Unit) {
+internal fun AmountInput(text: String, amount: Long?, enabled: Boolean, note: String? = null, onChange: (String) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val colors = RoomMateTheme.colors
+    val amountLabel = stringResource(R.string.expense_amount)
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(amountLabel, color = colors.textSecondary, style = MaterialTheme.typography.bodySmall)
+        Row(
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            BasicTextField(
+                value = text,
+                onValueChange = onChange,
+                enabled = enabled,
+                singleLine = true,
+                modifier = Modifier.widthIn(min = 120.dp, max = 260.dp).semantics { contentDescription = amountLabel },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                cursorBrush = SolidColor(scheme.primary),
+                textStyle = MaterialTheme.typography.displayLarge.copy(
+                    fontSize = 42.sp,
+                    lineHeight = 48.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.03f).em,
+                    fontFeatureSettings = "tnum",
+                    textAlign = TextAlign.Center,
+                    color = scheme.onSurface.copy(alpha = if (enabled) 1f else 0.55f),
+                ),
+                decorationBox = { inner ->
+                    Box(contentAlignment = Alignment.Center) {
+                        if (text.isEmpty()) {
+                            Text(
+                                "0",
+                                style = MaterialTheme.typography.displayLarge.copy(
+                                    fontSize = 42.sp,
+                                    lineHeight = 48.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.textSecondary.copy(alpha = 0.45f),
+                                ),
+                            )
+                        }
+                        inner()
+                    }
+                },
+            )
+            Text(
+                "₫",
+                modifier = Modifier.padding(bottom = 5.dp),
+                color = colors.textSecondary,
+                fontSize = 28.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        amount?.let {
+            Text(formatVnd(it), color = colors.textSecondary, style = MaterialTheme.typography.bodySmall)
+        }
+        if (note != null) {
+            Text(
+                note,
+                color = colors.textSecondary,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun PayerPickerRow(
+    members: List<ExpenseRoomMember>,
+    myMemberId: String?,
+    payerId: String?,
+    enabled: Boolean,
+    onPick: (String) -> Unit,
+) {
     var open by rememberSaveable { mutableStateOf(false) }
-    val payer = state.members.firstOrNull { it.id == state.payerId }
-    val value = payer?.let { expenseMemberName(state.myMemberId, it) }.orEmpty()
+    val payer = members.firstOrNull { it.id == payerId }
+    val value = payer?.let { expenseMemberName(myMemberId, it) }.orEmpty()
     Box {
         ExpenseFieldButton(
             text = "${stringResource(R.string.expense_payer)}: $value",
@@ -274,9 +293,9 @@ private fun PayerPickerRow(state: ExpenseFormState, enabled: Boolean, onPick: (S
             trailingChevron = true,
         ) { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            state.members.forEach { member ->
+            members.forEach { member ->
                 DropdownMenuItem(
-                    text = { Text(expenseMemberName(state.myMemberId, member)) },
+                    text = { Text(expenseMemberName(myMemberId, member)) },
                     onClick = {
                         open = false
                         onPick(member.id)

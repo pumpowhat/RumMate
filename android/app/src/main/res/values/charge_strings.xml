@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Screens -->
+    <string name="nav_new_charge">Thêm khoản thu</string>
+    <string name="nav_edit_charge">Sửa khoản thu</string>
+
+    <!-- List -->
+    <string name="charge_add">Thêm khoản thu</string>
+    <string name="charge_empty">Phòng chưa có khoản thu định kỳ nào.</string>
+    <string name="charge_empty_owner">Chưa có khoản thu nào. Thêm tiền phòng, internet… để máy chủ tự ghi mỗi kỳ.</string>
+    <string name="charge_due_monthly">Hằng tháng · ngày %1$d</string>
+    <string name="charge_due_weekly">Hằng tuần · %1$s</string>
+    <string name="charge_paid_by">%1$s trả trước</string>
+    <string name="charge_next">Kỳ tới %1$s</string>
+    <string name="charge_next_remind">Kỳ tới %1$s · nhắc trước %2$d ngày</string>
+    <string name="charge_no_next">Không còn kỳ nào nữa</string>
+    <string name="charge_paused">Đã tạm dừng · không sinh kỳ mới</string>
+    <string name="charge_ended">Đã kết thúc</string>
+    <string name="charge_pause">Tạm dừng %1$s</string>
+    <string name="charge_resume">Tiếp tục %1$s</string>
+    <string name="charge_periods">KỲ THU ĐÃ SINH</string>
+    <string name="charge_period_upcoming">Sắp tới</string>
+    <string name="charge_period_collecting">Còn %1$d người</string>
+    <string name="charge_period_collected">Đã đủ</string>
+    <string name="charge_period_deleted">Đã xóa</string>
+    <string name="charge_note">Đến hạn, máy chủ tự ghi khoản chi và chia cho mọi người. Những kỳ rơi vào lúc tạm dừng sẽ được bỏ qua.</string>
+
+    <!-- Form -->
+    <string name="charge_name">Tên khoản thu</string>
+    <string name="charge_name_hint">Ví dụ: Tiền phòng</string>
+    <string name="charge_name_required">Nhập tên khoản thu.</string>
+    <string name="charge_monthly">Hằng tháng</string>
+    <string name="charge_weekly">Hằng tuần</string>
+    <string name="charge_due_day">Ngày đến hạn</string>
+    <string name="charge_day">Ngày %1$d</string>
+    <string name="charge_short_month">Tháng ngắn hơn thì lấy ngày cuối tháng.</string>
+    <string-array name="charge_weekdays">
+        <item>Thứ Hai</item>
+        <item>Thứ Ba</item>
+        <item>Thứ Tư</item>
+        <item>Thứ Năm</item>
+        <item>Thứ Sáu</item>
+        <item>Thứ Bảy</item>
+        <item>Chủ nhật</item>
+    </string-array>
+    <string name="charge_remind">Nhắc trước</string>
+    <string name="charge_remind_none">Không nhắc</string>
+    <string name="charge_remind_days">%1$d ngày</string>
+    <string name="charge_starts_on">Bắt đầu từ</string>
+    <string name="charge_ends_on">Kết thúc</string>
+    <string name="charge_no_end">Không có</string>
+    <string name="charge_clear_end">Bỏ</string>
+    <string name="charge_bad_end">Ngày kết thúc phải từ ngày bắt đầu trở đi.</string>
+    <string name="charge_all_members">Chia cho cả phòng</string>
+    <string name="charge_all_members_hint">Người vào phòng sau cũng được tính từ kỳ kế tiếp</string>
+    <string name="charge_days_hint">Đây là phần tính thử theo tháng này. Mỗi kỳ sẽ chia lại theo số ngày ở của kỳ đó.</string>
+    <string name="charge_days_later">Mỗi kỳ chia theo số ngày ở của kỳ đó</string>
+    <string name="charge_pick_payer">Chọn người trả trước.</string>
+    <string name="charge_save">Lưu khoản thu</string>
+    <string name="charge_saved">Đã thêm khoản thu</string>
+    <string name="charge_updated">Đã lưu thay đổi</string>
+    <string name="charge_end">Kết thúc khoản thu</string>
+    <string name="charge_end_title">Kết thúc “%1$s”?</string>
+    <string name="charge_end_body">Sẽ không có kỳ thu mới và không bật lại được. Các kỳ đã ghi vẫn được giữ.</string>
+    <string name="charge_ended_toast">Đã kết thúc khoản thu</string>
+
+    <!-- Errors -->
+    <string name="charge_error_not_found">Khoản thu không còn tồn tại.</string>
+    <string name="charge_error_ended">Khoản thu này đã kết thúc.</string>
+    <string name="charge_error_cycle">Đã có kỳ thu nên không đổi chu kỳ được. Hãy kết thúc và tạo khoản thu mới.</string>
+    <string name="charge_error_invalid">Kiểm tra lại ngày, người trả và cách chia.</string>
+    <string name="charge_error_resume">Chưa bật lại được “%1$s”. Mở ra và chọn lại người trả hoặc người chia.</string>
+</resources>

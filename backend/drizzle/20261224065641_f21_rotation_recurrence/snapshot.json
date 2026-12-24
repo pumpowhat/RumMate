@@ -1,0 +1,301 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "b6fcb5b3-7bf9-4aaf-8717-78bd9baf3a9c",
+  "prevIds": [
+    "6f1aed4a-0d68-4962-bcec-6c611096304d"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "chore_cadence"
+      ],
+      "writes": [
+        "s|enum|public.chore_cadence"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "chore_rotations"
+      ],
+      "writes": [
+        "s|ck|public.chore_rotations.chore_rotations_weekday",
+        "n|ck|public.chore_rotations.chore_rotations_weekday",
+        "e|ck|public.chore_rotations.chore_rotations_weekday",
+        "n|con|public.chore_rotations.chore_rotations_weekday"
+      ],
+      "reads": [
+        "n|tbl|public.chore_rotations",
+        "n|sch|public",
+        "e|col|public.chore_rotations.due_weekday"
+      ]
+    },
+    {
+      "statementType": "drop_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "chores"
+      ],
+      "writes": [
+        "s|ck|public.chores.chores_period_monday",
+        "n|ck|public.chores.chores_period_monday",
+        "e|ck|public.chores.chores_period_monday",
+        "n|con|public.chores.chores_period_monday"
+      ],
+      "reads": [
+        "n|tbl|public.chores",
+        "n|sch|public",
+        "e|col|public.chores.period_start"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "chore_rotations",
+        "interval"
+      ],
+      "writes": [
+        "s|col|public.chore_rotations.interval",
+        "n|col|public.chore_rotations.interval",
+        "e|col|public.chore_rotations.interval"
+      ],
+      "reads": [
+        "n|tbl|public.chore_rotations",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "chore_rotations",
+        "start_date"
+      ],
+      "writes": [
+        "s|col|public.chore_rotations.start_date",
+        "n|col|public.chore_rotations.start_date",
+        "e|col|public.chore_rotations.start_date"
+      ],
+      "reads": [
+        "n|tbl|public.chore_rotations",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "chore_rotations",
+        "queue_since"
+      ],
+      "writes": [
+        "s|col|public.chore_rotations.queue_since",
+        "n|col|public.chore_rotations.queue_since",
+        "e|col|public.chore_rotations.queue_since"
+      ],
+      "reads": [
+        "n|tbl|public.chore_rotations",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "chore_rotations",
+        "deleted_at"
+      ],
+      "writes": [
+        "s|col|public.chore_rotations.deleted_at",
+        "n|col|public.chore_rotations.deleted_at",
+        "e|col|public.chore_rotations.deleted_at"
+      ],
+      "reads": [
+        "n|tbl|public.chore_rotations",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "chore_rotations",
+        "due_weekday"
+      ],
+      "writes": [
+        "s|col|public.chore_rotations.due_weekday",
+        "n|col|public.chore_rotations.due_weekday",
+        "e|col|public.chore_rotations.due_weekday"
+      ],
+      "reads": [
+        "n|tbl|public.chore_rotations",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "chore_rotations",
+        "chore_rotations_enabled_idx"
+      ],
+      "writes": [
+        "s|idx|public.chore_rotations_enabled_idx",
+        "n|idx|public.chore_rotations_enabled_idx",
+        "e|idx|public.chore_rotations_enabled_idx",
+        "n|rel|public.chore_rotations_enabled_idx"
+      ],
+      "reads": [
+        "n|tbl|public.chore_rotations",
+        "n|sch|public",
+        "n|col|public.chore_rotations.room_id",
+        "n|col|public.chore_rotations.id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "303e625f3f118883"
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "chore_rotations"
+      ],
+      "writes": [
+        "s|ck|public.chore_rotations.chore_rotations_interval",
+        "n|ck|public.chore_rotations.chore_rotations_interval",
+        "e|ck|public.chore_rotations.chore_rotations_interval",
+        "n|con|public.chore_rotations.chore_rotations_interval"
+      ],
+      "reads": [
+        "n|tbl|public.chore_rotations",
+        "n|sch|public",
+        "n|col|public.chore_rotations.interval"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chore_rotations",
+        "name": "interval",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "1",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chore_rotations",
+        "name": "start_date",
+        "type": "date",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chore_rotations",
+        "name": "queue_since",
+        "type": "date",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chore_rotations",
+        "name": "deleted_at",
+        "type": "timestamp(3) with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "chore_rotations",
+        "name": "chore_rotations_interval",
+        "value": "\"interval\" between 1 and 30",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"chore_rotations\",\"due_weekday\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"chore_rotations\",\"chore_rotations_weekday\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"chores\",\"chores_period_monday\"]"
+    },
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"chore_cadence\"]",
+      "set": {
+        "values": [
+          "DAILY",
+          "WEEKLY",
+          "MONTHLY"
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"public\",\"chore_rotations_enabled_idx\"]",
+      "set": {
+        "where": "\"enabled\" and \"deleted_at\" is null"
+      }
+    }
+  ]
+}

@@ -154,6 +154,32 @@ After a committed change, joined room members receive `chore:changed` with
 `{ roomId, choreId }` on the shared `/chat` Socket.IO namespace. Reload the filtered
 list on this event and on reconnect.
 
+### Chore rotations (F21)
+
+- `GET /rooms/:roomId/rotations` returns `{ items, canAssign }` for active room members. Each rotation has `id`, `title`, `description`, `priority`, `cadence` (`DAILY`, `WEEKLY`, `MONTHLY`), `interval` (1–30), `startDate`, `dueTime` (`HH:mm` in `Asia/Ho_Chi_Minh`), `enabled`, and active `members` in rotation order. There is a turn every `interval` days, weeks or months from `startDate`.
+- `POST /rooms/:roomId/rotations` requires `chore.assign` (or room owner) and creates the first turns at once. Takes `{ title, description?, priority, cadence, interval, startDate, dueTime, memberIds }`. Empty or duplicate `memberIds`, or a `startDate` more than 366 days ahead, returns `400`; any member not active in the room returns `422`.
+- `PATCH /rooms/:roomId/rotations/:id` requires `chore.assign`. Accepts the same fields plus `enabled`. A new title, description or priority is copied to the upcoming turns. Any other change replaces them; a new member order starts from its first member.
+- `DELETE /rooms/:roomId/rotations/:id` requires `chore.assign` and returns `204`. Upcoming turns are removed and past chores stay.
+- `GET /rooms/:roomId/rotations/roster` returns the created turns from today on: `[{ choreId, rotationId, title, dueAt, status, assignee }]`. `assignee` is null when everyone is away that day. `GET /rooms/:roomId/chores` lists rotation chores only up to 7 days ahead.
+- Every day at `00:10` a job creates the turns that come into range (README §7.8), and at `07:00` assignees are reminded of turns due in the next 24 hours (`chore.due`). Saving a rotation tells each member their next turn (`chore.assigned`); the owner hears about turns nobody can take (`chore.unassigned`).
+- `POST /rooms/:roomId/absences` also returns `choreConflicts: [{ id, title, dueAt }]`, the member's unfinished chores due while they are away, and sends them a `chore.absence` notification. The chores stay theirs until they swap them.
+
+## Recurring charges (F14)
+
+Every member can read; only the room owner can change charges. Dates are local (`Asia/Ho_Chi_Minh`).
+
+| Route | Behavior |
+| --- | --- |
+| `GET /rooms/:roomId/recurring-charges` | Returns `{ items, canManage }`, active charges first. `nextDueOn` is null when the charge is paused, ended or past its last period. `members` is empty when `allMembers` is true. |
+| `GET /rooms/:roomId/recurring-charges/periods?limit=30` | The created periods, latest due date first. `status` is `UPCOMING` (no expense yet), `COLLECTING` (`outstandingCount` members have not paid their share back), `COLLECTED`, or `DELETED` (its expense was deleted). |
+| `POST /rooms/:roomId/recurring-charges` | Takes `name`, `amount`, `cycle` (`MONTHLY` or `WEEKLY`), `dueDay`, `payerMemberId`, `splitMode` and optional `category`, `remindDaysBefore` (0–14, default 3), `startsOn` (default today), `endsOn`. Send `members` with weights, or `allMembers: true` for `EQUAL` and `DAYS`. A period due today is posted at once. |
+| `PATCH /rooms/:roomId/recurring-charges/:id` | Same fields, all optional. Applies to periods without an expense. A new due day that has already passed bills the current period today. Changing `cycle` after the first period returns `409`. |
+| `POST /rooms/:roomId/recurring-charges/:id/pause` | No new period until `resume`. Periods due during the pause are skipped. |
+| `POST /rooms/:roomId/recurring-charges/:id/resume` | Returns `422` while the payer or a split member is no longer active. |
+| `POST /rooms/:roomId/recurring-charges/:id/end` | Final. Any later change returns `409`. |
+
+On its due date a period becomes a normal expense with `source: RECURRING`, so balances, payments and `expense.created` work as in F12. A `DAYS` split counts the days of the whole month or week of the period. If a period cannot be posted, for example because the payer left, the charge is paused, the owner gets `charge.paused`, and the period is posted after `resume`. `charge.due` reminds the payer and members once, `remindDaysBefore` days ahead.
+
 ## Utilities (F15)
 
 | Route | Behavior |
