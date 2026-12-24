@@ -26,6 +26,7 @@ import {
 } from '../../database/schema/stays.js';
 import { leaveRotations } from '../chores/rotation-turns.js';
 import { FileUrlSigner } from '../files/file-url-signer.js';
+import { leaveIssues } from '../issues/leave-issues.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { leaveCharges } from '../recurring-charges/leave-charges.js';
 import { lockOwnedRoom } from '../rooms/room-lock.js';
@@ -163,7 +164,7 @@ export class MembersService implements RoomMembershipReader {
   }
 
   async remove(actor: RoomMembership, memberId: string): Promise<void> {
-    const paused = await this.db.transaction(async (tx) => {
+    const { paused, unassigned } = await this.db.transaction(async (tx) => {
       const target = await this.lockManagedMember(tx, actor, memberId);
       // Same money rules as leaving (F6): nobody is removed while owing or being owed.
       const [balance] = await tx
@@ -210,7 +211,10 @@ export class MembersService implements RoomMembershipReader {
         .set({ status: 'REMOVED', leftAt: now })
         .where(eq(roomMembers.id, target.id));
       await leaveRotations(tx, target.id);
-      return leaveCharges(tx, actor.roomId, target.id);
+      return {
+        paused: await leaveCharges(tx, actor.roomId, target.id),
+        unassigned: await leaveIssues(tx, actor.roomId, target.id),
+      };
     });
     for (const { id, name } of paused) {
       // Only the owner removes members, and they have to fix these charges.
@@ -220,6 +224,15 @@ export class MembersService implements RoomMembershipReader {
         title: `Đã tạm dừng: ${name}`,
         body: 'Người trả hoặc người chia đã rời phòng. Sửa lại rồi bật lại.',
         data: { chargeId: id },
+      });
+    }
+    for (const issue of unassigned) {
+      await this.notifications.notifyMembers(issue.managerIds, {
+        roomId: actor.roomId,
+        type: 'issue.unassigned',
+        title: `Cần giao lại sự cố: ${issue.title}`,
+        body: `${issue.assigneeName} đã rời phòng nên sự cố ở ${issue.location} chưa có người xử lý.`,
+        data: { issueId: issue.id },
       });
     }
   }

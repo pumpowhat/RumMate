@@ -223,3 +223,18 @@ The endpoints use `/api/v1/rooms/:roomId/announcements` and require an active ro
 | `GET /:id/readers` | Readers as `{ displayName, avatarUrl, readAt }`, most recent first. |
 
 `readerTotal` and `readCount` use current active memberships and exclude the author's account. A missing or deleted announcement returns `404`. A file that is unavailable in the room returns `422`.
+
+## Issues (F11)
+
+Endpoints live under `/api/v1/rooms/:roomId/issues` and require active room membership.
+
+| Method and suffix | Response and access |
+| --- | --- |
+| `GET /` | Cursor page of issues ordered newest first (`createdAt DESC, id DESC`). Optional `status` (`NEW`, `IN_PROGRESS`, `DONE`). Each item includes reporter, optional assignee, `photoCount`, signed `thumbnailUrl`, schedule, `estimatedCost`, and `repairExpenseId`. |
+| `GET /:id` | Full issue detail with signed `photos`, newest-first `updates` (each with signed `photos`), live `repairExpense` summary (if any), `canManage`, and `canRecordExpense`. |
+| `POST /` | `201`. Any active member may report an issue with non-blank `title`, `description`, `location`, optional `priority` (`NORMAL` \| `URGENT`, default `NORMAL`), and optional same-room `photoFileIds`. Writes the initial `NEW` timeline update and notifies the room (`issue.created`). |
+| `PATCH /:id` | `200`. Room owner, reporter, or current assignee (`403` otherwise) may update `assigneeMemberId` (active room member or `null`; inactive/foreign returns `422`), `scheduledRepairAt`, or `estimatedCost`. Notifies a newly assigned member (`issue.assigned`). An unchanged assignee is not checked again. `scheduledRepairAt` needs a date, a time and an offset. |
+| `POST /:id/updates` | `201`. Room owner, reporter, or current assignee (`403` otherwise) posts a note (`body`), a `status` (`NEW`, `IN_PROGRESS`, `DONE`), and/or same-room `photoFileIds`. Empty updates return `400`. Status transitions are forward-only (`NEW -> IN_PROGRESS`, `IN_PROGRESS -> DONE`, `NEW -> DONE`); moving backwards returns `409`. |
+| `POST /:id/expense` | `201`. Room owner, reporter, or current assignee with `expense.create` (`403` otherwise) records a repair expense at any issue status via `ExpensesService.createInTransaction` (`source: ISSUE`, `category: REPAIR`). Recording a second live expense returns `409`. Soft-deleting the expense clears `issues.repair_expense_id` so a replacement can be recorded. |
+
+When a member leaves the room, their `NEW` and `IN_PROGRESS` issues become unassigned, and the owner and each issue's reporter get `issue.unassigned` with `data.issueId`. `DONE` issues keep their assignee.
