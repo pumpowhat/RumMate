@@ -166,7 +166,7 @@ internal fun RotationEditor(
                     value = draft.startDate.format(startDateFormat),
                     icon = R.drawable.ic_calendar,
                     enabled = !busy,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1.4f),
                     onClick = { pickingDate = true },
                 )
                 PickerField(
@@ -361,7 +361,7 @@ private fun PickerField(
                     modifier = Modifier.size(18.dp),
                     tint = MaterialTheme.colorScheme.primary,
                 )
-                Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1)
+                Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
             }
         }
     }
