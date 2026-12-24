@@ -218,10 +218,16 @@ private fun RangeDialog(
 /** Picks one date on or before [latest], starting at [initial]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun DateDialog(initial: LocalDate, latest: LocalDate, onDismiss: () -> Unit, onPick: (LocalDate) -> Unit) {
+internal fun DateDialog(
+    initial: LocalDate,
+    latest: LocalDate,
+    onDismiss: () -> Unit,
+    earliest: LocalDate = LocalDate.MIN,
+    onPick: (LocalDate) -> Unit,
+) {
     val state = rememberDatePickerState(
         initialSelectedDateMillis = initial.toPickerMillis(),
-        selectableDates = DaysIn(LocalDate.MIN..latest),
+        selectableDates = DaysIn(earliest..latest),
     )
     DatePickerDialog(
         onDismissRequest = onDismiss,

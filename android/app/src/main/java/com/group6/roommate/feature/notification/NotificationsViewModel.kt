@@ -110,7 +110,7 @@ internal fun notificationRoute(type: String, data: Map<String, String>): RmRoute
         "chore", "shopping" -> RmRoutes.Chores
         "absence" -> RmRoutes.StayCalendar
         "join", "leave", "member", "room" -> RmRoutes.Room
-        "charge" -> RmRoutes.Expenses
+        "charge" -> RmRoutes.RecurringAndFund
         else -> RmRoutes.Home
     }
 }
