@@ -16,6 +16,7 @@ import {
   expenseSplits,
   expenses,
   files,
+  issues,
   memberBalances,
   meterReadings,
   roomMembers,
@@ -449,6 +450,12 @@ export class ExpensesService {
           .update(meterReadings)
           .set({ expenseId: null })
           .where(eq(meterReadings.expenseId, id));
+      } else if (existing.source === 'ISSUE') {
+        // The issue goes back to having no repair expense so one can be recorded again.
+        await tx
+          .update(issues)
+          .set({ repairExpenseId: null, updatedAt: new Date() })
+          .where(eq(issues.repairExpenseId, id));
       }
       await applyBalanceChanges(tx, changes);
     });
