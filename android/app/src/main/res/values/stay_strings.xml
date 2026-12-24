@@ -80,4 +80,8 @@
     <string name="stay_load_failed">Không tải được lịch ở</string>
     <string name="stay_retry">Thử lại</string>
     <string name="stay_demo">Đăng nhập và chọn một phòng thật để xem lịch ở.</string>
+    <string name="stay_chores_title">Bạn có %1$d việc nhà trong lúc vắng</string>
+    <string name="stay_chores_item">• %1$s, hạn %2$s</string>
+    <string name="stay_chores_hint">Các việc này vẫn là của bạn. Hãy xin đổi ca với người khác trước khi đi.</string>
+    <string name="stay_chores_ok">Đã hiểu</string>
 </resources>

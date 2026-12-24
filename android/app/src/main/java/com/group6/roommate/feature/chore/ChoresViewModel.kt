@@ -47,6 +47,8 @@ internal data class ChoreDraft(
 internal data class ChoresState(
     val filter: ChoreFilter = ChoreFilter(),
     val chores: List<Chore> = emptyList(),
+    /** Grows with every chore event, so the roster reloads even when this list stays the same. */
+    val revision: Int = 0,
     val members: List<RoomMember> = emptyList(),
     val memberLoadFailed: Boolean = false,
     val myMemberId: String? = null,
@@ -163,7 +165,10 @@ internal class ChoresViewModel @Inject constructor(
                         loadMembers()
                         loadPage(background = true)
                     }
-                    is ChatEvent.ChoreChanged -> loadPage(background = true)
+                    is ChatEvent.ChoreChanged -> {
+                        mutable.update { it.copy(revision = it.revision + 1) }
+                        loadPage(background = true)
+                    }
                     is ChatEvent.Disconnected -> forbidden = event.forbidden
                     else -> Unit
                 }

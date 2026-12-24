@@ -139,7 +139,11 @@ export const chorePriority = pgEnum('chore_priority', [
   'NORMAL',
   'HIGH',
 ]);
-export const choreCadence = pgEnum('chore_cadence', ['WEEKLY']);
+export const choreCadence = pgEnum('chore_cadence', [
+  'DAILY',
+  'WEEKLY',
+  'MONTHLY',
+]);
 export const choreStatus = pgEnum('chore_status', [
   'TODO',
   'SUBMITTED',

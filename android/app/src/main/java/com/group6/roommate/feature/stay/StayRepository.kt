@@ -92,7 +92,12 @@ internal data class Absence(
     val note: String? = null,
     val status: AbsenceStatus,
     val rejectReason: String? = null,
+    /** Only on a new request: your unfinished chores due while you are away. */
+    val choreConflicts: List<AbsenceChore> = emptyList(),
 )
+
+@Serializable
+internal data class AbsenceChore(val id: String, val title: String, val dueAt: String)
 
 @Serializable
 internal data class AbsencePage(val items: List<Absence>, val nextCursor: String? = null)

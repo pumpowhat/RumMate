@@ -47,6 +47,8 @@ internal object RmRoutes {
     ) : Feature
     @Serializable data object BankAccount : Feature
     @Serializable data object RecurringAndFund : Feature
+    @Serializable data object NewCharge : Feature
+    @Serializable data class EditCharge(val chargeId: String) : Feature
     @Serializable data object Utilities : Feature
     @Serializable data class UtilityTariff(val kind: String) : Feature
     @Serializable data class UtilityReading(val kind: String) : Feature

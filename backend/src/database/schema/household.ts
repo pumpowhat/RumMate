@@ -53,11 +53,16 @@ export const choreRotations = snakeCase.table(
     title: text().notNull(),
     description: text(),
     priority: chorePriority().notNull().default('NORMAL'),
+    // A turn every `interval` days, weeks or months, counted from `startDate`.
     cadence: choreCadence().notNull().default('WEEKLY'),
-    dueWeekday: integer().notNull(),
+    interval: integer().notNull().default(1),
+    startDate: date().notNull(),
     // Wall-clock time in Asia/Ho_Chi_Minh.
     dueTime: time().notNull(),
     enabled: boolean().notNull().default(true),
+    // Turns before this date do not count toward the current member order.
+    queueSince: date().notNull(),
+    deletedAt: timestamptz(),
   },
   (t) => [
     unique('chore_rotations_room_id_id_key').on(t.roomId, t.id),
@@ -68,9 +73,9 @@ export const choreRotations = snakeCase.table(
     }),
     index('chore_rotations_enabled_idx')
       .on(t.roomId, t.id)
-      .where(sql`${t.enabled}`),
+      .where(sql`${t.enabled} and ${t.deletedAt} is null`),
     check('chore_rotations_title_nonblank', nonBlank(t.title)),
-    check('chore_rotations_weekday', sql`${t.dueWeekday} between 1 and 7`),
+    check('chore_rotations_interval', sql`${t.interval} between 1 and 30`),
   ],
 );
 
@@ -143,10 +148,6 @@ export const chores = snakeCase.table(
       .where(sql`${is(t.status, 'TODO')} and ${t.deletedAt} is null`),
     check('chores_title_nonblank', nonBlank(t.title)),
     check('chores_generated', setTogether(t.rotationId, t.periodStart)),
-    check(
-      'chores_period_monday',
-      sql`${t.periodStart} is null or extract(isodow from ${t.periodStart}) = 1`,
-    ),
   ],
 );
 

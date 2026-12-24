@@ -59,6 +59,8 @@ import com.group6.roommate.R
 import com.group6.roommate.feature.announcement.BoardAndPollsScreen
 import com.group6.roommate.feature.balance.BalanceDetailsScreen
 import com.group6.roommate.feature.balance.SettleUpScreen
+import com.group6.roommate.feature.charge.ChargeFormScreen
+import com.group6.roommate.feature.charge.ChargesScreen
 import com.group6.roommate.feature.chat.ChatScreen
 import com.group6.roommate.feature.chore.ChoresDemo
 import com.group6.roommate.feature.chore.ChoresScreen
@@ -292,7 +294,15 @@ private fun RoomTabsHost(
                         )
                     }
                     roomPage<RmRoutes.BankAccount>(R.string.nav_bank_account, theme, back) { BankAccountScreen() }
-                    roomPage<RmRoutes.RecurringAndFund>(R.string.nav_recurring_and_fund, theme, back)
+                    roomPage<RmRoutes.RecurringAndFund>(R.string.nav_recurring_and_fund, theme, back) {
+                        if (room.roomId != DEMO_ROOM_ID) ChargesScreen(room.roomId, open)
+                    }
+                    roomPage<RmRoutes.NewCharge>(R.string.nav_new_charge, theme, back) {
+                        ChargeFormScreen(room.roomId, chargeId = null, onDone = back)
+                    }
+                    roomPageOf<RmRoutes.EditCharge>(R.string.nav_edit_charge, theme, back) { route ->
+                        ChargeFormScreen(room.roomId, route.chargeId, onDone = back)
+                    }
                     roomPage<RmRoutes.Utilities>(R.string.nav_utilities, theme, back, compact = true) {
                         if (room.roomId != DEMO_ROOM_ID) {
                             UtilitiesScreen(
