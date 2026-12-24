@@ -18,6 +18,7 @@ import { FileSigningModule } from './modules/files/file-signing.module.js';
 import { FilesModule } from './modules/files/files.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
 import { InvitesModule } from './modules/invites/invites.module.js';
+import { IssuesModule } from './modules/issues/issues.module.js';
 import { PaymentsModule } from './modules/payments/payments.module.js';
 import { PollsModule } from './modules/polls/polls.module.js';
 import { ReceiptsModule } from './modules/receipts/receipts.module.js';
@@ -46,6 +47,7 @@ import { UtilitiesModule } from './modules/utilities/utilities.module.js';
     ChatModule,
     ChoresModule,
     AnnouncementsModule,
+    IssuesModule,
     PollsModule,
     PaymentsModule,
     ReceiptsModule,
