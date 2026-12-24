@@ -266,7 +266,7 @@ private fun AssigneePicker(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ChooseDate(initial: LocalDate?, close: () -> Unit, select: (LocalDate) -> Unit) {
+internal fun ChooseDate(initial: LocalDate?, close: () -> Unit, select: (LocalDate) -> Unit) {
     val state = rememberDatePickerState(initialSelectedDateMillis = initial?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli())
     DatePickerDialog(
         onDismissRequest = close,
