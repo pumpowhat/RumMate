@@ -98,8 +98,8 @@ internal fun AssignPlanSheet(
             runCatching { Instant.parse(it).atZone(RoomZone) }.getOrNull()
         }
     }
-    var scheduledDate by remember(detail.id) { mutableStateOf(initialZoned?.toLocalDate()) }
-    var scheduledTime by remember(detail.id) {
+    var scheduledDate by rememberSaveable(detail.id) { mutableStateOf(initialZoned?.toLocalDate()) }
+    var scheduledTime by rememberSaveable(detail.id) {
         mutableStateOf(initialZoned?.toLocalTime() ?: LocalTime.of(14, 0))
     }
     var showDatePicker by remember { mutableStateOf(false) }
@@ -217,7 +217,7 @@ internal fun AssignPlanSheet(
 
             RmTextField(
                 value = estimateText,
-                onValueChange = { estimateText = it.filter { ch -> ch.isDigit() } },
+                onValueChange = { estimateText = it.filter { ch -> ch.isDigit() }.take(13) },
                 label = stringResource(R.string.issue_assign_estimate_label),
                 modifier = Modifier.fillMaxWidth(),
                 enabled = !busy,
@@ -314,7 +314,7 @@ internal fun AddIssueUpdateSheet(
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var note by rememberSaveable { mutableStateOf("") }
-    var nextStatus by remember { mutableStateOf<IssueStatus?>(null) }
+    var nextStatus by rememberSaveable { mutableStateOf<IssueStatus?>(null) }
     var photoUris by rememberSaveable { mutableStateOf(listOf<String>()) }
     var captureFileName by rememberSaveable { mutableStateOf<String?>(null) }
     var cameraUnavailable by rememberSaveable { mutableStateOf(false) }
@@ -384,7 +384,7 @@ internal fun AddIssueUpdateSheet(
 
             RmTextField(
                 value = note,
-                onValueChange = { note = it },
+                onValueChange = { note = it.take(MAX_ISSUE_TEXT) },
                 label = stringResource(R.string.issue_update_note_label),
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = stringResource(R.string.issue_update_note_placeholder),
@@ -545,7 +545,7 @@ internal fun RecordIssueExpenseSheet(
 
             RmTextField(
                 value = form.amountText,
-                onValueChange = { onAmountChange(it.filter { ch -> ch.isDigit() }) },
+                onValueChange = { onAmountChange(it.filter { ch -> ch.isDigit() }.take(13)) },
                 label = stringResource(R.string.issue_expense_amount_label),
                 modifier = Modifier.fillMaxWidth(),
                 enabled = !busy,

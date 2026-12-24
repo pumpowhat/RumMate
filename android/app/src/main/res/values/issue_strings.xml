@@ -31,9 +31,12 @@
     <string name="issue_field_estimate">Chi phí dự kiến</string>
     <string name="issue_action_edit_plan">Giao xử lý &amp; kế hoạch sửa</string>
     <string name="issue_action_add_update">Thêm cập nhật</string>
-    <string name="issue_action_mark_done">Đánh dấu đã xong</string>
+    <string name="issue_action_mark_done">Đã xong</string>
     <string name="issue_action_record_expense">Ghi chi phí</string>
     <string name="issue_action_record_expense_amount">Thêm khoản chi %1$s</string>
+    <string name="issue_done_confirm_title">Đánh dấu đã xong?</string>
+    <string name="issue_done_confirm_body">Sự cố sẽ chuyển sang “Đã xong” và không quay lại được.</string>
+    <string name="issue_view_only">Chỉ chủ phòng, người báo và người xử lý mới cập nhật được sự cố này.</string>
     <string name="issue_done_expense_prompt">Đã sửa xong. Ghi chi phí sửa chữa vào sổ chung?</string>
     <string name="issue_expense_linked_title">Khoản chi sửa chữa</string>
     <string name="issue_expense_linked_action">Xem khoản chi</string>

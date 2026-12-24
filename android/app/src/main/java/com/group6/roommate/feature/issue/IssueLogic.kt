@@ -10,6 +10,11 @@ import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import java.util.Locale
 
+/** The longest texts the server accepts. */
+internal const val MAX_ISSUE_TITLE = 150
+internal const val MAX_ISSUE_LOCATION = 120
+internal const val MAX_ISSUE_TEXT = 2000
+
 internal enum class IssueErrorContext { General, Update, Expense }
 
 internal fun canSubmitNewIssue(title: String, description: String, location: String): Boolean =

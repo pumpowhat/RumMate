@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -24,11 +25,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,9 +73,11 @@ internal fun IssueDetailScreen(
         }
     }
 
-    var showPlanSheet by remember { mutableStateOf(false) }
-    var showUpdateSheet by remember { mutableStateOf(false) }
-    var showExpenseSheet by remember { mutableStateOf(false) }
+    // Saved, so turning the phone or coming back from the camera keeps the open sheet.
+    var showPlanSheet by rememberSaveable { mutableStateOf(false) }
+    var showUpdateSheet by rememberSaveable { mutableStateOf(false) }
+    var showExpenseSheet by rememberSaveable { mutableStateOf(false) }
+    var confirmingDone by rememberSaveable { mutableStateOf(false) }
     var viewingPhotoUrl by remember { mutableStateOf<String?>(null) }
 
     val detail = state.detail
@@ -106,7 +111,7 @@ internal fun IssueDetailScreen(
                             model.clearActionError()
                             showUpdateSheet = true
                         },
-                        onMarkDone = model::markDoneQuickly,
+                        onMarkDone = { confirmingDone = true },
                         onRecordExpense = {
                             model.prepareExpenseForm()
                             showExpenseSheet = true
@@ -184,6 +189,25 @@ internal fun IssueDetailScreen(
                 model.submitExpense {
                     showExpenseSheet = false
                 }
+            },
+        )
+    }
+
+    if (confirmingDone) {
+        AlertDialog(
+            onDismissRequest = { confirmingDone = false },
+            title = { Text(stringResource(R.string.issue_done_confirm_title)) },
+            text = { Text(stringResource(R.string.issue_done_confirm_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmingDone = false
+                        model.markDoneQuickly()
+                    },
+                ) { Text(stringResource(R.string.issue_action_mark_done)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmingDone = false }) { Text(stringResource(R.string.issue_cancel)) }
             },
         )
     }
@@ -299,7 +323,7 @@ private fun IssueHeroCard(
             Surface(
                 shape = RoundedCornerShape(12.dp),
                 color = colors.input,
-                modifier = Modifier.fillMaxWidth().clickable(enabled = !busy, onClick = onEditPlan),
+                modifier = Modifier.fillMaxWidth().clickable(enabled = detail.canManage && !busy, onClick = onEditPlan),
             ) {
                 Column {
                     Row(
@@ -374,25 +398,27 @@ private fun IssueHeroCard(
                         )
                     }
 
-                    HorizontalDivider(color = colors.separator, thickness = 0.5.dp)
+                    if (detail.canManage) {
+                        HorizontalDivider(color = colors.separator, thickness = 0.5.dp)
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.issue_action_edit_plan),
-                            color = scheme.primary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Icon(
-                            painterResource(R.drawable.ic_room_chevron),
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp),
-                            tint = scheme.primary,
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.issue_action_edit_plan),
+                                color = scheme.primary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Icon(
+                                painterResource(R.drawable.ic_room_chevron),
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp),
+                                tint = scheme.primary,
+                            )
+                        }
                     }
                 }
             }
@@ -445,7 +471,7 @@ private fun IssueHeroCard(
 
             // Primary action buttons matching RumMate UI Design.html
             if (detail.status != IssueStatus.Done) {
-                Row(
+                if (detail.canManage) Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -488,7 +514,7 @@ private fun IssueHeroCard(
                         )
                     }
                 }
-                if (detail.repairExpense == null) {
+                if (detail.canRecordExpense) {
                     Button(
                         onClick = onRecordExpense,
                         enabled = !busy,
@@ -513,7 +539,7 @@ private fun IssueHeroCard(
                     }
                 }
             } else {
-                if (detail.repairExpense == null) {
+                if (detail.canRecordExpense) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
                             text = stringResource(R.string.issue_done_expense_prompt),
@@ -537,7 +563,7 @@ private fun IssueHeroCard(
                         }
                     }
                 }
-                Button(
+                if (detail.canManage) Button(
                     onClick = onAddUpdate,
                     enabled = !busy,
                     modifier = Modifier.fillMaxWidth().height(42.dp),
@@ -553,6 +579,13 @@ private fun IssueHeroCard(
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
+            }
+            if (!detail.canManage) {
+                Text(
+                    text = stringResource(R.string.issue_view_only),
+                    color = colors.textSecondary,
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
 
             if (actionError != null) {

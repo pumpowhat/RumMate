@@ -123,7 +123,7 @@ internal fun NewIssueScreen(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 RmTextField(
                     value = title,
-                    onValueChange = { title = it; model.clearError() },
+                    onValueChange = { title = it.take(MAX_ISSUE_TITLE); model.clearError() },
                     label = stringResource(R.string.issue_form_title),
                     modifier = Modifier.fillMaxWidth(),
                     placeholder = stringResource(R.string.issue_form_title_placeholder),
@@ -131,7 +131,7 @@ internal fun NewIssueScreen(
                 )
                 RmTextField(
                     value = location,
-                    onValueChange = { location = it; model.clearError() },
+                    onValueChange = { location = it.take(MAX_ISSUE_LOCATION); model.clearError() },
                     label = stringResource(R.string.issue_form_location),
                     modifier = Modifier.fillMaxWidth(),
                     placeholder = stringResource(R.string.issue_form_location_placeholder),
@@ -139,7 +139,7 @@ internal fun NewIssueScreen(
                 )
                 RmTextField(
                     value = description,
-                    onValueChange = { description = it; model.clearError() },
+                    onValueChange = { description = it.take(MAX_ISSUE_TEXT); model.clearError() },
                     label = stringResource(R.string.issue_form_description),
                     modifier = Modifier.fillMaxWidth(),
                     placeholder = stringResource(R.string.issue_form_description_placeholder),

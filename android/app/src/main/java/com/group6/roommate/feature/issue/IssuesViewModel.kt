@@ -14,20 +14,22 @@ import com.group6.roommate.feature.expense.ExpenseRoster
 import com.group6.roommate.feature.expense.ExpensesRepository
 import com.group6.roommate.feature.expense.PREVIEW_DEBOUNCE_MS
 import com.group6.roommate.feature.expense.PreviewShare
-import com.group6.roommate.feature.expense.SPLIT_FIXED_STEP
-import com.group6.roommate.feature.expense.SPLIT_PERCENT_STEP
 import com.group6.roommate.feature.expense.SplitCheck
 import com.group6.roommate.feature.expense.SplitDraft
 import com.group6.roommate.feature.expense.SplitMode
 import com.group6.roommate.feature.expense.UiText
 import com.group6.roommate.feature.expense.checkSplit
-import com.group6.roommate.feature.expense.previewSummary
+import com.group6.roommate.feature.expense.previewSplitResult
+import com.group6.roommate.feature.expense.shiftedMonth
+import com.group6.roommate.feature.expense.stepped
 import com.group6.roommate.feature.expense.vndOrNull
+import com.group6.roommate.feature.expense.withFixed
+import com.group6.roommate.feature.expense.withMode
+import com.group6.roommate.feature.expense.withPercent
+import com.group6.roommate.feature.expense.withToggledMember
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
-import java.time.YearMonth
 import javax.inject.Inject
-import kotlin.math.max
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -69,6 +71,7 @@ internal class IssuesListViewModel @Inject constructor(
         val room = roomId ?: return
         val filter = mutable.value.filter
         loadJob?.cancel()
+        mutable.update { it.copy(loadingMore = false) }
         if (!silent) mutable.update { it.copy(loading = true, error = null) }
         loadJob = viewModelScope.launch {
             when (val result = repository.list(room, filter, cursor = null)) {
@@ -91,9 +94,11 @@ internal class IssuesListViewModel @Inject constructor(
         val room = roomId ?: return
         val current = mutable.value
         val cursor = current.nextCursor ?: return
-        if (current.loadingMore) return
+        if (current.loading || current.loadingMore) return
+        // One job for both, so a new filter also drops the page still on its way.
+        loadJob?.cancel()
         mutable.update { it.copy(loadingMore = true) }
-        viewModelScope.launch {
+        loadJob = viewModelScope.launch {
             when (val result = repository.list(room, current.filter, cursor)) {
                 is ApiResult.Success -> mutable.update { state ->
                     state.copy(
@@ -378,71 +383,24 @@ internal class IssueDetailViewModel @Inject constructor(
         mutable.update { it.copy(expenseForm = it.expenseForm.copy(payerMemberId = memberId)) }
     }
 
-    fun updateSplitMode(mode: SplitMode) {
-        mutable.update { state ->
-            val members = state.roster?.members.orEmpty()
-            val prev = state.expenseForm.split
-            val next = prev.copy(
-                mode = mode,
-                included = prev.included.ifEmpty { members.map { it.id }.toSet() },
-            )
-            state.copy(expenseForm = state.expenseForm.copy(split = next))
-        }
-        recomputeSplitPreview()
+    fun updateSplitMode(mode: SplitMode) = editSplit { form, memberIds ->
+        form.split.withMode(mode, form.amountText.vndOrNull(), memberIds)
     }
 
-    fun toggleSplitMember(memberId: String) {
-        mutable.update { state ->
-            val prev = state.expenseForm.split
-            val nextIncluded = if (memberId in prev.included) prev.included - memberId else prev.included + memberId
-            state.copy(expenseForm = state.expenseForm.copy(split = prev.copy(included = nextIncluded)))
-        }
-        recomputeSplitPreview()
-    }
+    fun toggleSplitMember(memberId: String) = editSplit { form, _ -> form.split.withToggledMember(memberId) }
 
-    fun updateSplitPercent(memberId: String, value: String) {
-        mutable.update { state ->
-            val prev = state.expenseForm.split
-            state.copy(expenseForm = state.expenseForm.copy(split = prev.copy(percents = prev.percents + (memberId to value))))
-        }
-        recomputeSplitPreview()
-    }
+    fun updateSplitPercent(memberId: String, value: String) = editSplit { form, _ -> form.split.withPercent(memberId, value) }
 
-    fun updateSplitFixed(memberId: String, value: String) {
-        mutable.update { state ->
-            val prev = state.expenseForm.split
-            state.copy(expenseForm = state.expenseForm.copy(split = prev.copy(fixed = prev.fixed + (memberId to value))))
-        }
-        recomputeSplitPreview()
-    }
+    fun updateSplitFixed(memberId: String, value: String) = editSplit { form, _ -> form.split.withFixed(memberId, value) }
 
-    fun stepSplitValue(memberId: String, up: Boolean) {
-        val form = mutable.value.expenseForm
-        val draft = form.split
-        when (draft.mode) {
-            SplitMode.Percent -> {
-                val cur = draft.percents[memberId]?.trim()?.replace(',', '.')?.toDoubleOrNull()?.toInt() ?: 0
-                val next = (cur + if (up) SPLIT_PERCENT_STEP else -SPLIT_PERCENT_STEP).coerceIn(0, 100)
-                updateSplitPercent(memberId, next.toString())
-            }
-            SplitMode.Fixed -> {
-                val cur = draft.fixed[memberId]?.vndOrNull() ?: 0L
-                val next = max(0L, cur + if (up) SPLIT_FIXED_STEP else -SPLIT_FIXED_STEP)
-                updateSplitFixed(memberId, next.toString())
-            }
-            else -> Unit
-        }
-    }
+    fun stepSplitValue(memberId: String, up: Boolean) = editSplit { form, _ -> form.split.stepped(memberId, up) }
 
-    fun shiftDaysMonth(delta: Long) {
+    fun shiftDaysMonth(delta: Long) = editSplit { form, _ -> form.split.shiftedMonth(delta) }
+
+    private fun editSplit(change: (IssueExpenseFormState, List<String>) -> SplitDraft) {
         mutable.update { state ->
-            val prev = state.expenseForm.split
-            val month = YearMonth.from(prev.stayFrom).plusMonths(delta)
-            state.copy(
-                expenseForm = state.expenseForm.copy(
-                    split = prev.copy(stayFrom = month.atDay(1), stayTo = month.atEndOfMonth()),
-                ),
-            )
+            val memberIds = state.roster?.members.orEmpty().map { it.id }
+            state.copy(expenseForm = state.expenseForm.copy(split = change(state.expenseForm, memberIds)))
         }
         recomputeSplitPreview()
     }
@@ -476,27 +434,16 @@ internal class IssueDetailViewModel @Inject constructor(
                 }
                 previewJob = viewModelScope.launch {
                     delay(PREVIEW_DEBOUNCE_MS)
-                    when (val res = expenses.preview(room, check.input)) {
-                        is ApiResult.Success -> mutable.update {
-                            it.copy(
-                                expenseForm = it.expenseForm.copy(
-                                    shares = res.value.shares.associateBy(PreviewShare::memberId),
-                                    previewStatus = previewSummary(res.value),
-                                    splitOk = true,
-                                    previewing = false,
-                                ),
-                            )
-                        }
-                        else -> mutable.update {
-                            it.copy(
-                                expenseForm = it.expenseForm.copy(
-                                    shares = emptyMap(),
-                                    previewStatus = UiText(issueErrorMessage(res)),
-                                    splitOk = false,
-                                    previewing = false,
-                                ),
-                            )
-                        }
+                    val result = expenses.previewSplitResult(room, check.input)
+                    mutable.update {
+                        it.copy(
+                            expenseForm = it.expenseForm.copy(
+                                shares = result.shares,
+                                previewStatus = result.status,
+                                splitOk = result.splitOk,
+                                previewing = false,
+                            ),
+                        )
                     }
                 }
             }

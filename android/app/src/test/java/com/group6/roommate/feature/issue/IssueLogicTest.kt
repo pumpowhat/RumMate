@@ -81,6 +81,7 @@ class IssueLogicTest {
 
     @Test
     fun issueNotificationsRouteToDetailOrList() {
+        assertEquals(RmRoutes.IssueDetail("i9"), notificationRoute("issue.unassigned", mapOf("issueId" to "i9")))
         assertEquals(
             RmRoutes.IssueDetail("issue-42"),
             notificationRoute("issue.created", mapOf("issueId" to "issue-42")),
