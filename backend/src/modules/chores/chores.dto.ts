@@ -66,7 +66,7 @@ export class UpdateChoreDto extends PartialType(CreateChoreDto, {
   skipNullProperties: false,
 }) {}
 
-class ChoreAssigneeDto {
+export class ChoreAssigneeDto {
   @ApiProperty({ format: 'uuid' })
   id!: string;
 

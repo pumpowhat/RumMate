@@ -13,7 +13,6 @@ import { decodeCursor, encodeCursor } from '../../common/utils/cursor.js';
 import type { Database, Transaction } from '../../database/database.types.js';
 import { PERMISSIONS, type Permission } from '../../database/schema/enums.js';
 import { memberBalances, payments } from '../../database/schema/finance.js';
-import { choreRotationMembers } from '../../database/schema/household.js';
 import { users } from '../../database/schema/identity.js';
 import {
   permissionLogs,
@@ -25,6 +24,7 @@ import {
   leaveRequests,
   ownershipTransfers,
 } from '../../database/schema/stays.js';
+import { leaveRotations } from '../chores/rotation-turns.js';
 import { FileUrlSigner } from '../files/file-url-signer.js';
 import { lockOwnedRoom } from '../rooms/room-lock.js';
 import type {
@@ -202,12 +202,10 @@ export class MembersService implements RoomMembershipReader {
           ),
         );
       await tx
-        .delete(choreRotationMembers)
-        .where(eq(choreRotationMembers.memberId, target.id));
-      await tx
         .update(roomMembers)
         .set({ status: 'REMOVED', leftAt: now })
         .where(eq(roomMembers.id, target.id));
+      await leaveRotations(tx, target.id);
     });
   }
 
