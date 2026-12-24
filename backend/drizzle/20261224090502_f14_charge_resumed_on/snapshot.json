@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "14f1531e-124c-437a-9eda-a42e149f7c1d",
+  "prevIds": [
+    "b6fcb5b3-7bf9-4aaf-8717-78bd9baf3a9c"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "recurring_charges",
+        "resumed_on"
+      ],
+      "writes": [
+        "s|col|public.recurring_charges.resumed_on",
+        "n|col|public.recurring_charges.resumed_on",
+        "e|col|public.recurring_charges.resumed_on"
+      ],
+      "reads": [
+        "n|tbl|public.recurring_charges",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "recurring_charges",
+        "name": "resumed_on",
+        "type": "date",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

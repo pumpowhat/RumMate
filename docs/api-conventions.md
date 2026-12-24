@@ -164,6 +164,22 @@ list on this event and on reconnect.
 - Every day at `00:10` a job creates the turns that come into range (README §7.8), and at `07:00` assignees are reminded of turns due in the next 24 hours (`chore.due`). Saving a rotation tells each member their next turn (`chore.assigned`); the owner hears about turns nobody can take (`chore.unassigned`).
 - `POST /rooms/:roomId/absences` also returns `choreConflicts: [{ id, title, dueAt }]`, the member's unfinished chores due while they are away, and sends them a `chore.absence` notification. The chores stay theirs until they swap them.
 
+## Recurring charges (F14)
+
+Every member can read; only the room owner can change charges. Dates are local (`Asia/Ho_Chi_Minh`).
+
+| Route | Behavior |
+| --- | --- |
+| `GET /rooms/:roomId/recurring-charges` | Returns `{ items, canManage }`, active charges first. `nextDueOn` is null when the charge is paused, ended or past its last period. `members` is empty when `allMembers` is true. |
+| `GET /rooms/:roomId/recurring-charges/periods?limit=30` | The created periods, latest due date first. `status` is `UPCOMING` (no expense yet), `COLLECTING` (`outstandingCount` members have not paid their share back), `COLLECTED`, or `DELETED` (its expense was deleted). |
+| `POST /rooms/:roomId/recurring-charges` | Takes `name`, `amount`, `cycle` (`MONTHLY` or `WEEKLY`), `dueDay`, `payerMemberId`, `splitMode` and optional `category`, `remindDaysBefore` (0–14, default 3), `startsOn` (default today), `endsOn`. Send `members` with weights, or `allMembers: true` for `EQUAL` and `DAYS`. A period due today is posted at once. |
+| `PATCH /rooms/:roomId/recurring-charges/:id` | Same fields, all optional. Applies to periods without an expense. A new due day that has already passed bills the current period today. Changing `cycle` after the first period returns `409`. |
+| `POST /rooms/:roomId/recurring-charges/:id/pause` | No new period until `resume`. Periods due during the pause are skipped. |
+| `POST /rooms/:roomId/recurring-charges/:id/resume` | Returns `422` while the payer or a split member is no longer active. |
+| `POST /rooms/:roomId/recurring-charges/:id/end` | Final. Any later change returns `409`. |
+
+On its due date a period becomes a normal expense with `source: RECURRING`, so balances, payments and `expense.created` work as in F12. A `DAYS` split counts the days of the whole month or week of the period. If a period cannot be posted, for example because the payer left, the charge is paused, the owner gets `charge.paused`, and the period is posted after `resume`. `charge.due` reminds the payer and members once, `remindDaysBefore` days ahead.
+
 ## Utilities (F15)
 
 | Route | Behavior |

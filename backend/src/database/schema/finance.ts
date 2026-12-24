@@ -159,6 +159,8 @@ export const recurringCharges = snakeCase.table(
     allMembers: boolean().notNull().default(true),
     startsOn: date().notNull(),
     endsOn: date(),
+    // Set on resume or a new due day: periods due earlier are never created.
+    resumedOn: date(),
     status: chargeStatus().notNull().default('ACTIVE'),
     ...timestamps,
   },

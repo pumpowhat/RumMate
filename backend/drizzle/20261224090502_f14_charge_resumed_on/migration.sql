@@ -1,0 +1,1 @@
+ALTER TABLE "recurring_charges" ADD COLUMN "resumed_on" date;
