@@ -104,9 +104,11 @@ internal fun notificationRoute(type: String, data: Map<String, String>): RmRoute
     data["expenseId"]?.let { return RmRoutes.ExpenseDetail(it) }
     data["paymentId"]?.let { return RmRoutes.ConfirmPayment(it) }
     data["pollId"]?.let { return RmRoutes.PollDetail(it) }
+    data["issueId"]?.let { return RmRoutes.IssueDetail(it) }
     return when (type.substringBefore('.')) {
         "message" -> RmRoutes.Chat
         "announcement" -> RmRoutes.BoardAndPolls
+        "issue" -> RmRoutes.Issues
         "chore", "shopping" -> RmRoutes.Chores
         "absence" -> RmRoutes.StayCalendar
         "join", "leave", "member", "room" -> RmRoutes.Room

@@ -21,6 +21,8 @@ enum class RmStatus(@StringRes internal val label: Int) {
     Done(R.string.status_done),
     Overdue(R.string.status_overdue),
     Confirmed(R.string.status_confirmed),
+    IssueNew(R.string.status_issue_new),
+    IssueInProgress(R.string.status_issue_in_progress),
 }
 
 @Composable
@@ -28,8 +30,8 @@ fun StatusChip(status: RmStatus, modifier: Modifier = Modifier) {
     val theme = RoomMateTheme.colors
     val colors = MaterialTheme.colorScheme
     val foreground = when (status) {
-        RmStatus.Owner -> colors.primary
-        RmStatus.Pending -> theme.warning
+        RmStatus.Owner, RmStatus.IssueNew -> colors.primary
+        RmStatus.Pending, RmStatus.IssueInProgress -> theme.warning
         RmStatus.Done, RmStatus.Confirmed -> theme.success
         RmStatus.Overdue -> colors.error
     }

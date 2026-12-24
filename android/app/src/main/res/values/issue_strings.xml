@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_new_issue">Báo sự cố</string>
+    <string name="nav_issue_detail">Chi tiết sự cố</string>
+
+    <string name="status_issue_new">Mới</string>
+    <string name="status_issue_in_progress">Đang xử lý</string>
+
+    <string name="issue_filter_all">Tất cả</string>
+    <string name="issue_filter_new">Mới</string>
+    <string name="issue_filter_in_progress">Đang xử lý</string>
+    <string name="issue_filter_done">Đã xong</string>
+    <string name="issue_priority_normal">Bình thường</string>
+    <string name="issue_priority_urgent">Khẩn cấp</string>
+
+    <string name="issue_empty">Chưa có sự cố nào</string>
+    <string name="issue_empty_filtered">Không có sự cố ở trạng thái này</string>
+    <string name="issue_fab_report">Báo sự cố mới</string>
+    <string name="issue_load_more">Tải thêm</string>
+    <string name="issue_retry">Thử lại</string>
+    <string name="issue_previous_section">TRƯỚC ĐÓ</string>
+    <string name="issue_history_section">LỊCH SỬ XỬ LÝ</string>
+    <string name="issue_photos_count">%1$d ảnh</string>
+    <string name="issue_reported_by">%1$s báo</string>
+    <string name="issue_unassigned">Chưa giao</string>
+    <string name="issue_no_schedule">Chưa đặt lịch</string>
+    <string name="issue_no_estimate">Chưa có</string>
+
+    <string name="issue_field_assignee">Người xử lý</string>
+    <string name="issue_field_schedule">Lịch sửa</string>
+    <string name="issue_field_estimate">Chi phí dự kiến</string>
+    <string name="issue_action_edit_plan">Giao xử lý &amp; kế hoạch sửa</string>
+    <string name="issue_action_add_update">Thêm cập nhật</string>
+    <string name="issue_action_mark_done">Đánh dấu đã xong</string>
+    <string name="issue_action_record_expense">Ghi chi phí</string>
+    <string name="issue_action_record_expense_amount">Thêm khoản chi %1$s</string>
+    <string name="issue_done_expense_prompt">Đã sửa xong. Ghi chi phí sửa chữa vào sổ chung?</string>
+    <string name="issue_expense_linked_title">Khoản chi sửa chữa</string>
+    <string name="issue_expense_linked_action">Xem khoản chi</string>
+
+    <string name="issue_form_title">Tên sự cố</string>
+    <string name="issue_form_title_placeholder">VD: Vòi nước bồn rửa bị rỉ</string>
+    <string name="issue_form_location">Vị trí</string>
+    <string name="issue_form_location_placeholder">VD: Bếp, WC, Phòng khách…</string>
+    <string name="issue_form_description">Mô tả chi tiết</string>
+    <string name="issue_form_description_placeholder">Mô tả tình trạng hỏng hóc…</string>
+    <string name="issue_form_priority">Mức độ</string>
+    <string name="issue_form_photos">Ảnh hiện trạng</string>
+    <string name="issue_form_take_photo">Chụp ảnh</string>
+    <string name="issue_form_pick_photo">Chọn ảnh</string>
+    <string name="issue_form_submit">Gửi</string>
+    <string name="issue_form_remove_photo">Xóa ảnh</string>
+    <string name="issue_camera_unavailable">Không mở được máy ảnh trên thiết bị này</string>
+
+    <string name="issue_assign_title">Giao người xử lý &amp; kế hoạch</string>
+    <string name="issue_assign_pick_date">Chọn ngày sửa</string>
+    <string name="issue_assign_pick_time">Chọn giờ sửa</string>
+    <string name="issue_assign_clear_schedule">Bỏ lịch</string>
+    <string name="issue_assign_estimate_label">Chi phí dự kiến (VNĐ)</string>
+    <string name="issue_assign_save">Lưu thay đổi</string>
+
+    <string name="issue_update_title">Thêm cập nhật</string>
+    <string name="issue_update_note_label">Ghi chú tiến độ</string>
+    <string name="issue_update_note_placeholder">VD: Đã gọi thợ, hẹn chiều nay tới sửa…</string>
+    <string name="issue_update_status_label">Chuyển trạng thái (không bắt buộc)</string>
+    <string name="issue_update_status_keep">Giữ nguyên</string>
+    <string name="issue_update_submit">Gửi cập nhật</string>
+    <string name="issue_update_created_log">Đã báo cáo sự cố</string>
+    <string name="issue_update_status_changed">Chuyển sang %1$s</string>
+
+    <string name="issue_expense_title">Ghi chi phí sửa chữa</string>
+    <string name="issue_expense_amount_label">Số tiền (VNĐ)</string>
+    <string name="issue_expense_payer_label">Người trả</string>
+    <string name="issue_expense_submit">Lưu khoản chi</string>
+    <string name="issue_cancel">Hủy</string>
+
+    <string name="issue_error_forbidden">Bạn không có quyền cập nhật sự cố này</string>
+    <string name="issue_error_status_backwards">Không thể chuyển ngược trạng thái sự cố</string>
+    <string name="issue_error_expense_exists">Sự cố này đã có khoản chi sửa chữa</string>
+    <string name="issue_error_invalid_reference">Thành viên hoặc ảnh không hợp lệ trong phòng này</string>
+    <string name="issue_error_photo_upload">Không thể tải ảnh lên, vui lòng thử lại</string>
+    <string name="issue_error_offline">Không có kết nối mạng, vui lòng thử lại</string>
+    <string name="issue_error_generic">Đã có lỗi xảy ra, vui lòng thử lại</string>
+    <string name="issue_close_photo">Đóng ảnh</string>
+</resources>
