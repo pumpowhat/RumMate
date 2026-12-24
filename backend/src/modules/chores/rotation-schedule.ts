@@ -1,6 +1,25 @@
-import { dayNumber, type DateRange } from '../stays/stay-days.js';
+import {
+  currentLocalDate,
+  dayNumber,
+  type DateRange,
+} from '../stays/stay-days.js';
 
 const MS_PER_DAY = 86_400_000;
+
+/** Turns are created at least this many days ahead. */
+export const SCHEDULE_DAYS = 28;
+/** Rare turns, e.g. every 6 months, are never created further ahead than this. */
+const MAX_SCHEDULE_DAYS = 366;
+
+/** A turn every `interval` days, weeks or months, counted from `startDate`. */
+export interface Recurrence {
+  cadence: 'DAILY' | 'WEEKLY' | 'MONTHLY';
+  interval: number;
+  /** `YYYY-MM-DD` in Asia/Ho_Chi_Minh. */
+  startDate: string;
+  /** `HH:mm` or `HH:mm:ss` in Asia/Ho_Chi_Minh. */
+  dueTime: string;
+}
 
 /** Adds `days` calendar days to a `YYYY-MM-DD` date. */
 export function addDays(date: string, days: number): string {
@@ -8,167 +27,112 @@ export function addDays(date: string, days: number): string {
   return new Date(ms).toISOString().slice(0, 10);
 }
 
-/** ISO Monday (`YYYY-MM-DD`) of the week containing `date`. */
-export function mondayOfWeek(date: string): string {
+/** Adds months, using the last day of a shorter month (31/01 → 28/02). */
+export function addMonths(date: string, months: number): string {
   const [year, month, day] = date.split('-').map(Number);
-  const utcDay = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
-  const daysSinceMonday = (utcDay + 6) % 7;
-  return addDays(date, -daysSinceMonday);
+  const lastDay = new Date(Date.UTC(year, month + months, 0)).getUTCDate();
+  return new Date(Date.UTC(year, month - 1 + months, Math.min(day, lastDay)))
+    .toISOString()
+    .slice(0, 10);
 }
 
-/** Inclusive Monday..Sunday date range for a week starting on `periodStart`. */
-export function weekRange(periodStart: string): DateRange {
-  return { from: periodStart, to: addDays(periodStart, 6) };
+/** The deadline of the turn on `date`; Vietnam has no daylight saving time. */
+export function computeDueAt(date: string, dueTime: string): Date {
+  return new Date(`${date}T${dueTime.slice(0, 5)}:00+07:00`);
 }
 
-/** Normalizes PostgreSQL `HH:mm:ss` or `HH:mm` into `HH:mm`. */
-export function normalizeDueTime(dueTime: string): string {
-  return dueTime.slice(0, 5);
+function turnDate(rule: Recurrence, index: number): string {
+  const step = index * rule.interval;
+  // Counting from the start date keeps a rule on the 31st from drifting to the 28th.
+  if (rule.cadence === 'MONTHLY') return addMonths(rule.startDate, step);
+  return addDays(rule.startDate, rule.cadence === 'WEEKLY' ? step * 7 : step);
 }
 
-/**
- * Computes the UTC instant for a weekly chore deadline in Asia/Ho_Chi_Minh
- * (`+07:00`, no DST). `dueWeekday` is ISO 1 (Monday) .. 7 (Sunday).
- */
-export function computeDueAt(
-  periodStart: string,
-  dueWeekday: number,
-  dueTime: string,
-): Date {
-  const dueDate = addDays(periodStart, dueWeekday - 1);
-  return new Date(`${dueDate}T${normalizeDueTime(dueTime)}:00+07:00`);
-}
-
-/** Whether an inclusive absence range overlaps the Monday..Sunday chore week. */
-export function absenceOverlapsWeek(
-  absence: { startDate: string; endDate: string },
-  periodStart: string,
-): boolean {
-  const { from, to } = weekRange(periodStart);
-  return absence.startDate <= to && absence.endDate >= from;
+/** The last turn on or before `today`, or the first one. */
+function indexAt(rule: Recurrence, today: string): number {
+  const [year, month] = today.split('-').map(Number);
+  const [startYear, startMonth] = rule.startDate.split('-').map(Number);
+  const units =
+    rule.cadence === 'MONTHLY'
+      ? (year - startYear) * 12 + month - startMonth
+      : (dayNumber(today) - dayNumber(rule.startDate)) /
+        (rule.cadence === 'WEEKLY' ? 7 : 1);
+  return Math.max(0, Math.floor(units / rule.interval));
 }
 
 /**
- * README §7.8: picks the first member in `queue` who is not absent and moves
- * them to the back of the queue. Skipped absent members keep their positions.
+ * Dates of the turns whose deadline is still ahead: every one in the next
+ * `SCHEDULE_DAYS` days, and at least `minTurns` so each member has a turn.
  */
-export function pickNextAssignee<T extends { id: string }>(
-  queue: readonly T[],
-  absentMemberIds: ReadonlySet<string>,
-): { assignee: T | null; nextQueue: T[] } {
-  const index = queue.findIndex((member) => !absentMemberIds.has(member.id));
-  if (index === -1) {
-    return { assignee: null, nextQueue: [...queue] };
+export function upcomingDates(
+  rule: Recurrence,
+  minTurns: number,
+  now: Date,
+): string[] {
+  const today = currentLocalDate(now);
+  const first = rule.startDate > today ? rule.startDate : today;
+  const dates: string[] = [];
+  for (let index = indexAt(rule, today); ; index += 1) {
+    const date = turnDate(rule, index);
+    if (computeDueAt(date, rule.dueTime) <= now) continue;
+    const ahead = dayNumber(date) - dayNumber(first);
+    const enough = ahead >= SCHEDULE_DAYS && dates.length >= minTurns;
+    const tooFar = ahead > MAX_SCHEDULE_DAYS && dates.length > 0;
+    if (enough || tooFar) return dates;
+    dates.push(date);
   }
-  const assignee = queue[index];
-  return {
-    assignee,
-    nextQueue: [
-      ...queue.slice(0, index),
-      ...queue.slice(index + 1),
-      assignee,
-    ],
-  };
 }
 
-export interface RosterAssignee {
-  id: string;
-  name: string;
-  avatarUrl: string | null;
-}
-
-export interface RosterRotationInput {
-  id: string;
-  title: string;
-  dueWeekday: number;
-  dueTime: string;
-  enabled: boolean;
-  queue: readonly RosterAssignee[];
-}
-
-export interface ExistingRotatedChore {
-  rotationId: string;
-  periodStart: string;
-  title: string;
-  dueAt: Date;
-  assignee: RosterAssignee | null;
-}
-
-export interface ProjectedRosterEntry {
-  periodStart: string;
-  rotationId: string;
-  title: string;
-  assignee: RosterAssignee | null;
-  dueAt: Date;
-  projected: boolean;
+export interface Turn {
+  date: string;
+  /** Null when everyone is away. */
+  memberId: string | null;
 }
 
 /**
- * Builds the multi-week roster combining already-generated chores (`projected: false`)
- * with simulated upcoming weeks (`projected: true`) using README §7.8.
+ * README §7.8: gives each date without a turn to the member who has waited
+ * longest and is not away that day. Members who have not had a turn go first,
+ * in list order. That is the same as moving each assignee to the back of a
+ * queue, so a skipped member is next once they are back.
+ *
+ * `existing` holds the turns already created, oldest first.
  */
-export function projectRoster(input: {
-  rotations: readonly RosterRotationInput[];
-  existingChores: readonly ExistingRotatedChore[];
-  absences: readonly { memberId: string; startDate: string; endDate: string }[];
-  startMonday: string;
-  weeks: number;
-}): ProjectedRosterEntry[] {
-  const byKey = new Map<string, ExistingRotatedChore>();
-  for (const chore of input.existingChores) {
-    byKey.set(`${chore.rotationId}:${chore.periodStart}`, chore);
-  }
-
-  const periodStarts = Array.from({ length: input.weeks }, (_, index) =>
-    addDays(input.startMonday, index * 7),
-  );
-  const absentByPeriod = new Map<string, Set<string>>();
-  for (const periodStart of periodStarts) {
-    const absent = new Set<string>();
-    for (const absence of input.absences) {
-      if (absenceOverlapsWeek(absence, periodStart)) {
-        absent.add(absence.memberId);
-      }
+export function planTurns(input: {
+  dates: readonly string[];
+  /** Member IDs in rotation order. */
+  members: readonly string[];
+  existing: readonly Turn[];
+  absences: readonly (DateRange & { memberId: string })[];
+}): Turn[] {
+  const lastTurn = new Map<string, string>();
+  const planned: Turn[] = [];
+  let next = 0;
+  for (const date of input.dates) {
+    let taken = false;
+    for (; input.existing[next]?.date <= date; next += 1) {
+      const turn = input.existing[next];
+      if (turn.memberId) lastTurn.set(turn.memberId, turn.date);
+      taken = turn.date === date;
     }
-    absentByPeriod.set(periodStart, absent);
-  }
+    if (taken) continue;
 
-  const entries: ProjectedRosterEntry[] = [];
-  for (const rotation of input.rotations) {
-    let simQueue = [...rotation.queue];
-    for (const periodStart of periodStarts) {
-      const existing = byKey.get(`${rotation.id}:${periodStart}`);
-      if (existing) {
-        entries.push({
-          periodStart,
-          rotationId: rotation.id,
-          title: existing.title,
-          assignee: existing.assignee,
-          dueAt: existing.dueAt,
-          projected: false,
-        });
-        continue;
-      }
-      if (!rotation.enabled) continue;
-      const absent = absentByPeriod.get(periodStart) ?? new Set<string>();
-      const { assignee, nextQueue } = pickNextAssignee(simQueue, absent);
-      simQueue = nextQueue;
-      entries.push({
-        periodStart,
-        rotationId: rotation.id,
-        title: rotation.title,
-        assignee,
-        dueAt: computeDueAt(periodStart, rotation.dueWeekday, rotation.dueTime),
-        projected: true,
-      });
+    let memberId: string | null = null;
+    for (const candidate of input.members) {
+      const away = input.absences.some(
+        (absence) =>
+          absence.memberId === candidate &&
+          absence.from <= date &&
+          absence.to >= date,
+      );
+      if (away) continue;
+      if (
+        memberId === null ||
+        (lastTurn.get(candidate) ?? '') < (lastTurn.get(memberId) ?? '')
+      )
+        memberId = candidate;
     }
+    if (memberId) lastTurn.set(memberId, date);
+    planned.push({ date, memberId });
   }
-
-  entries.sort(
-    (a, b) =>
-      a.periodStart.localeCompare(b.periodStart) ||
-      a.dueAt.getTime() - b.dueAt.getTime() ||
-      a.rotationId.localeCompare(b.rotationId),
-  );
-  return entries;
+  return planned;
 }

@@ -1,18 +1,20 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
+  HttpCode,
   Inject,
   Param,
   ParseUUIDPipe,
   Patch,
   Post,
-  Query,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiCreatedResponse,
   ApiForbiddenResponse,
+  ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiParam,
@@ -32,7 +34,6 @@ import {
 import {
   CreateRotationDto,
   RosterEntryDto,
-  RosterQueryDto,
   RotationDto,
   RotationListDto,
   UpdateRotationDto,
@@ -60,12 +61,8 @@ export class RotationsController {
 
   @Get('roster')
   @ApiOkResponse({ type: [RosterEntryDto] })
-  @ApiBadRequestResponse({ description: 'Invalid weeks query parameter' })
-  roster(
-    @CurrentMember() member: RoomMembership,
-    @Query() query: RosterQueryDto,
-  ) {
-    return this.rotations.roster(member, query.weeks);
+  roster(@CurrentMember() member: RoomMembership) {
+    return this.rotations.roster(member);
   }
 
   @Post()
@@ -101,5 +98,20 @@ export class RotationsController {
     @Body() input: UpdateRotationDto,
   ) {
     return this.rotations.update(member, id, input);
+  }
+
+  @Delete(':id')
+  @HttpCode(204)
+  @RequirePermission(Permission.ChoreAssign)
+  @ApiParam({ name: 'id', format: 'uuid' })
+  @ApiNoContentResponse({
+    description: 'Upcoming turns are removed; past chores stay',
+  })
+  @ApiNotFoundResponse()
+  remove(
+    @CurrentMember() member: RoomMembership,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.rotations.remove(member, id);
   }
 }

@@ -156,11 +156,13 @@ list on this event and on reconnect.
 
 ### Chore rotations (F21)
 
-- `GET /rooms/:roomId/rotations` returns `{ items, canAssign }` for active room members. Each rotation includes `id`, `title`, `description`, `priority`, `dueWeekday` (`1` = Monday … `7` = Sunday), `dueTime` (`HH:mm` in `Asia/Ho_Chi_Minh`), `enabled`, and active `members` ordered by `position`.
-- `POST /rooms/:roomId/rotations` requires `chore.assign` (or room owner). Takes `{ title, description?, priority, dueWeekday, dueTime, memberIds }`. Empty or duplicate `memberIds` returns `400`; any member not active in the room returns `422`.
-- `PATCH /rooms/:roomId/rotations/:id` requires `chore.assign`. Accepts the same optional fields plus `enabled`. Providing `memberIds` replaces the queue in the given order.
-- `GET /rooms/:roomId/rotations/roster?weeks=4` (`weeks` 1–12, default 4) returns `[{ periodStart, rotationId, title, assignee, dueAt, projected }]` starting from the current Vietnam week's Monday. Already-generated chores have `projected: false`; upcoming weeks simulate README §7.8 skipping approved absences with `projected: true`.
-- Every Monday at `00:10` (`Asia/Ho_Chi_Minh`), the scheduled job generates weekly chores idempotently (`UNIQUE (rotation_id, period_start)`), moves the assigned member to the back of the queue while keeping skipped absent members in place, emits `chore:changed`, and notifies the assignee (`chore.assigned`) or room owner when all members are absent (`chore.unassigned`).
+- `GET /rooms/:roomId/rotations` returns `{ items, canAssign }` for active room members. Each rotation has `id`, `title`, `description`, `priority`, `cadence` (`DAILY`, `WEEKLY`, `MONTHLY`), `interval` (1–30), `startDate`, `dueTime` (`HH:mm` in `Asia/Ho_Chi_Minh`), `enabled`, and active `members` in rotation order. There is a turn every `interval` days, weeks or months from `startDate`.
+- `POST /rooms/:roomId/rotations` requires `chore.assign` (or room owner) and creates the first turns at once. Takes `{ title, description?, priority, cadence, interval, startDate, dueTime, memberIds }`. Empty or duplicate `memberIds`, or a `startDate` more than 366 days ahead, returns `400`; any member not active in the room returns `422`.
+- `PATCH /rooms/:roomId/rotations/:id` requires `chore.assign`. Accepts the same fields plus `enabled`. A new title, description or priority is copied to the upcoming turns. Any other change replaces them; a new member order starts from its first member.
+- `DELETE /rooms/:roomId/rotations/:id` requires `chore.assign` and returns `204`. Upcoming turns are removed and past chores stay.
+- `GET /rooms/:roomId/rotations/roster` returns the created turns from today on: `[{ choreId, rotationId, title, dueAt, status, assignee }]`. `assignee` is null when everyone is away that day. `GET /rooms/:roomId/chores` lists rotation chores only up to 7 days ahead.
+- Every day at `00:10` a job creates the turns that come into range (README §7.8), and at `07:00` assignees are reminded of turns due in the next 24 hours (`chore.due`). Saving a rotation tells each member their next turn (`chore.assigned`); the owner hears about turns nobody can take (`chore.unassigned`).
+- `POST /rooms/:roomId/absences` also returns `choreConflicts: [{ id, title, dueAt }]`, the member's unfinished chores due while they are away, and sends them a `chore.absence` notification. The chores stay theirs until they swap them.
 
 ## Utilities (F15)
 

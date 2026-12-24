@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
-import { Transform, Type } from 'class-transformer';
+import { Transform } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -16,11 +16,18 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateIf,
 } from 'class-validator';
-import { chorePriority } from '../../database/schema/enums.js';
+import {
+  choreCadence,
+  chorePriority,
+  choreStatus,
+} from '../../database/schema/enums.js';
+import { IsLocalDate } from '../stays/dto/stays.dto.js';
 import { ChoreAssigneeDto } from './chores.dto.js';
 
 export type RotationPriority = (typeof chorePriority.enumValues)[number];
+export type RotationCadence = (typeof choreCadence.enumValues)[number];
 
 export class CreateRotationDto {
   @ApiProperty({ maxLength: 120, example: 'Đổ rác' })
@@ -45,11 +52,27 @@ export class CreateRotationDto {
   @IsIn(chorePriority.enumValues)
   priority!: RotationPriority;
 
-  @ApiProperty({ minimum: 1, maximum: 7, description: '1 = Monday .. 7 = Sunday' })
+  @ApiProperty({ enum: choreCadence.enumValues, example: 'WEEKLY' })
+  @IsIn(choreCadence.enumValues)
+  cadence!: RotationCadence;
+
+  @ApiProperty({
+    minimum: 1,
+    maximum: 30,
+    description: 'A turn every `interval` days, weeks or months',
+  })
   @IsInt()
   @Min(1)
-  @Max(7)
-  dueWeekday!: number;
+  @Max(30)
+  interval!: number;
+
+  @ApiProperty({
+    format: 'date',
+    example: '2026-12-24',
+    description: 'Day of the first turn; later turns are counted from it',
+  })
+  @IsLocalDate()
+  startDate!: string;
 
   @ApiProperty({ example: '20:00', description: 'HH:mm in Asia/Ho_Chi_Minh' })
   @IsString()
@@ -82,19 +105,9 @@ export class UpdateRotationDto extends PartialType(CreateRotationDto, {
   skipNullProperties: false,
 }) {
   @ApiPropertyOptional()
-  @IsOptional()
+  @ValidateIf((_, value) => value !== undefined)
   @IsBoolean()
   enabled?: boolean;
-}
-
-export class RosterQueryDto {
-  @ApiPropertyOptional({ default: 4, minimum: 1, maximum: 12 })
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(12)
-  weeks = 4;
 }
 
 export class RotationMemberDto extends ChoreAssigneeDto {
@@ -115,8 +128,14 @@ export class RotationDto {
   @ApiProperty({ enum: chorePriority.enumValues })
   priority!: RotationPriority;
 
-  @ApiProperty({ minimum: 1, maximum: 7 })
-  dueWeekday!: number;
+  @ApiProperty({ enum: choreCadence.enumValues })
+  cadence!: RotationCadence;
+
+  @ApiProperty({ minimum: 1, maximum: 30 })
+  interval!: number;
+
+  @ApiProperty({ format: 'date', example: '2026-12-24' })
+  startDate!: string;
 
   @ApiProperty({ example: '20:00' })
   dueTime!: string;
@@ -137,8 +156,8 @@ export class RotationListDto {
 }
 
 export class RosterEntryDto {
-  @ApiProperty({ format: 'date', example: '2026-12-21' })
-  periodStart!: string;
+  @ApiProperty({ format: 'uuid' })
+  choreId!: string;
 
   @ApiProperty({ format: 'uuid' })
   rotationId!: string;
@@ -146,12 +165,12 @@ export class RosterEntryDto {
   @ApiProperty()
   title!: string;
 
-  @ApiProperty({ type: ChoreAssigneeDto, nullable: true })
-  assignee!: ChoreAssigneeDto | null;
-
   @ApiProperty({ type: String, format: 'date-time' })
   dueAt!: Date;
 
-  @ApiProperty()
-  projected!: boolean;
+  @ApiProperty({ enum: choreStatus.enumValues })
+  status!: (typeof choreStatus.enumValues)[number];
+
+  @ApiProperty({ type: ChoreAssigneeDto, nullable: true })
+  assignee!: ChoreAssigneeDto | null;
 }

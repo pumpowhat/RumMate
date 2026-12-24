@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ForbiddenException,
   Inject,
   Injectable,
@@ -11,12 +12,13 @@ import {
   and,
   asc,
   eq,
+  gt,
   gte,
   inArray,
   isNotNull,
   isNull,
   lte,
-  notInArray,
+  sql,
 } from 'drizzle-orm';
 import {
   Permission,
@@ -30,21 +32,19 @@ import {
 } from '../../database/schema/household.js';
 import { users } from '../../database/schema/identity.js';
 import { roomMembers, rooms } from '../../database/schema/rooms.js';
-import { absences } from '../../database/schema/stays.js';
 import { ChatGateway } from '../chat/chat.gateway.js';
 import { FileUrlSigner } from '../files/file-url-signer.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { currentLocalDate } from '../stays/stay-days.js';
+import { addDays } from './rotation-schedule.js';
 import {
-  addDays,
-  computeDueAt,
-  mondayOfWeek,
-  normalizeDueTime,
-  pickNextAssignee,
-  projectRoster,
-  weekRange,
-  type ExistingRotatedChore,
-} from './rotation-schedule.js';
+  clearTurns,
+  createTurns,
+  lockRotation,
+  rebuildTurns,
+  rotationMemberIds,
+  type CreatedTurn,
+} from './rotation-turns.js';
 import type {
   CreateRotationDto,
   RosterEntryDto,
@@ -56,11 +56,24 @@ import type {
 
 type Db = Database | Transaction;
 
+/** How far ahead a rotation may start. */
+const MAX_START_DAYS_AHEAD = 366;
+
 function canAssign(member: Pick<RoomMembership, 'role' | 'permissions'>) {
   return (
     member.role === 'OWNER' ||
     member.permissions.includes(Permission.ChoreAssign)
   );
+}
+
+function checkStartDate(startDate: string | undefined, now: Date) {
+  if (
+    startDate !== undefined &&
+    startDate > addDays(currentLocalDate(now), MAX_START_DAYS_AHEAD)
+  )
+    throw new BadRequestException(
+      `startDate can be at most ${MAX_START_DAYS_AHEAD} days from today`,
+    );
 }
 
 function formatVietnamDue(dueAt: Date): string {
@@ -90,11 +103,14 @@ export class RotationsService {
     return { items, canAssign: canAssign(member) };
   }
 
+  /** Creates a rotation together with its first turns. */
   async create(
     member: RoomMembership,
     input: CreateRotationDto,
+    now = new Date(),
   ): Promise<RotationDto> {
-    return this.db.transaction(async (tx) => {
+    checkStartDate(input.startDate, now);
+    const { rotation, turns } = await this.db.transaction(async (tx) => {
       await this.checkWriter(tx, member);
       await this.checkActiveMembers(tx, member.roomId, input.memberIds);
 
@@ -106,100 +122,125 @@ export class RotationsService {
           title: input.title,
           description: input.description ?? null,
           priority: input.priority,
-          cadence: 'WEEKLY',
-          dueWeekday: input.dueWeekday,
+          cadence: input.cadence,
+          interval: input.interval,
+          startDate: input.startDate,
+          queueSince: input.startDate,
           dueTime: `${input.dueTime}:00`,
-          enabled: true,
         })
-        .returning({ id: choreRotations.id });
-
-      await tx.insert(choreRotationMembers).values(
-        input.memberIds.map((memberId, index) => ({
-          rotationId: created.id,
-          memberId,
-          roomId: member.roomId,
-          position: index + 1,
-        })),
-      );
-
-      return this.getRotation(tx, member.roomId, created.id);
+        .returning();
+      await this.setMembers(tx, member.roomId, created.id, input.memberIds);
+      const turns = await createTurns(tx, created, now);
+      return {
+        rotation: await this.getRotation(tx, member.roomId, created.id),
+        turns,
+      };
     });
+    await this.announce(rotation, turns, member);
+    return rotation;
   }
 
+  /**
+   * Changing when the turns happen, who takes them or `enabled` replaces the
+   * upcoming turns. Other fields are copied to them, so swaps are kept.
+   */
   async update(
     member: RoomMembership,
     id: string,
     input: UpdateRotationDto,
+    now = new Date(),
   ): Promise<RotationDto> {
-    return this.db.transaction(async (tx) => {
+    const { rotation, turns } = await this.db.transaction(async (tx) => {
       await this.checkWriter(tx, member);
-      const [existing] = await tx
-        .select({ id: choreRotations.id })
-        .from(choreRotations)
-        .where(
-          and(
-            eq(choreRotations.id, id),
-            eq(choreRotations.roomId, member.roomId),
-          ),
-        )
-        .for('update');
-      if (!existing) throw new NotFoundException('Rotation not found');
+      const current = await this.lockOwnRotation(tx, member.roomId, id);
 
-      if (input.memberIds !== undefined) {
-        await this.checkActiveMembers(tx, member.roomId, input.memberIds);
-        await tx
-          .delete(choreRotationMembers)
-          .where(eq(choreRotationMembers.rotationId, existing.id));
-        await tx.insert(choreRotationMembers).values(
-          input.memberIds.map((memberId, index) => ({
-            rotationId: existing.id,
-            memberId,
-            roomId: member.roomId,
-            position: index + 1,
-          })),
-        );
+      const { memberIds, dueTime, ...fields } = input;
+      if (input.startDate !== current.startDate)
+        checkStartDate(input.startDate, now);
+      let reordered = false;
+      if (memberIds) {
+        const before = await rotationMemberIds(tx, current.id);
+        reordered = before.join() !== memberIds.join();
+      }
+      if (memberIds && reordered) {
+        await this.checkActiveMembers(tx, member.roomId, memberIds);
+        await this.setMembers(tx, member.roomId, current.id, memberIds);
       }
 
       const patch = {
-        title: input.title,
-        description: input.description,
-        priority: input.priority,
-        dueWeekday: input.dueWeekday,
-        dueTime:
-          input.dueTime === undefined ? undefined : `${input.dueTime}:00`,
-        enabled: input.enabled,
+        ...fields,
+        dueTime: dueTime === undefined ? undefined : `${dueTime}:00`,
       };
+      let updated = current;
       if (Object.values(patch).some((value) => value !== undefined)) {
-        await tx
+        [updated] = await tx
           .update(choreRotations)
           .set(patch)
-          .where(eq(choreRotations.id, existing.id));
+          .where(eq(choreRotations.id, current.id))
+          .returning();
       }
 
-      return this.getRotation(tx, member.roomId, existing.id);
+      const rescheduled =
+        updated.cadence !== current.cadence ||
+        updated.interval !== current.interval ||
+        updated.startDate !== current.startDate ||
+        updated.dueTime !== current.dueTime ||
+        updated.enabled !== current.enabled;
+      let turns: CreatedTurn[] = [];
+      if (rescheduled || reordered) {
+        turns = await rebuildTurns(tx, updated, now, reordered);
+      } else {
+        await tx
+          .update(chores)
+          .set({
+            title: updated.title,
+            description: updated.description,
+            priority: updated.priority,
+          })
+          .where(
+            and(
+              eq(chores.rotationId, current.id),
+              eq(chores.status, 'TODO'),
+              isNull(chores.deletedAt),
+              gt(chores.dueAt, now),
+            ),
+          );
+      }
+      return {
+        rotation: await this.getRotation(tx, member.roomId, current.id),
+        turns,
+      };
     });
+    await this.announce(rotation, turns, member);
+    return rotation;
   }
 
+  /** Deletes a rotation and its upcoming turns; past chores stay. */
+  async remove(member: RoomMembership, id: string, now = new Date()) {
+    await this.db.transaction(async (tx) => {
+      await this.checkWriter(tx, member);
+      const rotation = await this.lockOwnRotation(tx, member.roomId, id);
+      await clearTurns(tx, rotation.id, now);
+      await tx
+        .update(choreRotations)
+        .set({ enabled: false, deletedAt: sql`clock_timestamp()` })
+        .where(eq(choreRotations.id, rotation.id));
+    });
+    this.publishChange(member.roomId, id);
+  }
+
+  /** The created turns from today on, soonest first. */
   async roster(
     member: RoomMembership,
-    weeks: number,
     now = new Date(),
   ): Promise<RosterEntryDto[]> {
-    const startMonday = mondayOfWeek(currentLocalDate(now));
-    const endSunday = addDays(startMonday, weeks * 7 - 1);
-    const periodStarts = Array.from({ length: weeks }, (_, index) =>
-      addDays(startMonday, index * 7),
-    );
-
-    const rotations = await this.loadRotations(this.db, member.roomId);
-    if (rotations.length === 0) return [];
-
-    const existingRows = await this.db
+    const rows = await this.db
       .select({
+        choreId: chores.id,
         rotationId: chores.rotationId,
-        periodStart: chores.periodStart,
         title: chores.title,
         dueAt: chores.dueAt,
+        status: chores.status,
         assigneeId: roomMembers.id,
         assigneeName: users.displayName,
         assigneeAvatar: users.avatarUrl,
@@ -213,88 +254,49 @@ export class RotationsService {
           eq(chores.roomId, member.roomId),
           isNull(chores.deletedAt),
           isNotNull(chores.rotationId),
-          inArray(chores.periodStart, periodStarts),
+          gte(chores.periodStart, currentLocalDate(now)),
         ),
-      );
-
-    const existingChores: ExistingRotatedChore[] = existingRows
-      .filter(
-        (
-          row,
-        ): row is typeof row & { rotationId: string; periodStart: string } =>
-          row.rotationId !== null && row.periodStart !== null,
       )
-      .map((row) => ({
-        rotationId: row.rotationId,
-        periodStart: row.periodStart,
-        title: row.title,
-        dueAt: row.dueAt,
-        assignee:
-          row.assigneeId && row.assigneeName !== null
-            ? {
-                id: row.assigneeId,
-                name: row.assigneeName,
-                avatarUrl: this.fileUrls.resolveAvatarUrl(
-                  row.assigneeAvatarFileId,
-                  row.assigneeAvatar,
-                ),
-              }
-            : null,
-      }));
-
-    const approvedAbsences = await this.db
-      .select({
-        memberId: absences.memberId,
-        startDate: absences.startDate,
-        endDate: absences.endDate,
-      })
-      .from(absences)
-      .where(
-        and(
-          eq(absences.roomId, member.roomId),
-          eq(absences.status, 'APPROVED'),
-          lte(absences.startDate, endSunday),
-          gte(absences.endDate, startMonday),
-        ),
-      );
-
-    return projectRoster({
-      rotations: rotations.map((rotation) => ({
-        id: rotation.id,
-        title: rotation.title,
-        dueWeekday: rotation.dueWeekday,
-        dueTime: rotation.dueTime,
-        enabled: rotation.enabled,
-        queue: rotation.members.map(({ id, name, avatarUrl }) => ({
-          id,
-          name,
-          avatarUrl,
-        })),
-      })),
-      existingChores,
-      absences: approvedAbsences,
-      startMonday,
-      weeks,
-    });
+      .orderBy(asc(chores.dueAt), asc(chores.id));
+    return rows.map((row) => ({
+      choreId: row.choreId,
+      rotationId: row.rotationId!,
+      title: row.title,
+      dueAt: row.dueAt,
+      status: row.status,
+      assignee:
+        row.assigneeId && row.assigneeName !== null
+          ? {
+              id: row.assigneeId,
+              name: row.assigneeName,
+              avatarUrl: this.fileUrls.resolveAvatarUrl(
+                row.assigneeAvatarFileId,
+                row.assigneeAvatar,
+              ),
+            }
+          : null,
+    }));
   }
 
   /**
-   * Generates the weekly chores for all enabled rotations in active rooms
-   * (README §7.8). Safe to call multiple times in the same week.
+   * Creates the missing upcoming turns of all enabled rotations in active
+   * rooms (README §7.8), or of one room. Safe to run again at any time.
    */
-  async generateForWeek(
-    periodDate = currentLocalDate(),
+  async createUpcomingTurns(
+    now = new Date(),
+    roomId?: string,
   ): Promise<{ created: number; failed: number }> {
-    const periodStart = mondayOfWeek(periodDate);
     const candidates = await this.db
-      .select({
-        id: choreRotations.id,
-        roomId: choreRotations.roomId,
-      })
+      .select({ id: choreRotations.id, roomId: choreRotations.roomId })
       .from(choreRotations)
       .innerJoin(rooms, eq(rooms.id, choreRotations.roomId))
       .where(
-        and(eq(choreRotations.enabled, true), eq(rooms.status, 'ACTIVE')),
+        and(
+          eq(choreRotations.enabled, true),
+          isNull(choreRotations.deletedAt),
+          eq(rooms.status, 'ACTIVE'),
+          roomId ? eq(choreRotations.roomId, roomId) : undefined,
+        ),
       )
       .orderBy(asc(choreRotations.roomId), asc(choreRotations.id));
 
@@ -302,16 +304,30 @@ export class RotationsService {
     let failed = 0;
     for (const candidate of candidates) {
       try {
-        const result = await this.generateOne(
-          candidate.id,
+        const result = await this.db.transaction(async (tx) => {
+          const [room] = await tx
+            .select({ status: rooms.status })
+            .from(rooms)
+            .where(eq(rooms.id, candidate.roomId))
+            .for('share');
+          if (room?.status !== 'ACTIVE') return null;
+          const rotation = await lockRotation(tx, candidate.id);
+          if (!rotation) return null;
+          return { rotation, turns: await createTurns(tx, rotation, now) };
+        });
+        if (!result?.turns.length) continue;
+        created += result.turns.length;
+        // Assignees hear about these turns from the reminder on the day.
+        this.publishChange(candidate.roomId, result.turns[0].id);
+        await this.notifyUnassigned(
           candidate.roomId,
-          periodStart,
+          result.rotation.title,
+          result.turns,
         );
-        if (result) created += 1;
       } catch (error) {
         failed += 1;
         this.logger.error(
-          `Failed to generate weekly chore for rotation ${candidate.id} in room ${candidate.roomId}`,
+          `Failed to create turns of rotation ${candidate.id}`,
           error,
         );
       }
@@ -319,159 +335,116 @@ export class RotationsService {
     return { created, failed };
   }
 
-  private async generateOne(
-    rotationId: string,
-    roomId: string,
-    periodStart: string,
-  ): Promise<{ choreId: string } | null> {
-    const generated = await this.db.transaction(async (tx) => {
-      const [room] = await tx
-        .select({
-          status: rooms.status,
-          ownerMemberId: rooms.ownerMemberId,
-        })
-        .from(rooms)
-        .where(eq(rooms.id, roomId))
-        .for('share');
-      if (room?.status !== 'ACTIVE' || !room.ownerMemberId) return null;
-      const ownerMemberId = room.ownerMemberId;
-
-      const [rotation] = await tx
-        .select()
-        .from(choreRotations)
-        .where(
-          and(
-            eq(choreRotations.id, rotationId),
-            eq(choreRotations.roomId, roomId),
-          ),
-        )
-        .for('update');
-      if (!rotation?.enabled) return null;
-
-      const queueRows = await tx
-        .select({ id: choreRotationMembers.memberId })
-        .from(choreRotationMembers)
-        .innerJoin(
-          roomMembers,
-          eq(roomMembers.id, choreRotationMembers.memberId),
-        )
-        .where(
-          and(
-            eq(choreRotationMembers.rotationId, rotation.id),
-            eq(roomMembers.roomId, roomId),
-            eq(roomMembers.status, 'ACTIVE'),
-          ),
-        )
-        .orderBy(asc(choreRotationMembers.position));
-
-      const { from, to } = weekRange(periodStart);
-      const absentIds = new Set<string>();
-      if (queueRows.length > 0) {
-        const away = await tx
-          .select({ memberId: absences.memberId })
-          .from(absences)
-          .where(
-            and(
-              eq(absences.roomId, roomId),
-              eq(absences.status, 'APPROVED'),
-              inArray(
-                absences.memberId,
-                queueRows.map((row) => row.id),
-              ),
-              lte(absences.startDate, to),
-              gte(absences.endDate, from),
-            ),
-          );
-        for (const row of away) absentIds.add(row.memberId);
-      }
-
-      const { assignee, nextQueue } = pickNextAssignee(queueRows, absentIds);
-      const dueAt = computeDueAt(
-        periodStart,
-        rotation.dueWeekday,
-        rotation.dueTime,
-      );
-
-      const [inserted] = await tx
-        .insert(chores)
-        .values({
-          roomId,
-          rotationId: rotation.id,
-          periodStart,
-          assignedByMemberId: ownerMemberId,
-          assigneeMemberId: assignee?.id ?? null,
-          title: rotation.title,
-          description: rotation.description,
-          priority: rotation.priority,
-          dueAt,
-        })
-        .onConflictDoNothing({
-          target: [chores.rotationId, chores.periodStart],
-        })
-        .returning({ id: chores.id });
-
-      if (!inserted) return null;
-
-      if (assignee !== null) {
-        const activeIds = nextQueue.map((item) => item.id);
-        await tx
-          .delete(choreRotationMembers)
-          .where(
-            and(
-              eq(choreRotationMembers.rotationId, rotation.id),
-              notInArray(choreRotationMembers.memberId, activeIds),
-            ),
-          );
-        for (let index = 0; index < nextQueue.length; index += 1) {
-          await tx
-            .update(choreRotationMembers)
-            .set({ position: index + 1 })
-            .where(
-              and(
-                eq(choreRotationMembers.rotationId, rotation.id),
-                eq(choreRotationMembers.memberId, nextQueue[index].id),
-              ),
-            );
-        }
-      }
-
-      return {
-        choreId: inserted.id,
-        roomId,
-        title: rotation.title,
-        dueAt,
-        assigneeId: assignee?.id ?? null,
-        ownerMemberId,
-      };
-    });
-
-    if (!generated) return null;
-
-    this.events.publish('chore:changed', {
-      roomId: generated.roomId,
-      choreId: generated.choreId,
-    });
-
-    const due = formatVietnamDue(generated.dueAt);
-    if (generated.assigneeId) {
-      await this.notifications.notifyMembers([generated.assigneeId], {
-        roomId: generated.roomId,
-        type: 'chore.assigned',
-        title: `Việc trực tuần này: ${generated.title}`,
-        body: `Hạn ${due}`,
-        data: { choreId: generated.choreId },
-      });
-    } else {
-      await this.notifications.notifyMembers([generated.ownerMemberId], {
-        roomId: generated.roomId,
-        type: 'chore.unassigned',
-        title: `Chưa có người trực: ${generated.title}`,
-        body: `Cả nhóm đều vắng trong tuần này (hạn ${due})`,
-        data: { choreId: generated.choreId },
+  /** Reminds assignees of rotation chores due in the next 24 hours. */
+  async remindDueTurns(now = new Date(), roomId?: string) {
+    const due = await this.db
+      .select({
+        id: chores.id,
+        roomId: chores.roomId,
+        title: chores.title,
+        dueAt: chores.dueAt,
+        assigneeMemberId: chores.assigneeMemberId,
+      })
+      .from(chores)
+      .innerJoin(rooms, eq(rooms.id, chores.roomId))
+      .where(
+        and(
+          eq(rooms.status, 'ACTIVE'),
+          roomId ? eq(chores.roomId, roomId) : undefined,
+          isNotNull(chores.rotationId),
+          isNotNull(chores.assigneeMemberId),
+          eq(chores.status, 'TODO'),
+          isNull(chores.deletedAt),
+          gt(chores.dueAt, now),
+          lte(chores.dueAt, new Date(now.getTime() + 86_400_000)),
+        ),
+      )
+      .orderBy(asc(chores.dueAt));
+    for (const chore of due) {
+      await this.notifications.notifyMembers([chore.assigneeMemberId!], {
+        roomId: chore.roomId,
+        type: 'chore.due',
+        title: `Tới lượt bạn trực: ${chore.title}`,
+        body: `Hạn ${formatVietnamDue(chore.dueAt)}`,
+        data: { choreId: chore.id },
       });
     }
+  }
 
-    return { choreId: generated.choreId };
+  /** Tells the room, and each member their next turn, about a new schedule. */
+  private async announce(
+    rotation: RotationDto,
+    turns: CreatedTurn[],
+    actor: RoomMembership,
+  ) {
+    this.publishChange(actor.roomId, turns[0]?.id ?? rotation.id);
+    for (const { id } of rotation.members) {
+      const next = turns.find((turn) => turn.assigneeMemberId === id);
+      if (!next) continue;
+      await this.notifications.notifyMembers([id], {
+        roomId: actor.roomId,
+        type: 'chore.assigned',
+        title: `Lịch trực: ${rotation.title}`,
+        body: `Lượt kế tiếp của bạn: ${formatVietnamDue(next.dueAt)}`,
+        data: { choreId: next.id },
+        actorUserId: actor.userId,
+      });
+    }
+    await this.notifyUnassigned(actor.roomId, rotation.title, turns);
+  }
+
+  /** Tells the owner about turns nobody can take. */
+  private async notifyUnassigned(
+    roomId: string,
+    title: string,
+    turns: CreatedTurn[],
+  ) {
+    const open = turns.filter((turn) => !turn.assigneeMemberId);
+    if (!open.length) return;
+    const [room] = await this.db
+      .select({ ownerMemberId: rooms.ownerMemberId })
+      .from(rooms)
+      .where(eq(rooms.id, roomId));
+    if (!room?.ownerMemberId) return;
+    const days = open.slice(0, 3).map((turn) => formatVietnamDue(turn.dueAt));
+    await this.notifications.notifyMembers([room.ownerMemberId], {
+      roomId,
+      type: 'chore.unassigned',
+      title: `Chưa có người trực: ${title}`,
+      body: `Cả nhóm đều vắng: ${days.join(', ')}${open.length > 3 ? '…' : ''}`,
+      data: { choreId: open[0].id },
+    });
+  }
+
+  /** One event is enough for many turns: the app reloads its lists. */
+  private publishChange(roomId: string, choreId: string) {
+    this.events.publish('chore:changed', { roomId, choreId });
+  }
+
+  private async setMembers(
+    tx: Transaction,
+    roomId: string,
+    rotationId: string,
+    memberIds: string[],
+  ) {
+    await tx
+      .delete(choreRotationMembers)
+      .where(eq(choreRotationMembers.rotationId, rotationId));
+    await tx.insert(choreRotationMembers).values(
+      memberIds.map((memberId, index) => ({
+        rotationId,
+        memberId,
+        roomId,
+        position: index + 1,
+      })),
+    );
+  }
+
+  private async lockOwnRotation(tx: Transaction, roomId: string, id: string) {
+    const rotation = await lockRotation(tx, id);
+    if (rotation?.roomId !== roomId)
+      throw new NotFoundException('Rotation not found');
+    return rotation;
   }
 
   private async loadRotations(
@@ -485,6 +458,7 @@ export class RotationsService {
       .where(
         and(
           eq(choreRotations.roomId, roomId),
+          isNull(choreRotations.deletedAt),
           rotationId ? eq(choreRotations.id, rotationId) : undefined,
         ),
       )
@@ -539,8 +513,10 @@ export class RotationsService {
       title: row.title,
       description: row.description,
       priority: row.priority,
-      dueWeekday: row.dueWeekday,
-      dueTime: normalizeDueTime(row.dueTime),
+      cadence: row.cadence,
+      interval: row.interval,
+      startDate: row.startDate,
+      dueTime: row.dueTime.slice(0, 5),
       enabled: row.enabled,
       members: byRotation.get(row.id) ?? [],
     }));

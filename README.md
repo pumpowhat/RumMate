@@ -143,7 +143,7 @@ The 25 features are organised into 6 groups. Supporting features that are not co
 | # | Feature | Summary |
 | --- | --- | --- |
 | F20 | Chore assignment | Title, description, due date, priority, assignee, filters |
-| F21 | Automatic rotation | Recurring chores rotate weekly in a set order and **skip absent members** (from F5) |
+| F21 | Automatic rotation | Recurring chores (every N days, weeks or months) rotate in a set order and **skip absent members** (from F5) |
 | F22 | Completion check | Submit a photo, reviewer accepts or asks for a redo, on-time rate per member |
 
 ### Group 5 – Shopping and shared items
@@ -510,7 +510,8 @@ All schedules use the `Asia/Ho_Chi_Minh` time zone. Jobs are **idempotent**: eac
 | --- | --- | --- | --- |
 | Generate recurring periods | Daily 00:05 | Create the next charge period `remind_days_before` days ahead, and post its expense on the due date | F14 |
 | Due-date reminders | Daily 08:00 | Notify members about charges and debts due within N days | F14, F16 |
-| Rotate chore roster | Weekly, Monday 00:10 | Assign the next eligible member, skipping absent members | F21 |
+| Create rotation turns | Daily 00:10 | Create the missing upcoming chores of each rotation, skipping absent members | F21 |
+| Rotation reminders | Daily 07:00 | Remind assignees of rotation chores due in the next 24 hours | F21 |
 | Chore deadlines | Hourly | Remind assignees, and tell the owner when a chore is overdue | F20, F22 |
 | Event reminders | Every 5 min | Notify participants before an event starts | F10 |
 | Close polls | Every minute | Close polls whose deadline has passed and push results | F9 |
@@ -1175,10 +1176,13 @@ erDiagram
         text title
         text description
         enum priority "LOW | NORMAL | HIGH"
-        enum cadence "WEEKLY"
-        int due_weekday "ISO day of the week"
+        enum cadence "DAILY | WEEKLY | MONTHLY"
+        int interval
+        date start_date
         time due_time "local time"
         bool enabled
+        date queue_since
+        timestamptz deleted_at
     }
     CHORE_ROTATION_MEMBER {
         uuid rotation_id PK, FK
@@ -1340,9 +1344,9 @@ erDiagram
 | `ASSET_LOAN` | `decided_by_member_id`, `decided_at`, `return_requested_at`, `return_confirmed_by_member_id` and `returned_at` are nullable. `status` defaults to `PENDING` and `requested_at` to `now()`. Asset, borrower and both decision actors are same-room FKs. | Require decision time and actor in every state except `PENDING`. Require a return request timestamp exactly for `RETURN_PENDING` and `RETURNED`, and confirmation actor and time exactly for `RETURNED`. The approval time is the time of the loan. Partial unique `(asset_id, borrower_member_id)` for `PENDING` and `(asset_id)` for `BORROWED` or `RETURN_PENDING`. Index `(room_id, status, requested_at DESC)` for requests and `(room_id, borrower_member_id, status, due_on)` for held assets and return dates. |
 | `ANNOUNCEMENT` | `title`, `image_file_id`, `pinned_at` and `deleted_at` are nullable. `created_at` and `updated_at` default to `now()`. `author_member_id` references a room member and `image_file_id` references `FILE`. | Body must be nonblank. A present title must be nonblank; a post with no title uses a body excerpt. `pinned_at` determines the pin state. Index `(room_id, pinned_at DESC NULLS LAST, created_at DESC)` for posts with `deleted_at IS NULL`. Removing a post hides it and retains its reads and moderation history. |
 | `ANNOUNCEMENT_READ` | `read_at` defaults to `now()`. Both FKs include `room_id` and reference the post and its reader. Physical deletion of an announcement cascades to its read rows. | PK `(announcement_id, member_id)` serves the readers list and makes repeated marking a read idempotent. Both surfaces count active room members excluding the author's user ID, and only count those memberships' reads in the numerator. |
-| `CHORE_ROTATION` | `description` is nullable. Defaults are `cadence = WEEKLY`, `priority = NORMAL` and `enabled = true`. `created_by_member_id` references a room member. | A title is nonblank and `due_weekday` ranges from ISO Monday `1` to Sunday `7`. `due_time` is a wall-clock time in `Asia/Ho_Chi_Minh`. Partial index `(room_id, id)` for enabled rotations supports the roster and scheduled job. Disable a rule to stop generation while keeping past chores. |
+| `CHORE_ROTATION` | `description` and `deleted_at` are nullable. Defaults are `cadence = WEEKLY`, `interval = 1`, `priority = NORMAL` and `enabled = true`. `created_by_member_id` references a room member. | A title is nonblank and `interval` ranges from 1 to 30. Turns fall every `interval` days, weeks or months from `start_date`; `due_time` is a wall-clock time in `Asia/Ho_Chi_Minh`. Turns before `queue_since` do not count toward the current member order. Partial index `(room_id, id)` for enabled, live rotations supports the scheduled job. Disabling or deleting a rule removes its upcoming chores and keeps past ones. |
 | `CHORE_ROTATION_MEMBER` | References a rotation and room member in the same room. Deleting its rotation cascades to the queue entries. | PK `(rotation_id, member_id)` avoids duplicate members. `position > 0` and deferrable unique `(rotation_id, position)` allow atomic queue reordering. Only active members are eligible; remove the queue row on leave or removal. |
-| `CHORE` | `rotation_id`, `period_start`, `description`, `assignee_member_id` and `deleted_at` are nullable. Defaults are `priority = NORMAL`, `status = TODO` and `created_at = now()`. `assigned_by_member_id` is the member who created the assignment, or the rotation creator for a generated chore. | A title is nonblank. A generated chore has both `rotation_id` and a local Monday `period_start`; a manual chore has neither. Unique `(rotation_id, period_start)` makes generation idempotent. Lock the rotation and update the queue only after inserting a new period. Keep the member order and skipped-absence reasons in the generation audit event for historical roster displays. Index live chores by `(room_id, assignee_member_id, status, due_at)` for My Chores and `(due_at)` for `TODO` deadline jobs. Overdue is derived from due time; a rejected attempt sends the chore back to `TODO`. |
+| `CHORE` | `rotation_id`, `period_start`, `description`, `assignee_member_id` and `deleted_at` are nullable. Defaults are `priority = NORMAL`, `status = TODO` and `created_at = now()`. `assigned_by_member_id` is the member who created the assignment, or the rotation creator for a generated chore. | A title is nonblank. A generated chore has both `rotation_id` and `period_start`, the local date of its turn; a manual chore has neither. Unique `(rotation_id, period_start)` makes generation idempotent. Lock the rotation while creating its turns. Index live chores by `(room_id, assignee_member_id, status, due_at)` for My Chores and `(due_at)` for `TODO` deadline jobs. Overdue is derived from due time; a rejected attempt sends the chore back to `TODO`. |
 | `CHORE_SUBMISSION` | `note`, `review_note`, `reviewer_member_id`, `expires_at` and `resolved_at` are nullable. Defaults are `status = PENDING` and `submitted_at = now()`. The image is a required `FILE` FK. The chore, submitter and reviewer FKs include `room_id`. | Partial unique `(chore_id)` for `PENDING` and another for `APPROVED`. Index `(chore_id, submitted_at DESC)` for history and `(room_id, submitted_by_member_id, submitted_at DESC)` for approved attempts in the 30-day report. Only the current assignee submits. Approval or redo requires a reviewer and redo requires a nonblank `review_note`. Resolution time is set for every terminal status; an optional expiry follows submission and expiry is valid only after that deadline. Lock the chore when submitting or reviewing, record the actor and time, and move the chore and attempt together. An approved attempt is on time if `submitted_at <= due_at`. |
 | `CHORE_SWAP_REQUEST` | `message` and `resolved_at` are nullable. Defaults are `status = PENDING` and `requested_at = now()`. All four member/chore FKs include `room_id`. Set `expires_at` to the earlier of the two chore deadlines. | The members must differ, as must the two chores. Require `expires_at > requested_at` and a resolution timestamp exactly for terminal states. Prevent duplicate pending requests for the same pair in either direction with a partial unique expression index on `LEAST(offered_chore_id, requested_chore_id)` and `GREATEST(offered_chore_id, requested_chore_id)`. Index pending requests by `(room_id, recipient_member_id, requested_at DESC)` for the inbox, each chore ID for overlap checks and `(expires_at)` for the expiry job. Only the recipient can approve or reject. Lock both chores in ID order on submission or acceptance, and recheck both active assignees, availability for the exchanged dates, deadlines and `TODO` state. On acceptance, transfer both assignments, resolve the accepted swap and cancel other pending requests involving the same chores atomically. Record the actor and time. |
 | `SHOPPING_ITEM` | `added_by_member_id`, `claimed_by_member_id`, `bought_by_member_id`, `bought_at`, `price`, `inventory_item_id` and `expense_id` are nullable. Defaults are `origin = MANUAL`, `status = NEEDED` and `created_at = now()`. The optional expense FK uses `SET NULL (expense_id)`. | Name is nonblank. `MANUAL` items have a creator and `LOW_STOCK` items have an inventory link and no creator. `NEEDED` has no claimant and `CLAIMED` requires one. Only `BOUGHT` has a buyer, purchase time and nonnegative `price`, and only `BOUGHT` may link an expense. `UNIQUE (room_id, inventory_item_id, id)` is the target of `STOCK_MOVEMENT(room_id, item_id, shopping_item_id)`. Unique `expense_id` prevents reuse. Partial unique `(room_id, inventory_item_id)` for linked `NEEDED` or `CLAIMED` items deduplicates low-stock work. Index `(room_id, status, created_at DESC)` serves the shopping list. When marking a linked item bought, lock its `INVENTORY_ITEM` row first, then the `SHOPPING_ITEM` row. Recheck the link and status under those locks, then mark it bought and add the stock movement once in the same transaction. For an unlinked item, lock only `SHOPPING_ITEM`. Expense creation locks the shopping row and reuses an existing link on retry. |
@@ -1355,7 +1359,7 @@ For low stock, reuse the linked `NEEDED` or `CLAIMED` shopping item if one exist
 
 The asset owner, or an authorized room manager for shared property, approves or declines a request. The borrower reports a return and the owner or authorized manager confirms it. Lock the asset during approval and return transitions. For approval, require an active borrower, a due date on or after the local approval date, and an unarchived asset with no active loan. Enforce chronological timestamps. Keep the item unavailable while the return awaits confirmation. Determine overdue from `due_on` while the loan is `BORROWED`. F6 can list both active states by borrower and resolve custody before completing departure.
 
-The roster uses saved chores for generated periods and can project later periods from the rotation queue and approved absences. A swap can refer only to two persisted assignments. The roster can display an accepted swap from its request record. The 30-day on-time rate is the share of approved attempts submitted by the due time among approved attempts submitted in the reporting window.
+The roster lists the saved chores of the coming turns. A swap can refer only to two persisted assignments. The roster can display an accepted swap from its request record. The 30-day on-time rate is the share of approved attempts submitted by the due time among approved attempts submitted in the reporting window.
 
 #### Constraints and indexes: moderation and audit
 
@@ -1550,17 +1554,20 @@ A pending owner leave request uses the same order to pick its approver. When the
 
 ### 7.8 Chore rotation (F21)
 
-Every week, for each rotation:
+Turns are created ahead as real chores: every turn in the next 28 days, and at least one turn per member (at most a year ahead). This happens when a rotation is saved, and a daily job adds the days that come into range:
 
 ```
-queue = active rotation members ordered by position
-assignee = first member with no approved absence overlapping the chore week
-insert the chore once for (rotation_id, period_start), with assignee if eligible
-if a new chore was inserted and assigned → move that member to the back of the queue
-if a new chore was inserted unassigned → notify the owner
+for each upcoming turn date without a chore:
+  assignee = the active member who has waited longest since their last turn
+             and has no approved absence on that date
+             (members without a turn yet go first, in list order)
+  insert the chore once for (rotation_id, date), unassigned if everyone is away
+if some turns are unassigned → notify the owner
 ```
 
-Skipped members keep their queue positions. Once back, they are eligible in that same order. Members who leave are removed from the rotation queue (F6).
+A skipped member keeps their place, so they are next once they are back. Changing the schedule, the order or `enabled` replaces the upcoming turns; a new order starts from its first member. When a member leaves (F6), their upcoming turns go to the others.
+
+An absence requested **after** its turns were created does not move them. The member is told which chores fall in the absence, both on the request and again on approval, and has to ask someone to swap.
 
 ### 7.9 Inventory → shopping (F24 → F23)
 

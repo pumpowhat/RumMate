@@ -8,7 +8,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, asc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, lte, or, sql } from 'drizzle-orm';
 import {
   Permission,
   type RoomMembership,
@@ -47,6 +47,9 @@ function futureDeadline(value: string) {
 const visible = (roomId: string) =>
   and(eq(chores.roomId, roomId), isNull(chores.deletedAt));
 
+/** Rotation chores further ahead than this are only in the roster (F21). */
+const ROTATION_DAYS_LISTED = 7;
+
 @Injectable()
 export class ChoresService {
   constructor(
@@ -69,6 +72,13 @@ export class ChoresService {
           visible(member.roomId),
           assigneeId ? eq(chores.assigneeMemberId, assigneeId) : undefined,
           status ? eq(chores.status, status) : undefined,
+          or(
+            isNull(chores.rotationId),
+            lte(
+              chores.dueAt,
+              new Date(Date.now() + ROTATION_DAYS_LISTED * 86_400_000),
+            ),
+          ),
           position
             ? sql`(${chores.dueAt}, ${chores.id}) > (${position.createdAt}::timestamptz, ${position.id}::uuid)`
             : undefined,

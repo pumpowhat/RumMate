@@ -3,7 +3,7 @@ import { getDrizzleToken } from '@nestjs/drizzle';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import { randomUUID } from 'node:crypto';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { io } from 'socket.io-client';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
@@ -21,10 +21,7 @@ import {
   rooms,
   users,
 } from '../src/database/schema/index.js';
-import {
-  addDays,
-  mondayOfWeek,
-} from '../src/modules/chores/rotation-schedule.js';
+import { addDays } from '../src/modules/chores/rotation-schedule.js';
 import { RotationsService } from '../src/modules/chores/rotations.service.js';
 import { currentLocalDate } from '../src/modules/stays/stay-days.js';
 
@@ -32,7 +29,7 @@ describe('Chore rotations (PostgreSQL e2e)', () => {
   let app: INestApplication<App>;
   let db: Database;
   let jwt: JwtService;
-  let rotationsService: RotationsService;
+  let rotations: RotationsService;
   let roomId: string;
   let otherRoomId: string;
   let memberA: string;
@@ -74,7 +71,7 @@ describe('Chore rotations (PostgreSQL e2e)', () => {
     await app.listen(0, '127.0.0.1');
     db = app.get<Database>(getDrizzleToken());
     jwt = app.get(JwtService);
-    rotationsService = app.get(RotationsService);
+    rotations = app.get(RotationsService);
 
     await db.insert(users).values(
       people.map((id, index) => ({
@@ -159,309 +156,316 @@ describe('Chore rotations (PostgreSQL e2e)', () => {
     }
   });
 
-  it('enforces chore.assign permissions and validates memberIds (403, 400, 422)', async () => {
-    // No chore.assign -> 403
-    await http()
+  const DAY = 86_400_000;
+  const today = currentLocalDate();
+  const tomorrow = addDays(today, 1);
+
+  const post = (user: string, body: object) =>
+    http()
       .post(path())
-      .auth(token(userC), { type: 'bearer' })
+      .auth(token(user), { type: 'bearer' })
       .send({
-        title: 'Đổ rác',
+        title: 'Quét nhà',
         priority: 'NORMAL',
-        dueWeekday: 2,
-        dueTime: '20:00',
-        memberIds: [memberA, memberB],
-      })
-      .expect(403);
-
-    // Empty memberIds -> 400
-    await http()
-      .post(path())
-      .auth(token(userB), { type: 'bearer' })
-      .send({
-        title: 'Đổ rác',
-        priority: 'NORMAL',
-        dueWeekday: 2,
-        dueTime: '20:00',
-        memberIds: [],
-      })
-      .expect(400);
-
-    // Duplicate memberIds -> 400
-    await http()
-      .post(path())
-      .auth(token(userB), { type: 'bearer' })
-      .send({
-        title: 'Đổ rác',
-        priority: 'NORMAL',
-        dueWeekday: 2,
-        dueTime: '20:00',
-        memberIds: [memberA, memberA.toUpperCase()],
-      })
-      .expect(400);
-
-    // Former member -> 422
-    await http()
-      .post(path())
-      .auth(token(userB), { type: 'bearer' })
-      .send({
-        title: 'Đổ rác',
-        priority: 'NORMAL',
-        dueWeekday: 2,
-        dueTime: '20:00',
-        memberIds: [memberA, formerMember],
-      })
-      .expect(422);
-
-    // Member from another room -> 422
-    await http()
-      .post(path())
-      .auth(token(userB), { type: 'bearer' })
-      .send({
-        title: 'Đổ rác',
-        priority: 'NORMAL',
-        dueWeekday: 2,
-        dueTime: '20:00',
-        memberIds: [memberA, otherMember],
-      })
-      .expect(422);
-  });
-
-  it('skips absent member while preserving queue position, stays idempotent on double run, and emits chore:changed + notification', async () => {
-    const week1 = mondayOfWeek(currentLocalDate());
-    const week2 = addDays(week1, 7);
-
-    // Create rotation with queue [A, B, C]
-    const created = await http()
-      .post(path())
-      .auth(token(userB), { type: 'bearer' })
-      .send({
-        title: 'Đổ rác',
-        description: 'Mang rác xuống hầm',
-        priority: 'HIGH',
-        dueWeekday: 3,
+        cadence: 'DAILY',
+        interval: 1,
+        startDate: tomorrow,
         dueTime: '20:00',
         memberIds: [memberA, memberB, memberC],
-      })
-      .expect(201);
-    const rotationId = (created.body as { id: string }).id;
-    expect(created.body).toMatchObject({
-      title: 'Đổ rác',
-      dueWeekday: 3,
-      dueTime: '20:00',
-      enabled: true,
-      members: [
-        { id: memberA, name: 'An', position: 1 },
-        { id: memberB, name: 'Bình', position: 2 },
-        { id: memberC, name: 'Chi', position: 3 },
-      ],
-    });
-
-    // Member C (no chore.assign) can view list and roster, canAssign = false
-    const listed = await http()
-      .get(path())
-      .auth(token(userC), { type: 'bearer' })
-      .expect(200);
-    expect(listed.body).toMatchObject({ canAssign: false });
-
-    // Approved absence for A during week1
-    await db.insert(absences).values({
+        ...body,
+      });
+  const patch = (id: string, body: object, user = userB) =>
+    http()
+      .patch(`${path()}/${id}`)
+      .auth(token(user), { type: 'bearer' })
+      .send(body);
+  const create = async (body: object = {}) => {
+    const response = await post(userB, body).expect(201);
+    return (response.body as { id: string }).id;
+  };
+  const turnsOf = (rotationId: string) =>
+    db
+      .select()
+      .from(chores)
+      .where(and(eq(chores.rotationId, rotationId), isNull(chores.deletedAt)))
+      .orderBy(asc(chores.periodStart));
+  const assignees = async (rotationId: string, count: number) =>
+    (await turnsOf(rotationId))
+      .slice(0, count)
+      .map((turn) => turn.assigneeMemberId);
+  const away = (memberId: string, startDate: string, endDate: string) =>
+    db.insert(absences).values({
       roomId,
-      memberId: memberA,
-      startDate: week1,
-      endDate: addDays(week1, 2),
+      memberId,
+      startDate,
+      endDate,
       reason: 'HOMETOWN',
       status: 'APPROVED',
       reviewedByMemberId: memberA,
       resolvedAt: new Date(),
     });
-
-    // Connect socket to observe chore:changed
-    const socket = io(`${await app.getUrl()}/chat`, {
-      auth: { token: token(userC) },
-      transports: ['websocket'],
-    });
-    await new Promise<void>((resolve, reject) => {
-      socket.once('connect', () => {
-        socket.emit('room:join', { roomId }, (ack: { ok?: boolean }) => {
-          if (ack?.ok) resolve();
-          else reject(new Error('Failed to join room socket'));
-        });
-      });
-      socket.once('connect_error', reject);
-    });
-    const changedEvent = new Promise<{ roomId: string; choreId: string }>(
-      (resolve) => socket.once('chore:changed', resolve),
-    );
-
-    try {
-      // Run job for week1 -> A is absent, so B is assigned; queue becomes [A, C, B]
-      const firstRun = await rotationsService.generateForWeek(week1);
-      expect(firstRun.created).toBeGreaterThanOrEqual(1);
-      const event = await changedEvent;
-      expect(event.roomId).toBe(roomId);
-
-      // Run job a SECOND time for week1 -> strictly idempotent (no new chore, no extra rotation)
-      await rotationsService.generateForWeek(week1);
-
-      const week1Chores = await db
-        .select()
-        .from(chores)
-        .where(
-          and(eq(chores.rotationId, rotationId), eq(chores.periodStart, week1)),
-        );
-      expect(week1Chores).toHaveLength(1);
-      expect(week1Chores[0].assigneeMemberId).toBe(memberB);
-
-      const queueAfterWeek1 = await db
-        .select({
-          memberId: choreRotationMembers.memberId,
-          position: choreRotationMembers.position,
-        })
-        .from(choreRotationMembers)
-        .where(eq(choreRotationMembers.rotationId, rotationId))
-        .orderBy(asc(choreRotationMembers.position));
-      expect(queueAfterWeek1).toEqual([
-        { memberId: memberA, position: 1 },
-        { memberId: memberC, position: 2 },
-        { memberId: memberB, position: 3 },
-      ]);
-
-      // Notification sent to userB (assignee)
-      const bNotifs = await db
-        .select()
-        .from(notifications)
-        .where(
-          and(
-            eq(notifications.roomId, roomId),
-            eq(notifications.userId, userB),
-            eq(notifications.type, 'chore.assigned'),
-          ),
-        );
-      expect(bNotifs.length).toBeGreaterThanOrEqual(1);
-
-      // Roster shows week1 (projected: false -> B) and week2 (projected: true -> A)
-      const rosterRes = await http()
-        .get(`${path()}/roster?weeks=4`)
-        .auth(token(userC), { type: 'bearer' })
-        .expect(200);
-      const entries = (
-        rosterRes.body as {
-          periodStart: string;
-          rotationId: string;
-          assignee: { id: string } | null;
-          projected: boolean;
-        }[]
-      ).filter((item) => item.rotationId === rotationId);
-      expect(entries.map((e) => [e.periodStart, e.assignee?.id, e.projected])).toEqual([
-        [week1, memberB, false],
-        [week2, memberA, true],
-        [addDays(week1, 14), memberC, true],
-        [addDays(week1, 21), memberB, true],
-      ]);
-
-      // Week 2: A is back -> A gets assigned!
-      await rotationsService.generateForWeek(week2);
-      const [week2Chore] = await db
-        .select()
-        .from(chores)
-        .where(
-          and(eq(chores.rotationId, rotationId), eq(chores.periodStart, week2)),
-        );
-      expect(week2Chore.assigneeMemberId).toBe(memberA);
-    } finally {
-      socket.disconnect();
-    }
-  });
-
-  it('creates an unassigned chore and notifies owner when everyone is absent, and skips disabled rotations', async () => {
-    const week3 = addDays(mondayOfWeek(currentLocalDate()), 14);
-    const week4 = addDays(mondayOfWeek(currentLocalDate()), 21);
-
-    const created = await http()
-      .post(path())
-      .auth(token(userA), { type: 'bearer' })
-      .send({
-        title: 'Lau nhà',
-        priority: 'LOW',
-        dueWeekday: 6,
-        dueTime: '09:30',
-        memberIds: [memberA, memberB],
-      })
-      .expect(201);
-    const rotationId = (created.body as { id: string }).id;
-
-    // Both A and B have approved absences in week3
-    await db.insert(absences).values([
-      {
-        roomId,
-        memberId: memberA,
-        startDate: week3,
-        endDate: addDays(week3, 3),
-        reason: 'TRAVEL',
-        status: 'APPROVED',
-        reviewedByMemberId: memberA,
-        resolvedAt: new Date(),
-      },
-      {
-        roomId,
-        memberId: memberB,
-        startDate: addDays(week3, 1),
-        endDate: addDays(week3, 4),
-        reason: 'HOMETOWN',
-        status: 'APPROVED',
-        reviewedByMemberId: memberA,
-        resolvedAt: new Date(),
-      },
-    ]);
-
-    await rotationsService.generateForWeek(week3);
-
-    const [unassignedChore] = await db
-      .select()
-      .from(chores)
-      .where(
-        and(eq(chores.rotationId, rotationId), eq(chores.periodStart, week3)),
-      );
-    expect(unassignedChore).toBeDefined();
-    expect(unassignedChore.assigneeMemberId).toBeNull();
-
-    // Owner (userA) notified with chore.unassigned
-    const ownerNotifs = await db
+  const inbox = (userId: string, type: string) =>
+    db
       .select()
       .from(notifications)
       .where(
         and(
           eq(notifications.roomId, roomId),
-          eq(notifications.userId, userA),
-          eq(notifications.type, 'chore.unassigned'),
+          eq(notifications.userId, userId),
+          eq(notifications.type, type),
         ),
       );
-    expect(ownerNotifs.length).toBeGreaterThanOrEqual(1);
 
-    // Disable rotation via PATCH -> week4 must NOT generate a chore
-    await http()
-      .patch(`${path()}/${rotationId}`)
-      .auth(token(userB), { type: 'bearer' })
-      .send({ enabled: false, title: 'Lau nhà chung' })
-      .expect(200)
-      .expect(({ body }: { body: unknown }) =>
-        expect(body).toMatchObject({ enabled: false, title: 'Lau nhà chung' }),
-      );
+  // Each test starts without rotations, absences or notifications.
+  afterEach(async () => {
+    await db.delete(notifications).where(eq(notifications.roomId, roomId));
+    await db.delete(absences).where(eq(absences.roomId, roomId));
+    await db.delete(chores).where(eq(chores.roomId, roomId));
+    await db.delete(choreRotations).where(eq(choreRotations.roomId, roomId));
+  });
 
-    // Member C cannot PATCH -> 403
+  it('checks chore.assign and the input (403, 400, 422)', async () => {
+    await post(userC, {}).expect(403);
+    for (const body of [
+      { memberIds: [] },
+      { memberIds: [memberA, memberA.toUpperCase()] },
+      { title: '  ' },
+      { cadence: 'YEARLY' },
+      { interval: 0 },
+      { interval: 31 },
+      { startDate: '2026-02-30' },
+      { startDate: addDays(today, 400) },
+      { dueTime: '24:00' },
+    ]) {
+      await post(userB, body).expect(400);
+    }
+    await post(userB, { memberIds: [memberA, formerMember] }).expect(422);
+    await post(userB, { memberIds: [memberA, otherMember] }).expect(422);
+
+    const id = await create();
+    await patch(id, { enabled: null }).expect(400);
+    await patch(id, { enabled: false }, userC).expect(403);
     await http()
-      .patch(`${path()}/${rotationId}`)
+      .delete(`${path()}/${id}`)
       .auth(token(userC), { type: 'bearer' })
-      .send({ enabled: true })
       .expect(403);
+  });
 
-    await rotationsService.generateForWeek(week4);
-    const week4Chores = await db
-      .select()
-      .from(chores)
-      .where(
-        and(eq(chores.rotationId, rotationId), eq(chores.periodStart, week4)),
+  it('creates real turns at once, skips an absent member and never repeats a day', async () => {
+    const socket = io(`${await app.getUrl()}/chat`, {
+      auth: { token: token(userC) },
+      transports: ['websocket'],
+    });
+    try {
+      await new Promise<void>((resolve, reject) => {
+        socket.once('connect', () => {
+          socket.emit('room:join', { roomId }, (ack: { ok?: boolean }) =>
+            ack?.ok ? resolve() : reject(new Error('Could not join')),
+          );
+        });
+        socket.once('connect_error', reject);
+      });
+      const changed = new Promise<{ roomId: string }>((resolve) =>
+        socket.once('chore:changed', resolve),
       );
-    expect(week4Chores).toHaveLength(0);
+
+      await away(memberA, tomorrow, tomorrow);
+      const id = await create();
+      expect((await changed).roomId).toBe(roomId);
+
+      expect(await turnsOf(id)).toHaveLength(28);
+      expect(await assignees(id, 5)).toEqual([
+        memberB,
+        memberA,
+        memberC,
+        memberB,
+        memberA,
+      ]);
+      expect(await inbox(userC, 'chore.assigned')).toHaveLength(1);
+      // The creator is not told about their own rotation.
+      expect(await inbox(userB, 'chore.assigned')).toHaveLength(0);
+
+      const now = new Date();
+      expect(await rotations.createUpcomingTurns(now, roomId)).toEqual({
+        created: 0,
+        failed: 0,
+      });
+      const later = new Date(now.getTime() + 3 * DAY);
+      await rotations.createUpcomingTurns(later, roomId);
+      await rotations.createUpcomingTurns(later, roomId);
+      const turns = await turnsOf(id);
+      expect(turns).toHaveLength(30);
+      expect(new Set(turns.map((turn) => turn.periodStart)).size).toBe(30);
+
+      const roster = await http()
+        .get(`${path()}/roster`)
+        .auth(token(userC), { type: 'bearer' })
+        .expect(200);
+      expect(roster.body).toHaveLength(30);
+      expect((roster.body as unknown[])[0]).toMatchObject({
+        choreId: turns[0].id,
+        rotationId: id,
+        status: 'TODO',
+        assignee: { id: memberB, name: 'Bình' },
+      });
+      // The chore list only shows the coming week.
+      const list = await http()
+        .get(`/api/v1/rooms/${roomId}/chores?limit=100`)
+        .auth(token(userC), { type: 'bearer' })
+        .expect(200);
+      const listed = (list.body as { items: unknown[] }).items.length;
+      expect(listed).toBeGreaterThanOrEqual(6);
+      expect(listed).toBeLessThanOrEqual(7);
+    } finally {
+      socket.disconnect();
+    }
+  });
+
+  it('supports every N weeks and months', async () => {
+    const weekly = await create({ cadence: 'WEEKLY', interval: 2 });
+    expect((await turnsOf(weekly)).map((turn) => turn.periodStart)).toEqual([
+      tomorrow,
+      addDays(tomorrow, 14),
+      addDays(tomorrow, 28),
+    ]);
+    const monthly = await create({ cadence: 'MONTHLY', interval: 1 });
+    expect(await assignees(monthly, 9)).toEqual([memberA, memberB, memberC]);
+  });
+
+  it('leaves a turn open and tells the owner when everyone is away', async () => {
+    await away(memberA, tomorrow, tomorrow);
+    await away(memberC, tomorrow, addDays(tomorrow, 2));
+    const id = await create({ memberIds: [memberA, memberC] });
+    expect(await assignees(id, 3)).toEqual([null, memberA, memberA]);
+    expect(await inbox(userA, 'chore.unassigned')).toHaveLength(1);
+  });
+
+  it('edits, pauses and deletes a rotation', async () => {
+    const id = await create({ description: 'Cả phòng khách' });
+    const before = await turnsOf(id);
+
+    // Text changes keep the same chores.
+    await patch(id, { title: 'Lau nhà', description: null }).expect(200);
+    const renamed = await turnsOf(id);
+    expect(renamed.map((turn) => turn.id)).toEqual(
+      before.map((turn) => turn.id),
+    );
+    expect(renamed[0]).toMatchObject({ title: 'Lau nhà', description: null });
+
+    // A new order starts from its first member.
+    await patch(id, { memberIds: [memberC, memberA] }).expect(200);
+    expect(await assignees(id, 3)).toEqual([memberC, memberA, memberC]);
+
+    await patch(id, { cadence: 'WEEKLY' }).expect(200);
+    expect((await turnsOf(id)).map((turn) => turn.periodStart)).toEqual(
+      [0, 7, 14, 21].map((days) => addDays(tomorrow, days)),
+    );
+
+    await patch(id, { enabled: false }).expect(200);
+    expect(await turnsOf(id)).toHaveLength(0);
+    await rotations.createUpcomingTurns(new Date(), roomId);
+    expect(await turnsOf(id)).toHaveLength(0);
+    await patch(id, { enabled: true }).expect(200);
+    expect(await assignees(id, 2)).toEqual([memberC, memberA]);
+
+    // A submitted chore stays after the rotation is gone.
+    const [done] = await turnsOf(id);
+    await db
+      .update(chores)
+      .set({ status: 'DONE' })
+      .where(eq(chores.id, done.id));
+    await http()
+      .delete(`${path()}/${id}`)
+      .auth(token(userB), { type: 'bearer' })
+      .expect(204);
+    expect((await turnsOf(id)).map((turn) => turn.id)).toEqual([done.id]);
+    const list = await http()
+      .get(path())
+      .auth(token(userB), { type: 'bearer' })
+      .expect(200);
+    expect(list.body).toEqual({ items: [], canAssign: true });
+    await patch(id, { enabled: true }).expect(404);
+  });
+
+  it('does not recreate a single deleted turn', async () => {
+    const id = await create();
+    const [first] = await turnsOf(id);
+    await http()
+      .delete(`/api/v1/rooms/${roomId}/chores/${first.id}`)
+      .auth(token(userB), { type: 'bearer' })
+      .expect(204);
+    await rotations.createUpcomingTurns(new Date(), roomId);
+    await patch(id, { dueTime: '21:00' }).expect(200);
+    const turns = await turnsOf(id);
+    expect(turns).toHaveLength(27);
+    expect(turns[0].assigneeMemberId).toBe(memberB);
+  });
+
+  it('reminds assignees of turns due in the next 24 hours', async () => {
+    const id = await create();
+    const [first] = await turnsOf(id);
+    await rotations.remindDueTurns(
+      new Date(first.dueAt.getTime() - DAY / 2),
+      roomId,
+    );
+    expect(await inbox(userA, 'chore.due')).toHaveLength(1);
+    expect(await inbox(userB, 'chore.due')).toHaveLength(0);
+  });
+
+  it('warns a member whose absence covers their chores', async () => {
+    const id = await create({ memberIds: [memberC, memberB] });
+    const request = (startDate: string, endDate: string) =>
+      http()
+        .post(`/api/v1/rooms/${roomId}/absences`)
+        .auth(token(userC), { type: 'bearer' })
+        .send({ startDate, endDate, reason: 'HOMETOWN' })
+        .expect(201);
+
+    // Their turns are the 1st, 3rd, 5th… day.
+    const free = await request(addDays(tomorrow, 1), addDays(tomorrow, 1));
+    expect(free.body).toMatchObject({ choreConflicts: [] });
+    expect(await inbox(userC, 'chore.absence')).toHaveLength(0);
+
+    const busy = await request(addDays(tomorrow, 2), addDays(tomorrow, 4));
+    const { id: absenceId, choreConflicts } = busy.body as {
+      id: string;
+      choreConflicts: { title: string }[];
+    };
+    expect(choreConflicts.map((chore) => chore.title)).toEqual([
+      'Quét nhà',
+      'Quét nhà',
+    ]);
+    const [warning] = await inbox(userC, 'chore.absence');
+    expect(warning.payload).toMatchObject({
+      title: 'Bạn có 2 việc nhà trong lúc vắng',
+    });
+
+    await http()
+      .post(`/api/v1/rooms/${roomId}/absences/${absenceId}/approve`)
+      .auth(token(userA), { type: 'bearer' })
+      .expect(200);
+    const [approved] = await inbox(userC, 'absence.approved');
+    expect((approved.payload as { body: string }).body).toContain(
+      'Bạn còn 2 việc nhà chưa đổi ca.',
+    );
+    // The turns stay theirs until they swap them.
+    expect((await assignees(id, 3))[2]).toBe(memberC);
+  });
+
+  // Last: it takes Chi out of the room.
+  it('gives the turns of a removed member to the others', async () => {
+    const id = await create();
+    await http()
+      .delete(`/api/v1/rooms/${roomId}/members/${memberC}`)
+      .auth(token(userA), { type: 'bearer' })
+      .expect((response) => expect([200, 204]).toContain(response.status));
+    const turns = await turnsOf(id);
+    expect(turns).toHaveLength(28);
+    expect(await assignees(id, 4)).toEqual([
+      memberA,
+      memberB,
+      memberA,
+      memberB,
+    ]);
   });
 });
