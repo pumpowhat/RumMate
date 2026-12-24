@@ -36,6 +36,8 @@ internal data class StayUiState(
     val busyRequests: Set<String> = emptySet(),
     val submitting: Boolean = false,
     val savingMoveIn: Boolean = false,
+    /** Chores due during the absence just requested, shown until dismissed. */
+    val choreConflicts: List<AbsenceChore> = emptyList(),
     @param:StringRes val formError: Int? = null,
 ) {
     val myStay: MemberStay? get() = calendar?.members?.firstOrNull { it.member.userId == myUserId }
@@ -120,7 +122,7 @@ internal class StayViewModel @Inject constructor(private val stays: StayReposito
             val input = AbsenceInput(start.toString(), end.toString(), reason, trimmed.ifEmpty { null })
             when (val result = stays.request(room, input)) {
                 is ApiResult.Success -> {
-                    _state.update { it.copy(submitting = false) }
+                    _state.update { it.copy(submitting = false, choreConflicts = result.value.choreConflicts) }
                     val approved = result.value.status == AbsenceStatus.Approved
                     _events.send(StayEvent.AbsenceSent(if (approved) R.string.stay_recorded else R.string.stay_sent))
                     refresh()
@@ -129,6 +131,8 @@ internal class StayViewModel @Inject constructor(private val stays: StayReposito
             }
         }
     }
+
+    fun dismissChoreConflicts() = _state.update { it.copy(choreConflicts = emptyList()) }
 
     fun clearFormError() = _state.update { it.copy(formError = null) }
 

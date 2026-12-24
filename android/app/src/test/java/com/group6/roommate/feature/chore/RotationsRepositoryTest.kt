@@ -2,6 +2,7 @@ package com.group6.roommate.feature.chore
 
 import com.group6.roommate.core.network.ApiCall
 import com.group6.roommate.core.network.ApiResult
+import java.time.LocalDate
 import java.time.LocalTime
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
@@ -29,15 +30,15 @@ class RotationsRepositoryTest {
     }
 
     @Test
-    fun listsRotationsAndRosterWithWeeksQuery() = runBlocking<Unit> {
+    fun listsRotationsAndRoster() = runBlocking<Unit> {
         server.enqueue(
             MockResponse().setBody(
-                """{"items":[{"id":"rot1","title":"Đổ rác","priority":"HIGH","dueWeekday":2,"dueTime":"20:00","enabled":true,"members":[{"id":"m1","name":"An","position":1},{"id":"m2","name":"Bình","position":2}]}],"canAssign":true}""",
+                """{"items":[{"id":"rot1","title":"Đổ rác","priority":"HIGH","cadence":"DAILY","interval":2,"startDate":"2026-12-24","dueTime":"20:00","enabled":true,"members":[{"id":"m1","name":"An","position":1},{"id":"m2","name":"Bình","position":2}]}],"canAssign":true}""",
             ),
         )
         server.enqueue(
             MockResponse().setBody(
-                """[{"periodStart":"2026-12-21","rotationId":"rot1","title":"Đổ rác","assignee":{"id":"m2","name":"Bình"},"dueAt":"2026-12-22T13:00:00.000Z","projected":false},{"periodStart":"2026-12-28","rotationId":"rot1","title":"Đổ rác","assignee":null,"dueAt":"2026-12-29T13:00:00.000Z","projected":true}]""",
+                """[{"choreId":"c1","rotationId":"rot1","title":"Đổ rác","assignee":{"id":"m2","name":"Bình"},"dueAt":"2026-12-24T13:00:00.000Z","status":"TODO"},{"choreId":"c2","rotationId":"rot1","title":"Đổ rác","assignee":null,"dueAt":"2026-12-26T13:00:00.000Z","status":"TODO"}]""",
             ),
         )
 
@@ -45,37 +46,39 @@ class RotationsRepositoryTest {
         val list = checkNotNull(listResult.value)
         assertTrue(list.canAssign)
         assertEquals("Đổ rác", list.items.single().title)
+        assertEquals(RotationCadence.DAILY, list.items.single().cadence)
+        assertEquals(2, list.items.single().interval)
         assertEquals(listOf("An", "Bình"), list.items.single().members.map { it.name })
 
-        val rosterResult = rotations.roster("r1", weeks = 4) as ApiResult.Success
+        val rosterResult = rotations.roster("r1") as ApiResult.Success
         val entries = checkNotNull(rosterResult.value)
         assertEquals(2, entries.size)
-        assertFalse(entries[0].projected)
         assertEquals("Bình", entries[0].assignee?.name)
-        assertTrue(entries[1].projected)
         assertNull(entries[1].assignee)
 
         assertEquals("/api/v1/rooms/r1/rotations", server.takeRequest(2, TimeUnit.SECONDS)?.path)
-        assertEquals("/api/v1/rooms/r1/rotations/roster?weeks=4", server.takeRequest(2, TimeUnit.SECONDS)?.path)
+        assertEquals("/api/v1/rooms/r1/rotations/roster", server.takeRequest(2, TimeUnit.SECONDS)?.path)
     }
 
     @Test
-    fun postsCreateAndPatchesToggle() = runBlocking<Unit> {
-        val body = """{"id":"rot1","title":"Đổ rác","priority":"NORMAL","dueWeekday":3,"dueTime":"20:30","enabled":false,"members":[{"id":"m1","name":"An","position":1}]}"""
+    fun createsTogglesAndDeletes() = runBlocking<Unit> {
+        val body = """{"id":"rot1","title":"Đổ rác","priority":"NORMAL","cadence":"MONTHLY","interval":1,"startDate":"2026-12-24","dueTime":"20:30","enabled":false,"members":[{"id":"m1","name":"An","position":1}]}"""
         server.enqueue(MockResponse().setResponseCode(201).setBody(body))
         server.enqueue(MockResponse().setResponseCode(200).setBody(body))
+        server.enqueue(MockResponse().setResponseCode(204))
 
         rotations.create(
             "r1",
-            CreateRotationInput("Đổ rác", null, ChorePriority.NORMAL, 3, "20:30", listOf("m1")),
+            RotationInput("Đổ rác", null, ChorePriority.NORMAL, RotationCadence.MONTHLY, 1, "2026-12-24", "20:30", listOf("m1")),
         )
         rotations.toggle("r1", "rot1", enabled = false)
+        assertTrue(rotations.delete("r1", "rot1") is ApiResult.Success)
 
         val createReq = checkNotNull(server.takeRequest(2, TimeUnit.SECONDS))
         assertEquals("POST", createReq.method)
         assertEquals("/api/v1/rooms/r1/rotations", createReq.path)
         assertEquals(
-            json.parseToJsonElement("""{"title":"Đổ rác","priority":"NORMAL","dueWeekday":3,"dueTime":"20:30","memberIds":["m1"]}"""),
+            json.parseToJsonElement("""{"title":"Đổ rác","description":null,"priority":"NORMAL","cadence":"MONTHLY","interval":1,"startDate":"2026-12-24","dueTime":"20:30","memberIds":["m1"]}"""),
             json.parseToJsonElement(createReq.body.readUtf8()),
         )
 
@@ -86,6 +89,10 @@ class RotationsRepositoryTest {
             json.parseToJsonElement("""{"enabled":false}"""),
             json.parseToJsonElement(toggleReq.body.readUtf8()),
         )
+
+        val deleteReq = checkNotNull(server.takeRequest(2, TimeUnit.SECONDS))
+        assertEquals("DELETE", deleteReq.method)
+        assertEquals("/api/v1/rooms/r1/rotations/rot1", deleteReq.path)
     }
 
     @Test
@@ -97,7 +104,7 @@ class RotationsRepositoryTest {
 
         val ready = RotationDraft(
             title = "  Đổ rác  ",
-            dueWeekday = 2,
+            startDate = LocalDate.of(2026, 12, 24),
             dueTime = LocalTime.of(19, 45),
             memberIds = listOf("a", "b", "c"),
         )
@@ -107,6 +114,17 @@ class RotationsRepositoryTest {
         assertEquals(listOf("a", "b", "c"), ready.moveMemberUp(0).memberIds)
         assertEquals(listOf("a", "b", "c"), ready.moveMemberDown(2).memberIds)
         assertEquals(listOf("a", "c"), ready.toggleMember("b").memberIds)
-        assertEquals("19:45", ready.toCreateInput()?.dueTime)
+        assertEquals("19:45", ready.toInput()?.dueTime)
+        assertEquals("2026-12-24", ready.toInput()?.startDate)
+    }
+
+    @Test
+    fun clearingTheDescriptionIsSent() {
+        val rotation = ChoreRotation(
+            "rot1", "Đổ rác", "Mang xuống hầm", ChorePriority.LOW, RotationCadence.DAILY, 1, "2026-12-24", "20:00", true,
+            listOf(RotationMember("m1", "An", null, 1)),
+        )
+        val input = checkNotNull(RotationDraft.fromRotation(rotation).copy(description = " ").toInput())
+        assertTrue("\"description\":null" in json.encodeToString(RotationInput.serializer(), input))
     }
 }

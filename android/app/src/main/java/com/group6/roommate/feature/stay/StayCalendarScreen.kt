@@ -24,8 +24,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -33,6 +35,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -70,6 +73,7 @@ import com.group6.roommate.ui.components.RmTextField
 import com.group6.roommate.ui.navigation.DEMO_ROOM_ID
 import com.group6.roommate.ui.navigation.RoomPageColumn
 import com.group6.roommate.ui.theme.RoomMateTheme
+import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -77,6 +81,7 @@ import java.time.temporal.ChronoUnit
 
 private val fullDate = DateTimeFormatter.ofPattern("dd/MM/yyyy")
 private val shortDate = DateTimeFormatter.ofPattern("dd/MM")
+private val choreDue = DateTimeFormatter.ofPattern("HH:mm dd/MM")
 private val CellHeight = 46.dp
 
 /** F5: the month stay calendar, absence requests and the move-in date of one room. */
@@ -177,6 +182,9 @@ internal fun StayCalendarScreen(roomId: String, isOwner: Boolean) {
             onSubmit = model::requestAbsence,
         )
     }
+    if (state.choreConflicts.isNotEmpty()) {
+        ChoreConflictsDialog(state.choreConflicts, model::dismissChoreConflicts)
+    }
     rejecting?.let { id ->
         RejectDialog(onDismiss = { rejecting = null }) { reason ->
             rejecting = null
@@ -191,6 +199,28 @@ internal fun StayCalendarScreen(roomId: String, isOwner: Boolean) {
             model.setMoveIn(date)
         }
     }
+}
+
+/** Tells the user which chores fall in the absence they just requested. */
+@Composable
+private fun ChoreConflictsDialog(chores: List<AbsenceChore>, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.stay_chores_title, chores.size)) },
+        text = {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                chores.forEach { chore ->
+                    val due = Instant.parse(chore.dueAt).atZone(RoomZone).format(choreDue)
+                    Text(stringResource(R.string.stay_chores_item, chore.title, due))
+                }
+                Text(stringResource(R.string.stay_chores_hint), color = RoomMateTheme.colors.textSecondary)
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.stay_chores_ok)) } },
+    )
 }
 
 @Composable

@@ -4,7 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.group6.roommate.core.network.ApiResult
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 import kotlinx.coroutines.Job
@@ -14,6 +16,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+internal val VietnamZone: ZoneId = ZoneId.of("Asia/Ho_Chi_Minh")
+
+/** Longest gap between turns, in days, weeks or months (`interval` on the server). */
+internal const val MAX_ROTATION_INTERVAL = 30
+
 internal enum class RotationNotice { NoAccess, InvalidInput, InvalidMember, Missing, Failed }
 
 internal data class RotationDraft(
@@ -21,7 +28,9 @@ internal data class RotationDraft(
     val title: String = "",
     val description: String = "",
     val priority: ChorePriority = ChorePriority.NORMAL,
-    val dueWeekday: Int = 1,
+    val cadence: RotationCadence = RotationCadence.WEEKLY,
+    val interval: Int = 1,
+    val startDate: LocalDate = LocalDate.now(VietnamZone),
     val dueTime: LocalTime = LocalTime.of(20, 0),
     val memberIds: List<String> = emptyList(),
 ) {
@@ -49,25 +58,15 @@ internal data class RotationDraft(
 
     fun formattedTime(): String = dueTime.format(timeFormatter)
 
-    fun toCreateInput(): CreateRotationInput? {
+    fun toInput(): RotationInput? {
         if (!valid) return null
-        return CreateRotationInput(
+        return RotationInput(
             title = title.trim(),
             description = description.trim().ifEmpty { null },
             priority = priority,
-            dueWeekday = dueWeekday,
-            dueTime = formattedTime(),
-            memberIds = memberIds,
-        )
-    }
-
-    fun toUpdateInput(): UpdateRotationInput? {
-        if (!valid) return null
-        return UpdateRotationInput(
-            title = title.trim(),
-            description = description.trim().ifEmpty { null },
-            priority = priority,
-            dueWeekday = dueWeekday,
+            cadence = cadence,
+            interval = interval,
+            startDate = startDate.toString(),
             dueTime = formattedTime(),
             memberIds = memberIds,
         )
@@ -84,7 +83,9 @@ internal data class RotationDraft(
                 title = rotation.title,
                 description = rotation.description.orEmpty(),
                 priority = rotation.priority,
-                dueWeekday = rotation.dueWeekday.coerceIn(1, 7),
+                cadence = rotation.cadence,
+                interval = rotation.interval,
+                startDate = LocalDate.parse(rotation.startDate),
                 dueTime = parsedTime,
                 memberIds = rotation.members.sortedBy(RotationMember::position).map(RotationMember::id),
             )
@@ -100,6 +101,7 @@ internal data class RotationsState(
     val refreshing: Boolean = false,
     val loadFailed: Boolean = false,
     val draft: RotationDraft? = null,
+    val confirmingDelete: Boolean = false,
     val busy: Boolean = false,
     val togglingId: String? = null,
     val notice: RotationNotice? = null,
@@ -133,7 +135,7 @@ internal class RotationsViewModel @Inject constructor(
         }
         loadJob = viewModelScope.launch {
             val listDeferred = async { repository.list(room) }
-            val rosterDeferred = async { repository.roster(room, weeks = 4) }
+            val rosterDeferred = async { repository.roster(room) }
             val listResult = listDeferred.await()
             val rosterResult = rosterDeferred.await()
             val listData = (listResult as? ApiResult.Success)?.value
@@ -187,14 +189,39 @@ internal class RotationsViewModel @Inject constructor(
         mutable.update { it.copy(busy = true, notice = null) }
         viewModelScope.launch {
             try {
+                val input = draft.toInput() ?: return@launch
                 val result = if (draft.source == null) {
-                    val input = draft.toCreateInput() ?: return@launch
                     repository.create(room, input)
                 } else {
-                    val input = draft.toUpdateInput() ?: return@launch
                     repository.update(room, draft.source.id, input)
                 }
                 if (result is ApiResult.Success && result.value != null) {
+                    mutable.update { it.copy(draft = null) }
+                    refresh(background = true)
+                } else {
+                    handleFailure(result)
+                }
+            } finally {
+                mutable.update { it.copy(busy = false) }
+            }
+        }
+    }
+
+    fun confirmDelete(show: Boolean) {
+        if (!mutable.value.busy) mutable.update { it.copy(confirmingDelete = show) }
+    }
+
+    /** Deletes the rotation open in the editor. */
+    fun delete() {
+        val room = roomId ?: return
+        val rotation = mutable.value.draft?.source ?: return
+        if (mutable.value.busy) return
+        mutable.update { it.copy(busy = true, notice = null) }
+        viewModelScope.launch {
+            try {
+                val result = repository.delete(room, rotation.id)
+                mutable.update { it.copy(confirmingDelete = false) }
+                if (result is ApiResult.Success) {
                     mutable.update { it.copy(draft = null) }
                     refresh(background = true)
                 } else {

@@ -97,7 +97,7 @@ internal fun ChoresScreen(roomId: String, open: (RmRoutes.Feature) -> Unit) {
         rotationsModel.open(roomId)
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { model.listen(roomId) }
     }
-    LaunchedEffect(showRoster, state.chores) {
+    LaunchedEffect(showRoster, state.chores, state.revision) {
         if (showRoster) rotationsModel.refresh(background = true)
     }
     LaunchedEffect(alert, state.draft) {
@@ -209,6 +209,23 @@ internal fun ChoresScreen(roomId: String, open: (RmRoutes.Feature) -> Unit) {
     }
     rotationState.draft?.let { draft ->
         RotationEditor(draft, state.members, rotationAlert, rotationState.busy, rotationsModel)
+        if (rotationState.confirmingDelete) {
+            AlertDialog(
+                onDismissRequest = { rotationsModel.confirmDelete(false) },
+                title = { Text(stringResource(R.string.rotation_delete_title)) },
+                text = { Text(stringResource(R.string.rotation_delete_message, draft.source?.title.orEmpty())) },
+                confirmButton = {
+                    TextButton(onClick = rotationsModel::delete, enabled = !rotationState.busy) {
+                        Text(stringResource(R.string.rotation_delete), color = MaterialTheme.colorScheme.error)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { rotationsModel.confirmDelete(false) }, enabled = !rotationState.busy) {
+                        Text(stringResource(R.string.room_cancel))
+                    }
+                },
+            )
+        }
     }
     state.deleting?.let { chore ->
         AlertDialog(
@@ -649,7 +666,7 @@ internal fun ChorePriority.label(): Int = when (this) {
 }
 
 @StringRes
-private fun ChoreStatus.label(): Int = when (this) {
+internal fun ChoreStatus.label(): Int = when (this) {
     ChoreStatus.TODO -> R.string.chore_todo
     ChoreStatus.SUBMITTED -> R.string.chore_submitted
     ChoreStatus.DONE -> R.string.chore_done

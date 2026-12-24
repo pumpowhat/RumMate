@@ -1,5 +1,6 @@
 package com.group6.roommate.feature.chore
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,10 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,6 +46,7 @@ import com.group6.roommate.ui.components.RmSegmented
 import com.group6.roommate.ui.components.RmTextField
 import com.group6.roommate.ui.theme.RoomMateTheme
 import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,6 +58,7 @@ internal fun RotationEditor(
     model: RotationsViewModel,
 ) {
     var pickingTime by remember { mutableStateOf(false) }
+    var pickingDate by remember { mutableStateOf(false) }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scheme = MaterialTheme.colorScheme
     val colors = RoomMateTheme.colors
@@ -120,62 +120,63 @@ internal fun RotationEditor(
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(stringResource(R.string.rotation_weekday), color = secondary, style = MaterialTheme.typography.bodySmall)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    (1..7).forEach { day ->
-                        val active = draft.dueWeekday == day
-                        Surface(
-                            onClick = { if (!busy) model.change { it.copy(dueWeekday = day) } },
-                            enabled = !busy,
-                            modifier = Modifier.weight(1f).semantics {
-                                role = Role.RadioButton
-                                selected = active
-                            },
-                            shape = MaterialTheme.shapes.small,
-                            color = if (active) scheme.primary.copy(alpha = softAlpha) else fieldColor,
-                        ) {
-                            Text(
-                                stringResource(weekdayShortLabel(day)),
-                                modifier = Modifier.padding(vertical = 10.dp),
-                                color = if (active) scheme.primary else secondary,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                maxLines = 1,
-                            )
-                        }
+                Text(stringResource(R.string.rotation_repeat), color = secondary, style = MaterialTheme.typography.bodySmall)
+                RmSegmented(
+                    options = listOf(
+                        stringResource(R.string.rotation_unit_day),
+                        stringResource(R.string.rotation_unit_week),
+                        stringResource(R.string.rotation_unit_month),
+                    ),
+                    selectedIndex = draft.cadence.ordinal,
+                    onSelect = { index ->
+                        if (!busy) model.change { it.copy(cadence = RotationCadence.entries[index]) }
+                    },
+                )
+                Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small, color = fieldColor) {
+                    Row(
+                        Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            recurrenceText(draft.cadence, draft.interval),
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        OrderButton(
+                            label = stringResource(R.string.rotation_interval_less),
+                            symbol = "−",
+                            enabled = !busy && draft.interval > 1,
+                            onClick = { model.change { it.copy(interval = it.interval - 1) } },
+                        )
+                        OrderButton(
+                            label = stringResource(R.string.rotation_interval_more),
+                            symbol = "+",
+                            enabled = !busy && draft.interval < MAX_ROTATION_INTERVAL,
+                            onClick = { model.change { it.copy(interval = it.interval + 1) } },
+                        )
                     }
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(stringResource(R.string.rotation_due_time), color = secondary, style = MaterialTheme.typography.bodySmall)
-                Surface(
-                    onClick = { pickingTime = true },
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PickerField(
+                    label = stringResource(R.string.rotation_start_date),
+                    value = draft.startDate.format(startDateFormat),
+                    icon = R.drawable.ic_calendar,
                     enabled = !busy,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.small,
-                    color = fieldColor,
-                ) {
-                    Row(
-                        Modifier.padding(horizontal = 14.dp, vertical = 13.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.ic_clock),
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                            tint = scheme.primary,
-                        )
-                        Text(
-                            draft.formattedTime(),
-                            color = scheme.onSurface,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
-                }
+                    modifier = Modifier.weight(1f),
+                    onClick = { pickingDate = true },
+                )
+                PickerField(
+                    label = stringResource(R.string.rotation_due_time),
+                    value = draft.formattedTime(),
+                    icon = R.drawable.ic_clock,
+                    enabled = !busy,
+                    modifier = Modifier.weight(1f),
+                    onClick = { pickingTime = true },
+                )
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -299,6 +300,21 @@ internal fun RotationEditor(
                     loading = busy,
                 )
             }
+            if (draft.source != null) {
+                TextButton(
+                    onClick = { model.confirmDelete(true) },
+                    enabled = !busy,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                ) {
+                    Text(stringResource(R.string.rotation_delete), color = scheme.error)
+                }
+            }
+        }
+    }
+
+    if (pickingDate) {
+        ChooseDate(draft.startDate, close = { pickingDate = false }) { date ->
+            model.change { it.copy(startDate = date) }
         }
     }
 
@@ -311,6 +327,43 @@ internal fun RotationEditor(
                 pickingTime = false
             },
         )
+    }
+}
+
+private val startDateFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+
+@Composable
+private fun PickerField(
+    label: String,
+    value: String,
+    @DrawableRes icon: Int,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, color = RoomMateTheme.colors.textSecondary, style = MaterialTheme.typography.bodySmall)
+        Surface(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.small,
+            color = MaterialTheme.colorScheme.surface,
+        ) {
+            Row(
+                Modifier.padding(horizontal = 14.dp, vertical = 13.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    painterResource(icon),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1)
+            }
+        }
     }
 }
 

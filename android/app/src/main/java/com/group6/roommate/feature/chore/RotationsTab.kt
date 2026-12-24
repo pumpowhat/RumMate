@@ -24,6 +24,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -35,11 +39,10 @@ import androidx.compose.ui.unit.sp
 import com.group6.roommate.R
 import com.group6.roommate.ui.components.MemberAvatar
 import com.group6.roommate.ui.theme.RoomMateTheme
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.time.temporal.WeekFields
 
 internal fun LazyListScope.rotationsContent(
     state: RotationsState,
@@ -105,6 +108,7 @@ private fun RotationCard(
     val scheme = MaterialTheme.colorScheme
     val colors = RoomMateTheme.colors
     val softAlpha = if (colors.isDark) 0.18f else 0.12f
+    var expanded by rememberSaveable(rotation.id) { mutableStateOf(false) }
     val queueSummary = rotation.members.sortedBy(RotationMember::position).joinToString(" → ") { it.name }
 
     Surface(
@@ -132,7 +136,7 @@ private fun RotationCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        "${stringResource(weekdayLongLabel(rotation.dueWeekday))} · ${rotation.dueTime} · ${stringResource(rotation.priority.label())}",
+                        "${recurrenceText(rotation.cadence, rotation.interval)} · ${rotation.dueTime} · ${stringResource(rotation.priority.label())}",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textSecondary,
                         maxLines = 1,
@@ -169,9 +173,21 @@ private fun RotationCard(
 
             if (entries.isNotEmpty()) {
                 HorizontalDivider(color = colors.separator)
+                val shown = if (expanded) entries else entries.take(COLLAPSED_TURNS)
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    entries.forEach { entry ->
+                    shown.forEach { entry ->
                         RosterRow(entry, softAlpha)
+                    }
+                }
+                if (entries.size > COLLAPSED_TURNS) {
+                    TextButton(onClick = { expanded = !expanded }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                        Text(
+                            if (expanded) {
+                                stringResource(R.string.rotation_show_less)
+                            } else {
+                                stringResource(R.string.rotation_show_all, entries.size)
+                            },
+                        )
                     }
                 }
             } else if (!rotation.enabled) {
@@ -189,10 +205,7 @@ private fun RotationCard(
 private fun RosterRow(entry: RosterEntry, softAlpha: Float) {
     val scheme = MaterialTheme.colorScheme
     val colors = RoomMateTheme.colors
-    val start = LocalDate.parse(entry.periodStart)
-    val end = start.plusDays(6)
-    val weekNum = start.get(WeekFields.ISO.weekOfWeekBasedYear())
-    val rangeText = "${start.dayOfMonth}–${end.format(dayMonthFormat)}"
+    val due = Instant.parse(entry.dueAt).atZone(VietnamZone)
     val assignee = entry.assignee
 
     Row(
@@ -202,14 +215,14 @@ private fun RosterRow(entry: RosterEntry, softAlpha: Float) {
     ) {
         Column(Modifier.width(70.dp)) {
             Text(
-                stringResource(R.string.rotation_week_number, weekNum),
+                stringResource(weekdayLabel(due.dayOfWeek)),
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.textSecondary,
                 lineHeight = 15.sp,
                 maxLines = 1,
             )
             Text(
-                rangeText,
+                due.format(dayMonthFormat),
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.textSecondary,
                 lineHeight = 15.sp,
@@ -243,7 +256,7 @@ private fun RosterRow(entry: RosterEntry, softAlpha: Float) {
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                formatRosterDue(entry.dueAt),
+                stringResource(R.string.rotation_due_at, due.format(timeFormat)),
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.textSecondary,
                 maxLines = 1,
@@ -251,49 +264,59 @@ private fun RosterRow(entry: RosterEntry, softAlpha: Float) {
             )
         }
 
-        val (chipBg, chipFg, chipText) = when {
-            entry.projected -> Triple(colors.controlFill, colors.textSecondary, R.string.rotation_projected)
-            else -> Triple(scheme.primary.copy(alpha = softAlpha), scheme.primary, R.string.rotation_this_week)
+        val chip = when {
+            entry.status != ChoreStatus.TODO -> entry.status.label()
+            due.toLocalDate() == LocalDate.now(VietnamZone) -> R.string.rotation_today
+            else -> null
         }
-        Surface(shape = CircleShape, color = chipBg) {
-            Text(
-                stringResource(chipText),
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                color = chipFg,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-            )
+        if (chip != null) {
+            Surface(shape = CircleShape, color = scheme.primary.copy(alpha = softAlpha)) {
+                Text(
+                    stringResource(chip),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    color = scheme.primary,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
         }
     }
 }
 
+/** Turns shown per rotation until the user asks for all of them. */
+private const val COLLAPSED_TURNS = 5
 private val dayMonthFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM")
-private val rosterDueFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm · dd/MM")
-private val vietnamZone: ZoneId = ZoneId.of("Asia/Ho_Chi_Minh")
+private val timeFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
-private fun formatRosterDue(dueAt: String): String =
-    Instant.parse(dueAt).atZone(vietnamZone).format(rosterDueFormat)
-
-@StringRes
-internal fun weekdayShortLabel(weekday: Int): Int = when (weekday) {
-    1 -> R.string.rotation_mon_short
-    2 -> R.string.rotation_tue_short
-    3 -> R.string.rotation_wed_short
-    4 -> R.string.rotation_thu_short
-    5 -> R.string.rotation_fri_short
-    6 -> R.string.rotation_sat_short
-    else -> R.string.rotation_sun_short
+/** "Hằng ngày", "Mỗi 2 tuần"… */
+@Composable
+internal fun recurrenceText(cadence: RotationCadence, interval: Int): String = when {
+    interval == 1 -> stringResource(
+        when (cadence) {
+            RotationCadence.DAILY -> R.string.rotation_every_day
+            RotationCadence.WEEKLY -> R.string.rotation_every_week
+            RotationCadence.MONTHLY -> R.string.rotation_every_month
+        },
+    )
+    else -> stringResource(
+        when (cadence) {
+            RotationCadence.DAILY -> R.string.rotation_every_n_days
+            RotationCadence.WEEKLY -> R.string.rotation_every_n_weeks
+            RotationCadence.MONTHLY -> R.string.rotation_every_n_months
+        },
+        interval,
+    )
 }
 
 @StringRes
-internal fun weekdayLongLabel(weekday: Int): Int = when (weekday) {
-    1 -> R.string.rotation_mon
-    2 -> R.string.rotation_tue
-    3 -> R.string.rotation_wed
-    4 -> R.string.rotation_thu
-    5 -> R.string.rotation_fri
-    6 -> R.string.rotation_sat
-    else -> R.string.rotation_sun
+internal fun weekdayLabel(day: DayOfWeek): Int = when (day) {
+    DayOfWeek.MONDAY -> R.string.rotation_mon
+    DayOfWeek.TUESDAY -> R.string.rotation_tue
+    DayOfWeek.WEDNESDAY -> R.string.rotation_wed
+    DayOfWeek.THURSDAY -> R.string.rotation_thu
+    DayOfWeek.FRIDAY -> R.string.rotation_fri
+    DayOfWeek.SATURDAY -> R.string.rotation_sat
+    DayOfWeek.SUNDAY -> R.string.rotation_sun
 }
 
 @StringRes

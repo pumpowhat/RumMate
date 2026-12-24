@@ -6,11 +6,13 @@ import kotlinx.serialization.Serializable
 import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.Path
-import retrofit2.http.Query
+
+internal enum class RotationCadence { DAILY, WEEKLY, MONTHLY }
 
 @Serializable
 internal data class RotationMember(
@@ -26,7 +28,10 @@ internal data class ChoreRotation(
     val title: String,
     val description: String? = null,
     val priority: ChorePriority,
-    val dueWeekday: Int,
+    val cadence: RotationCadence,
+    /** A turn every [interval] days, weeks or months from [startDate]. */
+    val interval: Int,
+    val startDate: String,
     val dueTime: String,
     val enabled: Boolean,
     val members: List<RotationMember> = emptyList(),
@@ -40,33 +45,25 @@ internal data class RotationList(
 
 @Serializable
 internal data class RosterEntry(
-    val periodStart: String,
+    val choreId: String,
     val rotationId: String,
     val title: String,
-    val assignee: ChoreAssignee? = null,
     val dueAt: String,
-    val projected: Boolean,
+    val status: ChoreStatus,
+    val assignee: ChoreAssignee? = null,
 )
 
+/** Every field is sent, so `description = null` clears the description. */
 @Serializable
-internal data class CreateRotationInput(
+internal data class RotationInput(
     val title: String,
-    val description: String? = null,
+    val description: String?,
     val priority: ChorePriority,
-    val dueWeekday: Int,
+    val cadence: RotationCadence,
+    val interval: Int,
+    val startDate: String,
     val dueTime: String,
     val memberIds: List<String>,
-)
-
-@Serializable
-internal data class UpdateRotationInput(
-    val title: String? = null,
-    val description: String? = null,
-    val priority: ChorePriority? = null,
-    val dueWeekday: Int? = null,
-    val dueTime: String? = null,
-    val memberIds: List<String>? = null,
-    val enabled: Boolean? = null,
 )
 
 @Serializable
@@ -77,22 +74,19 @@ private interface RotationsApi {
     suspend fun list(@Path("roomId") roomId: String): Response<RotationList>
 
     @GET("rooms/{roomId}/rotations/roster")
-    suspend fun roster(
-        @Path("roomId") roomId: String,
-        @Query("weeks") weeks: Int,
-    ): Response<List<RosterEntry>>
+    suspend fun roster(@Path("roomId") roomId: String): Response<List<RosterEntry>>
 
     @POST("rooms/{roomId}/rotations")
     suspend fun create(
         @Path("roomId") roomId: String,
-        @Body input: CreateRotationInput,
+        @Body input: RotationInput,
     ): Response<ChoreRotation>
 
     @PATCH("rooms/{roomId}/rotations/{id}")
     suspend fun update(
         @Path("roomId") roomId: String,
         @Path("id") id: String,
-        @Body input: UpdateRotationInput,
+        @Body input: RotationInput,
     ): Response<ChoreRotation>
 
     @PATCH("rooms/{roomId}/rotations/{id}")
@@ -101,6 +95,9 @@ private interface RotationsApi {
         @Path("id") id: String,
         @Body input: ToggleRotationInput,
     ): Response<ChoreRotation>
+
+    @DELETE("rooms/{roomId}/rotations/{id}")
+    suspend fun delete(@Path("roomId") roomId: String, @Path("id") id: String): Response<Unit>
 }
 
 internal class RotationsRepository @Inject constructor(retrofit: Retrofit, private val call: ApiCall) {
@@ -108,13 +105,15 @@ internal class RotationsRepository @Inject constructor(retrofit: Retrofit, priva
 
     suspend fun list(roomId: String) = call { api.list(roomId) }
 
-    suspend fun roster(roomId: String, weeks: Int = 4) = call { api.roster(roomId, weeks) }
+    suspend fun roster(roomId: String) = call { api.roster(roomId) }
 
-    suspend fun create(roomId: String, input: CreateRotationInput) = call { api.create(roomId, input) }
+    suspend fun create(roomId: String, input: RotationInput) = call { api.create(roomId, input) }
 
-    suspend fun update(roomId: String, id: String, input: UpdateRotationInput) =
+    suspend fun update(roomId: String, id: String, input: RotationInput) =
         call { api.update(roomId, id, input) }
 
     suspend fun toggle(roomId: String, id: String, enabled: Boolean) =
         call { api.toggle(roomId, id, ToggleRotationInput(enabled)) }
+
+    suspend fun delete(roomId: String, id: String) = call { api.delete(roomId, id) }
 }
