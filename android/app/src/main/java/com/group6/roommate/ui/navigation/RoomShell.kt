@@ -244,7 +244,16 @@ private fun RoomTabsHost(
                     }
                     roomPageOf<RmRoutes.NewExpense>(R.string.nav_new_expense, theme, back) { route ->
                         if (room.roomId != DEMO_ROOM_ID) {
-                            ExpenseFormScreen(room.roomId, expenseId = null, onDone = back, receiptFileId = route.receiptFileId)
+                            ExpenseFormScreen(
+                                roomId = room.roomId,
+                                expenseId = null,
+                                onDone = back,
+                                receiptFileId = route.receiptFileId,
+                                shoppingItemId = route.shoppingItemId,
+                                prefillTitle = route.prefillTitle,
+                                prefillAmount = route.prefillAmount,
+                                prefillPayerId = route.prefillPayerId,
+                            )
                         }
                     }
                     roomPageOf<RmRoutes.ExpenseDetail>(R.string.nav_expense_detail, theme, back) { route ->
@@ -333,7 +342,9 @@ private fun RoomTabsHost(
                     roomPage<RmRoutes.ChoreSwap>(R.string.nav_chore_swap, theme, back)
                 }
                 navigation<RmRoutes.HomeTab>(startDestination = RmRoutes.Home) {
-                    roomPage<RmRoutes.Home>(R.string.nav_home_title, theme) { HomeScreen(open) }
+                    roomPage<RmRoutes.Home>(R.string.nav_home_title, theme) {
+                        HomeScreen(room.roomId.takeUnless { it == DEMO_ROOM_ID }, open)
+                    }
                     roomPage<RmRoutes.BoardAndPolls>(R.string.nav_board_and_polls, theme, back) {
                         if (room.roomId != DEMO_ROOM_ID) {
                             BoardAndPollsScreen(room.roomId) {
