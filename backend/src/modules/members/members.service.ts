@@ -30,6 +30,7 @@ import { leaveIssues } from '../issues/leave-issues.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { leaveCharges } from '../recurring-charges/leave-charges.js';
 import { lockOwnedRoom } from '../rooms/room-lock.js';
+import { leaveShopping } from '../shopping/leave-shopping.js';
 import type {
   PermissionLogResponseDto,
   PermissionLogsQueryDto,
@@ -211,6 +212,7 @@ export class MembersService implements RoomMembershipReader {
         .set({ status: 'REMOVED', leftAt: now })
         .where(eq(roomMembers.id, target.id));
       await leaveRotations(tx, target.id);
+      await leaveShopping(tx, actor.roomId, target.id);
       return {
         paused: await leaveCharges(tx, actor.roomId, target.id),
         unassigned: await leaveIssues(tx, actor.roomId, target.id),
