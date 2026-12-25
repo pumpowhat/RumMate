@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shopping_section_title">Cần mua</string>
+    <string name="shopping_features_section">Tiện ích nhà mình</string>
+    <string name="shopping_unbought_count">%1$d chưa mua</string>
+    <string name="shopping_filter_all">Tất cả</string>
+    <string name="shopping_filter_needed">Cần mua</string>
+    <string name="shopping_filter_claimed">Đã nhận</string>
+    <string name="shopping_filter_bought">Đã mua</string>
+    <string name="shopping_empty">Chưa có món nào cần mua</string>
+    <string name="shopping_load_failed">Không tải được danh sách mua sắm</string>
+    <string name="shopping_add_title">Thêm món cần mua</string>
+    <string name="shopping_name_label">Tên món</string>
+    <string name="shopping_name_hint">Ví dụ: Nước rửa chén Sunlight</string>
+    <string name="shopping_add_action">Thêm</string>
+    <string name="shopping_claim">Nhận mua</string>
+    <string name="shopping_unclaim">Bỏ nhận</string>
+    <string name="shopping_delete">Xóa</string>
+    <string name="shopping_delete_title">Xóa món cần mua?</string>
+    <string name="shopping_delete_message">Xóa \"%1$s\" khỏi danh sách mua sắm của phòng?</string>
+    <string name="shopping_mark_bought_desc">Đánh dấu đã mua</string>
+    <string name="shopping_bought_sheet_title">Đánh dấu đã mua</string>
+    <string name="shopping_price_label">Giá tiền (VND)</string>
+    <string name="shopping_price_hint">Ví dụ: 45000</string>
+    <string name="shopping_zero_price_note">Nhập 0 nếu món được cho hoặc không cần chia tiền.</string>
+    <string name="shopping_bought_action">Đã mua</string>
+    <string name="shopping_create_expense">Tạo khoản chi</string>
+    <string name="shopping_view_expense">Xem khoản chi</string>
+    <string name="shopping_auto_added">Tự động thêm</string>
+    <string name="shopping_added_by">%1$s thêm</string>
+    <string name="shopping_claimed_by">%1$s đã nhận</string>
+    <string name="shopping_bought_by">%1$s đã mua</string>
+    <string name="shopping_already_claimed">Món này đã có người nhận</string>
+    <string name="shopping_already_bought">Món này đã được đánh dấu đã mua</string>
+    <string name="shopping_no_permission">Bạn không có quyền thực hiện thao tác này</string>
+    <string name="shopping_invalid_input">Kiểm tra lại thông tin đã nhập</string>
+    <string name="shopping_not_found">Món này không còn trong danh sách</string>
+    <string name="shopping_failed">Không lưu được thay đổi. Thử lại.</string>
+    <string name="expense_from_shopping">Từ danh sách mua sắm</string>
+    <string name="expense_shopping_conflict">Món này đã có khoản chi rồi</string>
+</resources>

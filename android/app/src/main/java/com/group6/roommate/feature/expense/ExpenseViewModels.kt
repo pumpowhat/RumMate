@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.group6.roommate.R
 import com.group6.roommate.core.network.ApiResult
 import com.group6.roommate.feature.chat.ChatRepository
+import com.group6.roommate.feature.shopping.ShoppingExpenseInput
+import com.group6.roommate.feature.shopping.ShoppingRepository
 import com.group6.roommate.feature.stay.RoomZone
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.math.BigDecimal
@@ -101,6 +103,7 @@ internal data class ExpenseFormState(
     val loadError: ApiResult<*>? = null,
     val editing: Boolean = false,
     val amountFromMeter: Boolean = false,
+    val fromShopping: Boolean = false,
     val members: List<ExpenseRoomMember> = emptyList(),
     val myMemberId: String? = null,
     val amountText: String = "",
@@ -156,6 +159,7 @@ internal sealed interface ExpenseFormEvent {
 internal class ExpenseFormViewModel @Inject constructor(
     private val expenses: ExpensesRepository,
     private val chat: ChatRepository,
+    private val shopping: ShoppingRepository,
 ) : ViewModel() {
     private val _state = MutableStateFlow(ExpenseFormState())
     val state: StateFlow<ExpenseFormState> = _state.asStateFlow()
@@ -165,14 +169,30 @@ internal class ExpenseFormViewModel @Inject constructor(
     private var roomId: String? = null
     private var expenseId: String? = null
     private var initialReceiptFileId: String? = null
+    private var shoppingItemId: String? = null
+    private var prefillTitle: String? = null
+    private var prefillAmount: Long? = null
+    private var prefillPayerId: String? = null
     private var previewJob: Job? = null
 
     /** Loads the members, and the expense when [expenseId] is set; later calls keep the form. */
-    fun open(roomId: String, expenseId: String?, receiptFileId: String? = null) {
+    fun open(
+        roomId: String,
+        expenseId: String?,
+        receiptFileId: String? = null,
+        shoppingItemId: String? = null,
+        prefillTitle: String? = null,
+        prefillAmount: Long? = null,
+        prefillPayerId: String? = null,
+    ) {
         if (this.roomId != null) return
         this.roomId = roomId
         this.expenseId = expenseId
         this.initialReceiptFileId = receiptFileId
+        this.shoppingItemId = shoppingItemId
+        this.prefillTitle = prefillTitle
+        this.prefillAmount = prefillAmount
+        this.prefillPayerId = prefillPayerId
         load()
     }
 
@@ -196,11 +216,18 @@ internal class ExpenseFormViewModel @Inject constructor(
             val members = roster.value.members
             _state.update { it.copy(myMemberId = roster.value.myMemberId) }
             if (id == null) {
+                val fromShop = shoppingItemId != null
                 _state.update {
                     it.copy(
                         loading = false,
+                        fromShopping = fromShop,
                         members = members,
-                        payerId = roster.value.myMemberId ?: members.firstOrNull()?.id,
+                        title = if (fromShop) prefillTitle.orEmpty().take(120) else it.title,
+                        amountText = if (fromShop) prefillAmount?.toString().orEmpty() else it.amountText,
+                        category = if (fromShop) ExpenseCategory.Household else it.category,
+                        payerId = (if (fromShop) prefillPayerId else null)
+                            ?: roster.value.myMemberId
+                            ?: members.firstOrNull()?.id,
                         draft = it.draft.copy(included = members.map(ExpenseRoomMember::id).toSet()),
                         receiptFileId = attachmentId,
                         receiptPhotoUrl = photoUrl,
@@ -220,15 +247,21 @@ internal class ExpenseFormViewModel @Inject constructor(
     }
 
     fun setAmount(text: String) {
-        if (_state.value.amountFromMeter) return
+        if (_state.value.amountFromMeter || _state.value.fromShopping) return
         edit(split = true) { it.copy(amountText = text.filter(Char::isDigit).take(13)) }
     }
 
     fun setTitle(text: String) = edit { it.copy(title = text.take(120), titleMissing = false) }
 
-    fun setPayer(memberId: String) = edit { it.copy(payerId = memberId) }
+    fun setPayer(memberId: String) {
+        if (_state.value.fromShopping) return
+        edit { it.copy(payerId = memberId) }
+    }
 
-    fun setCategory(category: ExpenseCategory) = edit { it.copy(category = category) }
+    fun setCategory(category: ExpenseCategory) {
+        if (_state.value.fromShopping) return
+        edit { it.copy(category = category) }
+    }
 
     fun setSpentOn(date: LocalDate) = edit { it.copy(spentOn = date) }
 
@@ -289,19 +322,40 @@ internal class ExpenseFormViewModel @Inject constructor(
         _state.update { it.copy(saving = true, saveError = null) }
         viewModelScope.launch {
             val id = expenseId
-            val result = if (id == null) expenses.create(room, input) else expenses.update(room, id, input)
+            val shopId = shoppingItemId
+            val result = when {
+                id == null && shopId != null -> shopping.createExpense(
+                    room,
+                    shopId,
+                    ShoppingExpenseInput(
+                        splitMode = split.splitMode,
+                        splits = split.members,
+                        stayFrom = split.stayFrom,
+                        stayTo = split.stayTo,
+                        spentOn = state.spentOn.toString(),
+                        title = title,
+                        note = state.note.trim().ifEmpty { null },
+                    ),
+                )
+                id == null -> expenses.create(room, input)
+                else -> expenses.update(room, id, input)
+            }
             when (result) {
                 is ApiResult.Success -> {
+                    val saved = result.value
                     _state.update { it.copy(saving = false) }
-                    _events.send(ExpenseFormEvent.Saved(result.value.id, created = id == null))
+                    if (saved != null) {
+                        _events.send(ExpenseFormEvent.Saved(saved.id, created = id == null))
+                    }
                 }
                 else -> _state.update {
-                    val error = if (result is ApiResult.HttpError && result.statusCode == 422 &&
-                        result.error?.message == "A utility expense keeps the amount of its meter reading"
-                    ) {
-                        UiText(R.string.expense_amount_from_meter)
-                    } else {
-                        expenseError(result, days = split.splitMode == SplitMode.Days)
+                    val error = when {
+                        result is ApiResult.HttpError && result.statusCode == 409 && shopId != null ->
+                            UiText(R.string.expense_shopping_conflict)
+                        result is ApiResult.HttpError && result.statusCode == 422 &&
+                            result.error?.message == "A utility expense keeps the amount of its meter reading" ->
+                            UiText(R.string.expense_amount_from_meter)
+                        else -> expenseError(result, days = split.splitMode == SplitMode.Days)
                     }
                     it.copy(saving = false, saveError = error)
                 }
