@@ -20,6 +20,7 @@ import {
   memberBalances,
   meterReadings,
   roomMembers,
+  shoppingItems,
   users,
 } from '../../database/schema/index.js';
 import { formatVnd } from '../notifications/format.js';
@@ -456,6 +457,12 @@ export class ExpensesService {
           .update(issues)
           .set({ repairExpenseId: null, updatedAt: new Date() })
           .where(eq(issues.repairExpenseId, id));
+      } else if (existing.source === 'SHOPPING') {
+        // The shopping item goes back to having no expense so one can be recorded again.
+        await tx
+          .update(shoppingItems)
+          .set({ expenseId: null })
+          .where(eq(shoppingItems.expenseId, id));
       }
       await applyBalanceChanges(tx, changes);
     });

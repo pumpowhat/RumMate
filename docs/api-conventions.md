@@ -238,3 +238,19 @@ Endpoints live under `/api/v1/rooms/:roomId/issues` and require active room memb
 | `POST /:id/expense` | `201`. Room owner, reporter, or current assignee with `expense.create` (`403` otherwise) records a repair expense at any issue status via `ExpensesService.createInTransaction` (`source: ISSUE`, `category: REPAIR`). Recording a second live expense returns `409`. Soft-deleting the expense clears `issues.repair_expense_id` so a replacement can be recorded. |
 
 When a member leaves the room, their `NEW` and `IN_PROGRESS` issues become unassigned, and the owner and each issue's reporter get `issue.unassigned` with `data.issueId`. `DONE` issues keep their assignee.
+
+## Shopping (F23)
+
+Endpoints live under `/api/v1/rooms/:roomId/shopping-items` and require active room membership. Every mutation publishes `shopping:changed` (`{ roomId, itemId }`) to the room's Socket.IO subscribers.
+
+| Method and suffix | Response and access |
+| --- | --- |
+| `GET /` | Cursor page ordered newest first (`createdAt DESC, id DESC`). Optional `status` (`NEEDED`, `CLAIMED`, `BOUGHT`). Returns `{ items, nextCursor, unboughtCount, myMemberId, isOwner, canCreateExpense }`. Each item includes `addedBy`, `claimedBy`, `boughtBy`, `boughtAt`, `price`, live `expenseId`, `canDelete`, and `canCreateExpense`. |
+| `POST /` | `201`. Adds a `MANUAL` item (`status = NEEDED`, blank `name` → `400`). |
+| `DELETE /:id` | `204`. Adder or room owner only (`403` otherwise); already `BOUGHT` returns `409`. |
+| `POST /:id/claim` | `200`. Claims a `NEEDED` item under a row lock (`409` if claimed by another member or already `BOUGHT`). Repeating by the same member is idempotent. |
+| `DELETE /:id/claim` | `200`. Releases a `CLAIMED` item back to `NEEDED`. Claimer or room owner only (`403` otherwise); already `BOUGHT` returns `409`. |
+| `POST /:id/bought` | `200`. Marks an unclaimed or self-claimed item as `BOUGHT` with integer VND `price >= 0` (`400` if negative/invalid; `409` if claimed by another member or already `BOUGHT`). |
+| `POST /:id/expense` | `201`. Needs `expense.create` (`403` otherwise). Creates a `HOUSEHOLD` expense with `source: SHOPPING`, `amount = item.price`, and `payerMemberId = item.boughtByMemberId`. Unbought or zero-price item returns `422`; a second live expense returns `409`. Soft-deleting the expense clears `shopping_items.expense_id` so another can be created. |
+
+When a member is removed from the room, their `CLAIMED` shopping items are released back to `NEEDED`.
