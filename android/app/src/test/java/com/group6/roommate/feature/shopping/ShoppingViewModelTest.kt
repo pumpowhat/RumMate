@@ -6,6 +6,8 @@ import com.group6.roommate.core.auth.TokenStore
 import com.group6.roommate.core.network.ApiCall
 import com.group6.roommate.feature.chat.ChatRepository
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -39,7 +41,7 @@ class ShoppingViewModelTest {
 
     @Test
     fun reloadAfterAnActionKeepsEveryLoadedPage() = runBlocking<Unit> {
-        val model = viewModel()
+        val model = viewModel(this)
         model.open("r1")
         model.await { it.items.size == 20 && !it.loading }
 
@@ -56,7 +58,7 @@ class ShoppingViewModelTest {
     @Test
     fun loadsMoreThanTheServerLimitOverSeveralRequests() = runBlocking<Unit> {
         room.size = 130
-        val model = viewModel()
+        val model = viewModel(this)
         model.open("r1")
         for (expected in listOf(20, 40, 60, 80, 100, 120, 130)) {
             model.await { it.items.size == expected && !it.loading && !it.loadingMore }
@@ -70,7 +72,7 @@ class ShoppingViewModelTest {
 
     @Test
     fun changingTheFilterDropsAPageThatIsStillLoading() = runBlocking<Unit> {
-        val model = viewModel()
+        val model = viewModel(this)
         model.open("r1")
         model.await { it.items.size == 20 && !it.loading }
 
@@ -88,7 +90,7 @@ class ShoppingViewModelTest {
 
     @Test
     fun aFailedAddKeepsTheSheetOpenWithItsError() = runBlocking<Unit> {
-        val model = viewModel()
+        val model = viewModel(this)
         model.open("r1")
         model.await { it.items.size == 20 && !it.loading }
 
@@ -105,7 +107,8 @@ class ShoppingViewModelTest {
     private suspend fun ShoppingViewModel.await(ready: (ShoppingState) -> Boolean) =
         withTimeout(5_000) { state.first(ready) }
 
-    private fun viewModel(): ShoppingViewModel {
+    /** Runs the model on the test's own thread, like the main thread in the app. */
+    private fun viewModel(test: CoroutineScope): ShoppingViewModel {
         val json = Json { ignoreUnknownKeys = true }
         val retrofit = Retrofit.Builder().baseUrl(server.url("/api/v1/"))
             .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
@@ -119,6 +122,7 @@ class ShoppingViewModelTest {
             ShoppingRepository(retrofit, call),
             ChatRepository(retrofit, call, json),
             TokenStore(noTokens),
+            CoroutineScope(test.coroutineContext + SupervisorJob()),
         )
     }
 

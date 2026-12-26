@@ -10,7 +10,10 @@ import com.group6.roommate.feature.chat.ChatEvent
 import com.group6.roommate.feature.chat.ChatRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -49,11 +52,15 @@ internal data class ShoppingState(
 )
 
 @HiltViewModel
-internal class ShoppingViewModel @Inject constructor(
+internal class ShoppingViewModel(
     private val shopping: ShoppingRepository,
     private val chat: ChatRepository,
     private val tokens: TokenStore,
-) : ViewModel() {
+    scope: CoroutineScope,
+) : ViewModel(scope) {
+    @Inject constructor(shopping: ShoppingRepository, chat: ChatRepository, tokens: TokenStore) :
+        this(shopping, chat, tokens, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate))
+
     private val mutable = MutableStateFlow(ShoppingState())
     val state: StateFlow<ShoppingState> = mutable.asStateFlow()
 
