@@ -43,7 +43,6 @@ import com.group6.roommate.feature.shopping.AddShoppingItemSheet
 import com.group6.roommate.feature.shopping.DeleteShoppingItemDialog
 import com.group6.roommate.feature.shopping.MarkBoughtSheet
 import com.group6.roommate.feature.shopping.ShoppingItem
-import com.group6.roommate.feature.shopping.ShoppingNotice
 import com.group6.roommate.feature.shopping.ShoppingViewModel
 import com.group6.roommate.feature.shopping.shoppingContent
 import com.group6.roommate.ui.components.RmListGroup
@@ -97,15 +96,7 @@ internal fun HomeScreen(
     }
     LaunchedEffect(model) {
         model.notices.collect { notice ->
-            val message = when (notice) {
-                ShoppingNotice.AlreadyClaimed -> R.string.shopping_already_claimed
-                ShoppingNotice.AlreadyBought -> R.string.shopping_already_bought
-                ShoppingNotice.NoPermission -> R.string.shopping_no_permission
-                ShoppingNotice.InvalidInput -> R.string.shopping_invalid_input
-                ShoppingNotice.NotFound -> R.string.shopping_not_found
-                ShoppingNotice.Failed -> R.string.shopping_failed
-            }
-            snackbar.showSnackbar(context.getString(message))
+            snackbar.showSnackbar(context.getString(notice.message))
         }
     }
 
@@ -124,10 +115,16 @@ internal fun HomeScreen(
                     state = state,
                     onRetry = model::retry,
                     onFilter = model::setFilter,
-                    onAdd = { showAddSheet = true },
+                    onAdd = {
+                        model.clearSheetError()
+                        showAddSheet = true
+                    },
                     onClaim = { model.claim(it.id) },
                     onUnclaim = { model.unclaim(it.id) },
-                    onMarkBought = { buyingItem = it },
+                    onMarkBought = {
+                        model.clearSheetError()
+                        buyingItem = it
+                    },
                     onDelete = { deletingItem = it },
                     onCreateExpense = { item ->
                         open(
@@ -171,6 +168,7 @@ internal fun HomeScreen(
     if (showAddSheet) {
         AddShoppingItemSheet(
             busy = state.busy,
+            error = state.sheetError,
             onDismiss = { showAddSheet = false },
             onAdd = { name -> model.addItem(name) { showAddSheet = false } },
         )
@@ -180,6 +178,7 @@ internal fun HomeScreen(
         MarkBoughtSheet(
             item = item,
             busy = state.busy,
+            error = state.sheetError,
             onDismiss = { buyingItem = null },
             onConfirm = { price -> model.markBought(item.id, price) { buyingItem = null } },
         )

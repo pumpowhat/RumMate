@@ -1,13 +1,16 @@
 package com.group6.roommate.feature.shopping
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.group6.roommate.R
 import com.group6.roommate.core.auth.TokenStore
 import com.group6.roommate.core.network.ApiResult
 import com.group6.roommate.feature.chat.ChatEvent
 import com.group6.roommate.feature.chat.ChatRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,13 +20,14 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-internal enum class ShoppingNotice {
-    AlreadyClaimed,
-    AlreadyBought,
-    NoPermission,
-    InvalidInput,
-    NotFound,
-    Failed,
+internal enum class ShoppingNotice(@param:StringRes val message: Int) {
+    AlreadyClaimed(R.string.shopping_already_claimed),
+    AlreadyBought(R.string.shopping_already_bought),
+    NoPermission(R.string.shopping_no_permission),
+    InvalidInput(R.string.shopping_invalid_input),
+    NotFound(R.string.shopping_not_found),
+    LoadFailed(R.string.shopping_load_failed),
+    Failed(R.string.shopping_failed),
 }
 
 internal data class ShoppingState(
@@ -40,6 +44,8 @@ internal data class ShoppingState(
     val loadFailed: Boolean = false,
     val busy: Boolean = false,
     val busyItemId: String? = null,
+    /** Shown inside the open sheet, which would cover a snackbar. */
+    val sheetError: ShoppingNotice? = null,
 )
 
 @HiltViewModel
@@ -55,6 +61,10 @@ internal class ShoppingViewModel @Inject constructor(
     val notices = _notices.receiveAsFlow()
 
     private var roomId: String? = null
+    private var listJob: Job? = null
+
+    /** How many items the user has paged to. Reloads fetch this many, so the list never shrinks back. */
+    private var wanted = ShoppingPageSize
 
     fun open(room: String) {
         if (roomId == room) {
@@ -62,6 +72,7 @@ internal class ShoppingViewModel @Inject constructor(
             return
         }
         roomId = room
+        wanted = ShoppingPageSize
         mutable.value = ShoppingState(loading = true)
         reload(background = false)
     }
@@ -76,40 +87,28 @@ internal class ShoppingViewModel @Inject constructor(
 
     fun setFilter(status: ShoppingStatus?) {
         if (mutable.value.statusFilter == status) return
-        mutable.update { it.copy(statusFilter = status, items = emptyList(), nextCursor = null) }
+        wanted = ShoppingPageSize
+        mutable.update {
+            it.copy(statusFilter = status, items = emptyList(), nextCursor = null, loadingMore = false)
+        }
         reload(background = false)
     }
 
     fun loadMore() {
-        val room = roomId ?: return
         val current = mutable.value
-        val cursor = current.nextCursor ?: return
-        if (current.loading || current.loadingMore) return
+        if (current.nextCursor == null || current.loading || current.loadingMore) return
+        wanted = current.items.size + ShoppingPageSize
         mutable.update { it.copy(loadingMore = true) }
-        viewModelScope.launch {
-            val result = shopping.list(room, current.statusFilter, cursor)
-            if (result is ApiResult.Success && result.value != null) {
-                val page = result.value
-                mutable.update { state ->
-                    state.copy(
-                        items = (state.items + page.items).distinctBy(ShoppingItem::id),
-                        nextCursor = page.nextCursor,
-                        unboughtCount = page.unboughtCount,
-                        loadingMore = false,
-                    )
-                }
-            } else {
-                mutable.update { it.copy(loadingMore = false) }
-                _notices.send(ShoppingNotice.Failed)
-            }
-        }
+        reload(background = true)
     }
+
+    fun clearSheetError() = mutable.update { it.copy(sheetError = null) }
 
     fun addItem(rawName: String, onDone: () -> Unit) {
         val room = roomId ?: return
         val name = rawName.trim()
         if (name.isEmpty() || mutable.value.busy) return
-        mutable.update { it.copy(busy = true) }
+        mutable.update { it.copy(busy = true, sheetError = null) }
         viewModelScope.launch {
             when (val result = shopping.create(room, name)) {
                 is ApiResult.Success -> {
@@ -117,9 +116,8 @@ internal class ShoppingViewModel @Inject constructor(
                     onDone()
                     reload(background = true)
                 }
-                else -> {
-                    mutable.update { it.copy(busy = false) }
-                    _notices.send(noticeFor(result, claiming = false))
+                else -> mutable.update {
+                    it.copy(busy = false, sheetError = noticeFor(result, claiming = false))
                 }
             }
         }
@@ -138,6 +136,7 @@ internal class ShoppingViewModel @Inject constructor(
                 }
                 else -> {
                     mutable.update { it.copy(busy = false, busyItemId = null) }
+                    onDone()
                     _notices.send(noticeFor(result, claiming = false))
                     if (result is ApiResult.HttpError && result.statusCode in setOf(404, 409)) {
                         reload(background = true)
@@ -193,7 +192,7 @@ internal class ShoppingViewModel @Inject constructor(
     fun markBought(itemId: String, price: Long, onDone: () -> Unit) {
         val room = roomId ?: return
         if (mutable.value.busy || price < 0) return
-        mutable.update { it.copy(busy = true, busyItemId = itemId) }
+        mutable.update { it.copy(busy = true, busyItemId = itemId, sheetError = null) }
         viewModelScope.launch {
             when (val result = shopping.markBought(room, itemId, price)) {
                 is ApiResult.Success -> {
@@ -202,11 +201,14 @@ internal class ShoppingViewModel @Inject constructor(
                     reload(background = true)
                 }
                 else -> {
-                    mutable.update { it.copy(busy = false, busyItemId = null) }
-                    _notices.send(noticeFor(result, claiming = true))
+                    val notice = noticeFor(result, claiming = true)
                     if (result is ApiResult.HttpError && result.statusCode in setOf(404, 409)) {
+                        mutable.update { it.copy(busy = false, busyItemId = null) }
                         onDone()
+                        _notices.send(notice)
                         reload(background = true)
+                    } else {
+                        mutable.update { it.copy(busy = false, busyItemId = null, sheetError = notice) }
                     }
                 }
             }
@@ -236,38 +238,44 @@ internal class ShoppingViewModel @Inject constructor(
         }
     }
 
+    /** Loads the newest [wanted] items. Only the latest call may write the list, so it cancels the one before. */
     private fun reload(background: Boolean) {
         val room = roomId ?: return
         val filter = mutable.value.statusFilter
         if (!background) {
             mutable.update { it.copy(loading = true, loadFailed = false) }
         }
-        viewModelScope.launch {
-            when (val result = shopping.list(room, filter)) {
-                is ApiResult.Success -> {
-                    val page = result.value ?: return@launch
-                    if (mutable.value.statusFilter != filter) return@launch
-                    mutable.update { state ->
-                        state.copy(
-                            items = page.items,
-                            nextCursor = page.nextCursor,
-                            unboughtCount = page.unboughtCount,
-                            myMemberId = page.myMemberId,
-                            isOwner = page.isOwner,
-                            canCreateExpense = page.canCreateExpense,
-                            loading = false,
-                            refreshing = false,
-                            loadFailed = false,
-                        )
-                    }
+        listJob?.cancel()
+        listJob = viewModelScope.launch {
+            val result = shopping.listNewest(room, filter, wanted)
+            val page = (result as? ApiResult.Success)?.value
+            if (page != null) {
+                mutable.update {
+                    it.copy(
+                        items = page.items,
+                        nextCursor = page.nextCursor,
+                        unboughtCount = page.unboughtCount,
+                        myMemberId = page.myMemberId,
+                        isOwner = page.isOwner,
+                        canCreateExpense = page.canCreateExpense,
+                        loading = false,
+                        refreshing = false,
+                        loadingMore = false,
+                        loadFailed = false,
+                    )
                 }
-                else -> mutable.update {
+            } else {
+                val before = mutable.value
+                wanted = before.items.size.coerceAtLeast(ShoppingPageSize)
+                mutable.update {
                     it.copy(
                         loading = false,
                         refreshing = false,
+                        loadingMore = false,
                         loadFailed = it.items.isEmpty(),
                     )
                 }
+                if (before.loadingMore) _notices.send(ShoppingNotice.LoadFailed)
             }
         }
     }

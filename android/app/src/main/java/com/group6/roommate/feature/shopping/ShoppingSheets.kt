@@ -27,6 +27,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.group6.roommate.R
 import com.group6.roommate.core.util.formatVnd
+import com.group6.roommate.feature.expense.ExpenseErrorText
+import com.group6.roommate.feature.expense.UiText
 import com.group6.roommate.ui.components.RmButton
 import com.group6.roommate.ui.components.RmButtonVariant
 import com.group6.roommate.ui.components.RmTextField
@@ -36,6 +38,7 @@ import com.group6.roommate.ui.theme.RoomMateTheme
 @Composable
 internal fun AddShoppingItemSheet(
     busy: Boolean,
+    error: ShoppingNotice?,
     onDismiss: () -> Unit,
     onAdd: (String) -> Unit,
 ) {
@@ -70,6 +73,7 @@ internal fun AddShoppingItemSheet(
                 enabled = !busy,
                 containerColor = scheme.surface,
             )
+            error?.let { ExpenseErrorText(UiText(it.message)) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 RmButton(
                     text = stringResource(R.string.room_cancel),
@@ -95,6 +99,7 @@ internal fun AddShoppingItemSheet(
 internal fun MarkBoughtSheet(
     item: ShoppingItem,
     busy: Boolean,
+    error: ShoppingNotice?,
     onDismiss: () -> Unit,
     onConfirm: (Long) -> Unit,
 ) {
@@ -152,6 +157,7 @@ internal fun MarkBoughtSheet(
                 color = colors.textSecondary,
                 style = MaterialTheme.typography.bodySmall,
             )
+            error?.let { ExpenseErrorText(UiText(it.message)) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 RmButton(
                     text = stringResource(R.string.room_cancel),

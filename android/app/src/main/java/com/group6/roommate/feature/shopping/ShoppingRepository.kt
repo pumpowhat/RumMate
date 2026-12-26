@@ -1,6 +1,7 @@
 package com.group6.roommate.feature.shopping
 
 import com.group6.roommate.core.network.ApiCall
+import com.group6.roommate.core.network.ApiResult
 import com.group6.roommate.feature.expense.ExpenseDetail
 import com.group6.roommate.feature.expense.SplitMemberInput
 import com.group6.roommate.feature.expense.SplitMode
@@ -14,6 +15,11 @@ import retrofit2.http.GET
 import retrofit2.http.POST
 import retrofit2.http.Path
 import retrofit2.http.Query
+
+internal const val ShoppingPageSize = 20
+
+/** The largest `limit` the server accepts. */
+private const val ShoppingMaxPageSize = 100
 
 @Serializable
 internal enum class ShoppingStatus { NEEDED, CLAIMED, BOUGHT }
@@ -78,7 +84,7 @@ private interface ShoppingApi {
         @Path("roomId") roomId: String,
         @Query("status") status: String? = null,
         @Query("cursor") cursor: String? = null,
-        @Query("limit") limit: Int = 20,
+        @Query("limit") limit: Int = ShoppingPageSize,
     ): Response<ShoppingListPage>
 
     @POST("rooms/{roomId}/shopping-items")
@@ -130,8 +136,24 @@ internal class ShoppingRepository @Inject constructor(
         roomId: String,
         status: ShoppingStatus? = null,
         cursor: String? = null,
-        limit: Int = 20,
+        limit: Int = ShoppingPageSize,
     ) = call { api.list(roomId, status?.name, cursor, limit) }
+
+    /** The newest [count] items as one page, over several requests when [count] is above the server's limit. */
+    suspend fun listNewest(roomId: String, status: ShoppingStatus?, count: Int): ApiResult<ShoppingListPage?> {
+        val items = mutableListOf<ShoppingItem>()
+        var cursor: String? = null
+        while (true) {
+            val limit = (count - items.size).coerceIn(1, ShoppingMaxPageSize)
+            val result = list(roomId, status, cursor, limit)
+            val page = (result as? ApiResult.Success)?.value ?: return result
+            items += page.items
+            cursor = page.nextCursor
+            if (cursor == null || items.size >= count) {
+                return ApiResult.Success(page.copy(items = items.distinctBy(ShoppingItem::id)))
+            }
+        }
+    }
 
     suspend fun create(roomId: String, name: String) =
         call { api.create(roomId, CreateShoppingItemInput(name)) }
