@@ -67,10 +67,11 @@ internal fun AddShoppingItemSheet(
             )
             RmTextField(
                 value = name,
-                onValueChange = { if (it.length <= 120) name = it },
+                // Ignore typing while busy instead of disabling the field: on Android 9 losing focus that way
+                // closes the keyboard but leaves the sheet stuck above it.
+                onValueChange = { if (!busy && it.length <= 120) name = it },
                 label = stringResource(R.string.shopping_name_label),
                 placeholder = stringResource(R.string.shopping_name_hint),
-                enabled = !busy,
                 containerColor = scheme.surface,
             )
             error?.let { ExpenseErrorText(UiText(it.message)) }
@@ -137,10 +138,9 @@ internal fun MarkBoughtSheet(
             }
             RmTextField(
                 value = priceText,
-                onValueChange = { value -> priceText = value.filter(Char::isDigit).take(12) },
+                onValueChange = { value -> if (!busy) priceText = value.filter(Char::isDigit).take(12) },
                 label = stringResource(R.string.shopping_price_label),
                 placeholder = stringResource(R.string.shopping_price_hint),
-                enabled = !busy,
                 containerColor = scheme.surface,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             )
