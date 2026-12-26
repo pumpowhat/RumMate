@@ -66,11 +66,17 @@ internal fun ExpenseFormScreen(
     expenseId: String?,
     onDone: () -> Unit,
     receiptFileId: String? = null,
+    shoppingItemId: String? = null,
+    prefillTitle: String? = null,
+    prefillAmount: Long? = null,
+    prefillPayerId: String? = null,
     model: ExpenseFormViewModel = hiltViewModel(),
 ) {
     val state by model.state.collectAsState()
     val context = LocalContext.current
-    LaunchedEffect(roomId, expenseId, receiptFileId) { model.open(roomId, expenseId, receiptFileId) }
+    LaunchedEffect(roomId, expenseId, receiptFileId, shoppingItemId) {
+        model.open(roomId, expenseId, receiptFileId, shoppingItemId, prefillTitle, prefillAmount, prefillPayerId)
+    }
     LaunchedEffect(model) {
         model.events.collect { event ->
             when (event) {
@@ -121,8 +127,12 @@ private fun ExpenseForm(state: ExpenseFormState, model: ExpenseFormViewModel) {
         AmountInput(
             text = state.amountText,
             amount = state.amount,
-            enabled = enabled && !state.amountFromMeter,
-            note = if (state.amountFromMeter) stringResource(R.string.expense_amount_from_meter) else null,
+            enabled = enabled && !state.amountFromMeter && !state.fromShopping,
+            note = when {
+                state.amountFromMeter -> stringResource(R.string.expense_amount_from_meter)
+                state.fromShopping -> stringResource(R.string.expense_from_shopping)
+                else -> null
+            },
             onChange = model::setAmount,
         )
 
@@ -142,10 +152,10 @@ private fun ExpenseForm(state: ExpenseFormState, model: ExpenseFormViewModel) {
                 grouped = true,
             )
             HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.separator, thickness = 0.5.dp)
-            PayerPickerRow(state.members, state.myMemberId, state.payerId, enabled, model::setPayer)
+            PayerPickerRow(state.members, state.myMemberId, state.payerId, enabled && !state.fromShopping, model::setPayer)
             HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.separator, thickness = 0.5.dp)
             Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                ExpenseCategoryChips(state.category, enabled, onSelect = model::setCategory)
+                ExpenseCategoryChips(state.category, enabled && !state.fromShopping, onSelect = model::setCategory)
             }
             HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.separator, thickness = 0.5.dp)
             ExpenseFieldButton(

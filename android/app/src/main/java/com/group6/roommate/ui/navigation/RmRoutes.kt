@@ -32,7 +32,13 @@ internal object RmRoutes {
     @Serializable data class Receipt(val receiptId: String? = null) : Feature
 
     @Serializable data object Expenses : Feature
-    @Serializable data class NewExpense(val receiptFileId: String? = null) : Feature
+    @Serializable data class NewExpense(
+        val receiptFileId: String? = null,
+        val shoppingItemId: String? = null,
+        val prefillTitle: String? = null,
+        val prefillAmount: Long? = null,
+        val prefillPayerId: String? = null,
+    ) : Feature
     @Serializable data class ExpenseDetail(val expenseId: String) : Feature
     @Serializable data class EditExpense(val expenseId: String) : Feature
     @Serializable data object SettleUp : Feature
