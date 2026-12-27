@@ -41,68 +41,65 @@ import com.group6.roommate.ui.components.RmButtonVariant
 import com.group6.roommate.ui.components.RmListGroup
 import com.group6.roommate.ui.components.RmListRow
 import com.group6.roommate.ui.navigation.RmRoutes
-import com.group6.roommate.ui.navigation.RoomPageColumn
 import com.group6.roommate.ui.theme.RoomMateTheme
 
-/** F14: recurring charges with their pause switch, and the periods created so far. */
+/** F14, the "Định kỳ" half of "Định kỳ & quỹ": charges with their pause switch, and the periods created so far. */
 @Composable
-internal fun ChargesScreen(roomId: String, open: (RmRoutes.Feature) -> Unit, model: ChargesViewModel = hiltViewModel()) {
+internal fun ChargesSection(roomId: String, open: (RmRoutes.Feature) -> Unit, model: ChargesViewModel = hiltViewModel()) {
     val state by model.state.collectAsState()
     LaunchedEffect(roomId) { model.refresh(roomId) }
 
-    RoomPageColumn {
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            val charges = state.charges
-            if (state.canManage) {
-                RmButton(stringResource(R.string.charge_add), { open(RmRoutes.NewCharge) }, Modifier.fillMaxWidth())
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        val charges = state.charges
+        if (state.canManage) {
+            RmButton(stringResource(R.string.charge_add), { open(RmRoutes.NewCharge) }, Modifier.fillMaxWidth())
+        }
+        state.error?.let { ExpenseErrorText(it) }
+        if (charges == null) {
+            if (state.error == null) {
+                ExpenseLoading()
+            } else {
+                RmButton(stringResource(R.string.expense_retry), { model.refresh(roomId) }, variant = RmButtonVariant.Link)
             }
-            state.error?.let { ExpenseErrorText(it) }
-            if (charges == null) {
-                if (state.error == null) {
-                    ExpenseLoading()
-                } else {
-                    RmButton(stringResource(R.string.expense_retry), { model.refresh(roomId) }, variant = RmButtonVariant.Link)
-                }
-                return@Column
-            }
-            if (charges.isEmpty()) {
-                Text(
-                    stringResource(if (state.canManage) R.string.charge_empty_owner else R.string.charge_empty),
-                    color = RoomMateTheme.colors.textSecondary,
-                )
-            }
-            charges.forEach { charge ->
-                ChargeCard(
-                    charge,
-                    canManage = state.canManage,
-                    toggling = state.togglingId != null,
-                    onEdit = { open(RmRoutes.EditCharge(charge.id)) },
-                    onToggle = { model.setActive(roomId, charge, it) },
-                )
-            }
-            if (state.periods.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ExpenseSectionLabel(R.string.charge_periods)
-                    RmListGroup {
-                        state.periods.forEachIndexed { index, period ->
-                            RmListRow(
-                                title = period.title,
-                                subtitle = "${formatVnd(period.amount)} · ${period.dueOn.shortDate()}",
-                                trailing = { PeriodChip(period) },
-                                onClick = period.expenseId?.let { { open(RmRoutes.ExpenseDetail(it)) } },
-                                showDivider = index < state.periods.lastIndex,
-                            )
-                        }
+            return@Column
+        }
+        if (charges.isEmpty()) {
+            Text(
+                stringResource(if (state.canManage) R.string.charge_empty_owner else R.string.charge_empty),
+                color = RoomMateTheme.colors.textSecondary,
+            )
+        }
+        charges.forEach { charge ->
+            ChargeCard(
+                charge,
+                canManage = state.canManage,
+                toggling = state.togglingId != null,
+                onEdit = { open(RmRoutes.EditCharge(charge.id)) },
+                onToggle = { model.setActive(roomId, charge, it) },
+            )
+        }
+        if (state.periods.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ExpenseSectionLabel(R.string.charge_periods)
+                RmListGroup {
+                    state.periods.forEachIndexed { index, period ->
+                        RmListRow(
+                            title = period.title,
+                            subtitle = "${formatVnd(period.amount)} · ${period.dueOn.shortDate()}",
+                            trailing = { PeriodChip(period) },
+                            onClick = period.expenseId?.let { { open(RmRoutes.ExpenseDetail(it)) } },
+                            showDivider = index < state.periods.lastIndex,
+                        )
                     }
                 }
             }
-            Text(
-                stringResource(R.string.charge_note),
-                Modifier.padding(horizontal = 4.dp),
-                color = RoomMateTheme.colors.textSecondary,
-                style = MaterialTheme.typography.bodySmall,
-            )
         }
+        Text(
+            stringResource(R.string.charge_note),
+            Modifier.padding(horizontal = 4.dp),
+            color = RoomMateTheme.colors.textSecondary,
+            style = MaterialTheme.typography.bodySmall,
+        )
     }
 }
 

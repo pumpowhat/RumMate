@@ -134,7 +134,7 @@ private fun ExpenseFeatureGrid(open: (RmRoutes.Feature) -> Unit) {
                 fg = scheme.primary,
                 bg = scheme.primary.copy(alpha = alpha),
                 modifier = Modifier.weight(1f).fillMaxHeight(),
-                onClick = { open(RmRoutes.RecurringAndFund) },
+                onClick = { open(RmRoutes.RecurringAndFund()) },
             )
             ExpenseTile(
                 title = R.string.nav_reports,

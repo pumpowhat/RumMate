@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fund_tab_recurring">Định kỳ</string>
+    <string name="fund_tab_fund">Quỹ chung</string>
+
+    <!-- Balance -->
+    <string name="fund_balance">Số dư quỹ</string>
+    <string name="fund_target">Mức góp %1$s / người / tháng</string>
+    <string name="fund_no_target">Chưa đặt mức góp</string>
+    <string name="fund_keeper">%1$s giữ quỹ</string>
+    <string name="fund_you">Bạn</string>
+    <string name="fund_status_paid">Đã góp</string>
+    <string name="fund_status_pending">Chờ duyệt</string>
+    <string name="fund_status_partial">Góp thiếu</string>
+    <string name="fund_status_unpaid">Chưa góp</string>
+    <string name="fund_contribute">Góp quỹ</string>
+    <string name="fund_contribute_amount">Góp %1$s</string>
+    <string name="fund_contribute_more">Góp thêm %1$s</string>
+    <string name="fund_contribute_waiting">Chờ xác nhận</string>
+    <string name="fund_contribute_done">Đã góp tháng này</string>
+    <string name="fund_spend">Chi từ quỹ</string>
+    <string name="fund_set_target">Đặt mức góp</string>
+    <plurals name="fund_pending_banner">
+        <item quantity="other">%1$d khoản góp chờ xác nhận</item>
+    </plurals>
+    <string name="fund_pending_view">Xem</string>
+
+    <!-- History -->
+    <string name="fund_history">Giao dịch quỹ</string>
+    <string name="fund_filter_all">Tất cả</string>
+    <string name="fund_filter_in">Góp</string>
+    <string name="fund_filter_out">Chi</string>
+    <string name="fund_filter_pending">Chờ xác nhận</string>
+    <string name="fund_empty">Quỹ chưa có giao dịch nào.</string>
+    <string name="fund_empty_filter">Không có giao dịch nào.</string>
+    <string name="fund_more">Tải thêm</string>
+    <string name="fund_row_in">%1$s góp quỹ %2$s</string>
+    <string name="fund_row_refund">Hoàn quỹ cho %1$s</string>
+    <string name="fund_row_spender">%1$s chi</string>
+    <string name="fund_row_receipt">có hóa đơn</string>
+    <string name="fund_state_pending">Chờ xác nhận</string>
+    <string name="fund_state_confirmed">Đã xác nhận</string>
+    <string name="fund_state_rejected">Bị từ chối</string>
+    <string name="fund_state_cancelled">Đã hủy</string>
+
+    <!-- Contribute and spend -->
+    <string name="fund_form_contributor">Người góp</string>
+    <string name="fund_form_spender">Người chi</string>
+    <string name="fund_form_amount">Số tiền</string>
+    <string name="fund_form_overspends">Quỹ chỉ còn %1$s</string>
+    <string name="fund_form_reason">Lý do chi</string>
+    <string name="fund_form_reason_hint">Ví dụ: Mua bóng đèn nhà tắm</string>
+    <string name="fund_form_note">Ghi chú (không bắt buộc)</string>
+    <string name="fund_form_receipt">Đính kèm ảnh hóa đơn</string>
+    <string name="fund_form_proof">Đính kèm ảnh chuyển khoản (không bắt buộc)</string>
+    <string name="fund_form_spend_note">Chi từ quỹ cần lý do và ảnh hóa đơn. Số dư được trừ ngay.</string>
+    <string name="fund_form_direct_note">Bạn giữ quỹ nên khoản góp được cộng vào số dư ngay.</string>
+    <string name="fund_form_pending_note">Khoản góp được cộng vào số dư sau khi người duyệt xác nhận đã nhận tiền.</string>
+    <string name="fund_form_contribute_action">Góp</string>
+    <string name="fund_form_spend_action">Chi</string>
+
+    <!-- Monthly target -->
+    <string name="fund_target_label">Mức góp mỗi người mỗi tháng</string>
+    <string name="fund_target_note">Để trống nếu phòng không đặt mức góp. Cả phòng sẽ nhận thông báo.</string>
+    <string name="fund_target_save">Lưu</string>
+
+    <!-- One transaction -->
+    <string name="fund_detail_contributor">Người góp: %1$s</string>
+    <string name="fund_detail_spender">Người chi: %1$s</string>
+    <string name="fund_detail_refunded">Người nhận: %1$s</string>
+    <string name="fund_detail_recorder">Người ghi: %1$s</string>
+    <string name="fund_detail_note">Ghi chú: %1$s</string>
+    <string name="fund_detail_photo">Ảnh đính kèm của giao dịch quỹ</string>
+    <string name="fund_detail_photo_failed">Không tải được ảnh.</string>
+    <string name="fund_confirm">Xác nhận đã nhận tiền</string>
+    <string name="fund_reject">Từ chối</string>
+    <string name="fund_reject_title">Từ chối khoản góp?</string>
+    <string name="fund_reject_body">Khoản góp %1$s sẽ không được cộng vào quỹ.</string>
+    <string name="fund_cancel">Hủy khoản góp</string>
+    <string name="fund_cancel_title">Hủy khoản góp?</string>
+    <string name="fund_cancel_body">Khoản góp %1$s sẽ không chờ xác nhận nữa.</string>
+    <string name="fund_keep">Để sau</string>
+
+    <!-- Results -->
+    <string name="fund_done_pending">Đã gửi khoản góp, chờ xác nhận.</string>
+    <string name="fund_done_contributed">Đã cộng khoản góp vào quỹ.</string>
+    <string name="fund_done_spent">Đã ghi khoản chi từ quỹ.</string>
+    <string name="fund_done_target">Đã lưu mức góp.</string>
+    <string name="fund_done_confirmed">Đã xác nhận khoản góp.</string>
+    <string name="fund_done_rejected">Đã từ chối khoản góp.</string>
+    <string name="fund_done_cancelled">Đã hủy khoản góp.</string>
+    <string name="fund_error_network">Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.</string>
+    <string name="fund_error_forbidden">Bạn không có quyền thực hiện thao tác này.</string>
+    <string name="fund_error_not_found">Không tìm thấy giao dịch quỹ.</string>
+    <string name="fund_error_resolved">Khoản góp này đã được xử lý.</string>
+    <string name="fund_error_not_enough">Quỹ không đủ tiền cho khoản chi này.</string>
+    <string name="fund_error_invalid">Thành viên không còn trong phòng hoặc ảnh không hợp lệ.</string>
+    <string name="fund_error_upload">Không tải được ảnh lên. Hãy chọn ảnh khác.</string>
+    <string name="fund_error_generic">Có lỗi xảy ra. Thử lại sau.</string>
+</resources>

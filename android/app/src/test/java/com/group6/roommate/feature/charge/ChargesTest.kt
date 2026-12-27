@@ -130,7 +130,7 @@ class ChargesTest {
         }
         assertEquals(R.string.charge_error_ended, conflict("This charge has ended"))
         assertEquals(R.string.charge_error_cycle, conflict("The cycle cannot change"))
-        assertEquals(RmRoutes.RecurringAndFund, notificationRoute("charge.due", mapOf("chargeId" to "c1")))
+        assertEquals(RmRoutes.RecurringAndFund(), notificationRoute("charge.due", mapOf("chargeId" to "c1")))
         assertEquals(RmRoutes.ExpenseDetail("e1"), notificationRoute("expense.created", mapOf("expenseId" to "e1")))
     }
 }

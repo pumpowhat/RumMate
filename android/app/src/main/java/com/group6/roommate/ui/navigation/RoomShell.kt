@@ -60,13 +60,13 @@ import com.group6.roommate.feature.announcement.BoardAndPollsScreen
 import com.group6.roommate.feature.balance.BalanceDetailsScreen
 import com.group6.roommate.feature.balance.SettleUpScreen
 import com.group6.roommate.feature.charge.ChargeFormScreen
-import com.group6.roommate.feature.charge.ChargesScreen
 import com.group6.roommate.feature.chat.ChatScreen
 import com.group6.roommate.feature.chore.ChoresDemo
 import com.group6.roommate.feature.chore.ChoresScreen
 import com.group6.roommate.feature.expense.ExpenseDetailScreen
 import com.group6.roommate.feature.expense.ExpenseFormScreen
 import com.group6.roommate.feature.expense.ExpensesScreen
+import com.group6.roommate.feature.fund.RecurringAndFundScreen
 import com.group6.roommate.feature.poll.PollDetailScreen
 import com.group6.roommate.feature.poll.PollFormScreen
 import com.group6.roommate.feature.poll.PollsTab
@@ -233,7 +233,7 @@ private fun RoomTabsHost(
                                     R.string.nav_settle_up to RmRoutes.SettleUp,
                                     R.string.nav_payment to RmRoutes.Payment,
                                     R.string.nav_confirm_payment to RmRoutes.ConfirmPayment(DEMO_PAYMENT_ID),
-                                    R.string.nav_recurring_and_fund to RmRoutes.RecurringAndFund,
+                                    R.string.nav_recurring_and_fund to RmRoutes.RecurringAndFund(),
                                     R.string.nav_utilities to RmRoutes.Utilities,
                                     R.string.nav_reports to RmRoutes.Reports,
                                 )
@@ -303,8 +303,8 @@ private fun RoomTabsHost(
                         )
                     }
                     roomPage<RmRoutes.BankAccount>(R.string.nav_bank_account, theme, back) { BankAccountScreen() }
-                    roomPage<RmRoutes.RecurringAndFund>(R.string.nav_recurring_and_fund, theme, back) {
-                        if (room.roomId != DEMO_ROOM_ID) ChargesScreen(room.roomId, open)
+                    roomPageOf<RmRoutes.RecurringAndFund>(R.string.nav_recurring_and_fund, theme, back) { route ->
+                        if (room.roomId != DEMO_ROOM_ID) RecurringAndFundScreen(room.roomId, route.fund, open)
                     }
                     roomPage<RmRoutes.NewCharge>(R.string.nav_new_charge, theme, back) {
                         ChargeFormScreen(room.roomId, chargeId = null, onDone = back)
