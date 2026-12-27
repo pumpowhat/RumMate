@@ -9,6 +9,9 @@ import { MembersService } from './members.service.js';
     MembersService,
     { provide: ROOM_MEMBERSHIP_READER, useExisting: MembersService },
   ],
-  exports: [ROOM_MEMBERSHIP_READER],
+  exports: [
+    MembersService,
+    { provide: ROOM_MEMBERSHIP_READER, useExisting: MembersService },
+  ],
 })
 export class MembersModule {}

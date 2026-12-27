@@ -270,3 +270,19 @@ Endpoints live under `/api/v1/rooms/:roomId/shopping-items` and require active r
 | `POST /:id/expense` | `201`. Needs `expense.create` (`403` otherwise). Creates a `HOUSEHOLD` expense with `source: SHOPPING`, `amount = item.price`, and `payerMemberId = item.boughtByMemberId`. Unbought or zero-price item returns `422`; a second live expense returns `409`. Soft-deleting the expense clears `shopping_items.expense_id` so another can be created. |
 
 When a member is removed from the room, their `CLAIMED` shopping items are released back to `NEEDED`.
+
+## Events (F10)
+
+Endpoints live under `/api/v1/rooms/:roomId/events` and require active room membership. Every mutation (create, update, delete, join/leave, and removing a departing member from upcoming events) publishes `event:changed` (`{ roomId, eventId }`) on the shared `/chat` Socket.IO namespace.
+
+| Method and suffix | Response and access |
+| --- | --- |
+| `GET /?month=YYYY-MM` | Events overlapping the requested `Asia/Ho_Chi_Minh` calendar month (defaults to the current local month), ordered earliest `startsAt` first. Returns `{ month, myMemberId, items }` with `creator`, `participantCount`, `isJoined`, and `canManage`. |
+| `GET /:id` | Full event detail including the ordered `participants` list (`memberId`, `userId`, `displayName`, `avatarUrl`). Missing event returns `404`. |
+| `POST /` | `201`. Any active member may create an event (`title`, optional `description`, `location`, `startsAt`, `endsAt`, `remindBeforeMin`, `participantMemberIds`). Blank `title`, `endsAt <= startsAt`, or `remindBeforeMin <= 0` return `400`; inactive or foreign participants return `422`. Notifies selected participants (excluding the creator) with `event.created` (`data.eventId`). |
+| `PATCH /:id` | `200`. Creator or room owner only (`403` otherwise). Omitted fields stay unchanged; `null` clears optional fields (`description`, `location`, `endsAt`, `remindBeforeMin`). Replacing `participantMemberIds` checks only newly added members (`422` if inactive/foreign) and notifies them with `event.created`. Changing `startsAt` or `remindBeforeMin` resets `reminded_at` so participants are reminded again. |
+| `DELETE /:id` | `204`. Creator or room owner only (`403` otherwise). Hard-deletes the event and its participant rows. |
+| `POST /:id/join` | `200`. Idempotently adds the caller to the event and returns the updated detail. |
+| `DELETE /:id/join` | `200`. Idempotently removes the caller from the event and returns the updated detail. |
+
+A scheduled job runs every 5 minutes, atomically stamps `event_participants.reminded_at` for active participants of upcoming events (`startsAt > now` and `startsAt - remindBeforeMin <= now`), and delivers `event.reminder` with `data.eventId`. When a member is removed from the room, they are removed from upcoming events while past events retain their participant history.
