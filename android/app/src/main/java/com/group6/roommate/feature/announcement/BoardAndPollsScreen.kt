@@ -55,10 +55,16 @@ import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun BoardAndPollsScreen(roomId: String, pollsTab: @Composable () -> Unit) {
+internal fun BoardAndPollsScreen(
+    roomId: String,
+    initialTab: Int = 0,
+    onCreateEvent: () -> Unit,
+    pollsTab: @Composable () -> Unit,
+    eventsTab: @Composable () -> Unit,
+) {
     val model: AnnouncementsViewModel = hiltViewModel()
     val state by model.state.collectAsState()
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var tab by rememberSaveable(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 2)) }
     var deletion by rememberSaveable { mutableStateOf<String?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val message = state.notice?.let { stringResource(it.label()) }
@@ -79,7 +85,11 @@ internal fun BoardAndPollsScreen(roomId: String, pollsTab: @Composable () -> Uni
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 RmSegmented(
-                    listOf(stringResource(R.string.board_announcements), stringResource(R.string.board_polls)),
+                    listOf(
+                        stringResource(R.string.board_announcements),
+                        stringResource(R.string.board_polls),
+                        stringResource(R.string.board_events),
+                    ),
                     tab,
                     { tab = it },
                     Modifier.weight(1f),
@@ -92,18 +102,26 @@ internal fun BoardAndPollsScreen(roomId: String, pollsTab: @Composable () -> Uni
                             tint = MaterialTheme.colorScheme.primary,
                         )
                     }
+                } else if (tab == 2) {
+                    IconButton(onClick = onCreateEvent) {
+                        Icon(
+                            painterResource(R.drawable.ic_room_add),
+                            stringResource(R.string.event_create),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
             }
-            if (tab == 0) {
-                PullToRefreshBox(
+            when (tab) {
+                0 -> PullToRefreshBox(
                     isRefreshing = state.refreshing,
                     onRefresh = { if (!state.busy) model.refresh() },
                     modifier = Modifier.weight(1f),
                 ) {
                     AnnouncementFeed(state, model) { deletion = it }
                 }
-            } else {
-                pollsTab()
+                1 -> pollsTab()
+                else -> eventsTab()
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))

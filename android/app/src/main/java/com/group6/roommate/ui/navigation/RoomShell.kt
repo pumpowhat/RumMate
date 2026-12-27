@@ -63,6 +63,9 @@ import com.group6.roommate.feature.charge.ChargeFormScreen
 import com.group6.roommate.feature.chat.ChatScreen
 import com.group6.roommate.feature.chore.ChoresDemo
 import com.group6.roommate.feature.chore.ChoresScreen
+import com.group6.roommate.feature.event.EventDetailScreen
+import com.group6.roommate.feature.event.EventFormScreen
+import com.group6.roommate.feature.event.EventsTab
 import com.group6.roommate.feature.expense.ExpenseDetailScreen
 import com.group6.roommate.feature.expense.ExpenseFormScreen
 import com.group6.roommate.feature.expense.ExpensesScreen
@@ -345,15 +348,28 @@ private fun RoomTabsHost(
                     roomPage<RmRoutes.Home>(R.string.nav_home_title, theme) {
                         HomeScreen(room.roomId.takeUnless { it == DEMO_ROOM_ID }, open)
                     }
-                    roomPage<RmRoutes.BoardAndPolls>(R.string.nav_board_and_polls, theme, back) {
+                    roomPageOf<RmRoutes.BoardAndPolls>(R.string.nav_board_and_polls, theme, back) { route ->
                         if (room.roomId != DEMO_ROOM_ID) {
-                            BoardAndPollsScreen(room.roomId) {
-                                PollsTab(
-                                    room.roomId,
-                                    onCreate = { open(RmRoutes.NewPoll()) },
-                                    onDetail = { open(RmRoutes.PollDetail(it)) },
-                                )
-                            }
+                            var selectedEventDate by rememberSaveable { mutableStateOf<String?>(null) }
+                            BoardAndPollsScreen(
+                                roomId = room.roomId,
+                                initialTab = route.initialTab,
+                                onCreateEvent = { open(RmRoutes.NewEvent(selectedEventDate)) },
+                                pollsTab = {
+                                    PollsTab(
+                                        room.roomId,
+                                        onCreate = { open(RmRoutes.NewPoll()) },
+                                        onDetail = { open(RmRoutes.PollDetail(it)) },
+                                    )
+                                },
+                                eventsTab = {
+                                    EventsTab(
+                                        roomId = room.roomId,
+                                        onDetail = { open(RmRoutes.EventDetail(it)) },
+                                        onSelectedDateChanged = { selectedEventDate = it.toString() },
+                                    )
+                                },
+                            )
                         }
                     }
                     roomPageOf<RmRoutes.NewPoll>(R.string.poll_new, theme, back, compact = true) { route ->
@@ -361,6 +377,38 @@ private fun RoomTabsHost(
                     }
                     roomPageOf<RmRoutes.PollDetail>(R.string.poll_detail, theme, back) { route ->
                         PollDetailScreen(room.roomId, route.pollId)
+                    }
+                    roomPageOf<RmRoutes.NewEvent>(R.string.nav_new_event, theme, back, compact = true) { route ->
+                        if (room.roomId != DEMO_ROOM_ID) {
+                            EventFormScreen(
+                                roomId = room.roomId,
+                                eventId = null,
+                                initialDate = route.initialDate,
+                                onDone = back,
+                                onGone = back,
+                            )
+                        }
+                    }
+                    roomPageOf<RmRoutes.EditEvent>(R.string.nav_edit_event, theme, back, compact = true) { route ->
+                        if (room.roomId != DEMO_ROOM_ID) {
+                            EventFormScreen(
+                                roomId = room.roomId,
+                                eventId = route.eventId,
+                                initialDate = null,
+                                onDone = back,
+                                onGone = { nav.popBackStack<RmRoutes.EventDetail>(inclusive = true) },
+                            )
+                        }
+                    }
+                    roomPageOf<RmRoutes.EventDetail>(R.string.nav_event_detail, theme, back, compact = true) { route ->
+                        if (room.roomId != DEMO_ROOM_ID) {
+                            EventDetailScreen(
+                                roomId = room.roomId,
+                                eventId = route.eventId,
+                                onEdit = { open(RmRoutes.EditEvent(route.eventId)) },
+                                onBack = back,
+                            )
+                        }
                     }
                     roomPage<RmRoutes.Notifications>(R.string.nav_notifications, theme, back) {
                         NotificationsScreen(room.roomId, open)
