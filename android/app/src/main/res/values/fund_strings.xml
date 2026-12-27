@@ -52,7 +52,7 @@
     <string name="fund_form_reason_hint">Ví dụ: Mua bóng đèn nhà tắm</string>
     <string name="fund_form_note">Ghi chú (không bắt buộc)</string>
     <string name="fund_form_receipt">Đính kèm ảnh hóa đơn</string>
-    <string name="fund_form_proof">Đính kèm ảnh chuyển khoản (không bắt buộc)</string>
+    <string name="fund_form_proof">Ảnh chuyển khoản (nếu có)</string>
     <string name="fund_form_spend_note">Chi từ quỹ cần lý do và ảnh hóa đơn. Số dư được trừ ngay.</string>
     <string name="fund_form_direct_note">Bạn giữ quỹ nên khoản góp được cộng vào số dư ngay.</string>
     <string name="fund_form_pending_note">Khoản góp được cộng vào số dư sau khi người duyệt xác nhận đã nhận tiền.</string>
