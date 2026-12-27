@@ -180,6 +180,22 @@ Every member can read; only the room owner can change charges. Dates are local (
 
 On its due date a period becomes a normal expense with `source: RECURRING`, so balances, payments and `expense.created` work as in F12. A `DAYS` split counts the days of the whole month or week of the period. If a period cannot be posted, for example because the payer left, the charge is paused, the owner gets `charge.paused`, and the period is posted after `resume`. `charge.due` reminds the payer and members once, `remindDaysBefore` days ahead.
 
+## Shared fund (F18)
+
+Every member can read the fund. It is a separate pool of cash: entries never change member balances.
+
+| Route | Behavior |
+| --- | --- |
+| `GET /rooms/:roomId/fund?month=2026-12` | Returns `balance`, `monthlyContribution`, `pendingCount`, `myMemberId`, `canManage`, `canApprove` and the active `members` with what each `contributed` and has `pending` for the month. `status` is `PAID` (reached the target, or gave anything when there is none), `PENDING`, `PARTIAL` or `UNPAID`. `month` defaults to the current local month. |
+| `PATCH /rooms/:roomId/fund` | Needs `fund.manage`. Sets `monthlyContribution` per member; `0` removes the target. |
+| `GET /rooms/:roomId/fund/transactions?kind=&status=&cursor=` | The history, newest first, with `canReview` and `canCancel` for the caller. `amount` is always positive; `kind` gives the direction. |
+| `POST /rooms/:roomId/fund/transactions` | Takes `kind` (`CONTRIBUTE` or `SPEND`), `amount` and optional `memberId`, `periodMonth`, `reason`, `fileId`. With `fund.manage` the entry is `CONFIRMED` at once. Anyone else can only contribute for themselves, and it stays `PENDING`. `SPEND` needs `fund.manage`, a `reason` and a receipt `fileId`; spending more than the balance returns `409`. |
+| `POST /rooms/:roomId/fund/transactions/:id/confirm` | Needs `payment.approve`, and never works on your own contribution. Adds the amount to the balance. |
+| `POST /rooms/:roomId/fund/transactions/:id/reject` | Same rule as `confirm`. The balance does not change. |
+| `POST /rooms/:roomId/fund/transactions/:id/cancel` | The contributor withdraws a pending contribution. |
+
+Resolving an entry twice returns `409`. A member with a pending contribution cannot be removed from the room (`409`) until it is resolved. Each change emits `fund:changed` with `{ roomId }` and sends a `fund.*` notification.
+
 ## Utilities (F15)
 
 | Route | Behavior |
