@@ -2,6 +2,7 @@ package com.group6.roommate.feature.payment
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -358,7 +359,10 @@ internal fun PayScreen(
             }
 
             ProofPicker(
-                state,
+                photo = state.proof,
+                uploading = state.uploading,
+                enabled = state.sent == null && !state.sending,
+                label = stringResource(R.string.payment_attach_proof),
                 onPick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
             )
             RmTextField(
@@ -441,12 +445,10 @@ private fun VietQr(url: String, toName: String, loader: ImageLoader) {
 }
 
 @Composable
-private fun ProofPicker(state: PayState, onPick: () -> Unit) {
-    val proof = state.proof
+internal fun ProofPicker(photo: Uri?, uploading: Boolean, enabled: Boolean, label: String, onPick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val colors = RoomMateTheme.colors
-    if (proof == null) {
-        val enabled = state.sent == null && !state.sending
+    if (photo == null) {
         val dashColor = scheme.primary
         Box(
             modifier = Modifier
@@ -479,7 +481,7 @@ private fun ProofPicker(state: PayState, onPick: () -> Unit) {
                     tint = scheme.primary.copy(alpha = if (enabled) 1f else 0.4f),
                 )
                 Text(
-                    stringResource(R.string.payment_attach_proof),
+                    label,
                     color = scheme.primary.copy(alpha = if (enabled) 1f else 0.4f),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
@@ -491,21 +493,21 @@ private fun ProofPicker(state: PayState, onPick: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(contentAlignment = Alignment.Center) {
             AsyncImage(
-                proof,
+                photo,
                 stringResource(R.string.payment_proof_description),
                 Modifier.size(72.dp).clip(RoundedCornerShape(10.dp)),
                 contentScale = ContentScale.Crop,
             )
-            if (state.uploading) CircularProgressIndicator(Modifier.size(24.dp))
+            if (uploading) CircularProgressIndicator(Modifier.size(24.dp))
         }
         Column(Modifier.weight(1f)) {
-            if (state.uploading) Note(stringResource(R.string.payment_proof_uploading))
-            if (state.sent == null) {
+            if (uploading) Note(stringResource(R.string.payment_proof_uploading))
+            if (enabled) {
                 RmButton(
                     stringResource(R.string.payment_change_proof),
                     onPick,
                     variant = RmButtonVariant.Link,
-                    enabled = !state.uploading && !state.sending,
+                    enabled = !uploading,
                 )
             }
         }

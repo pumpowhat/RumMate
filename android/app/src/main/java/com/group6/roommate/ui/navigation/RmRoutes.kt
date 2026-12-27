@@ -52,7 +52,8 @@ internal object RmRoutes {
         val resendOf: String? = null,
     ) : Feature
     @Serializable data object BankAccount : Feature
-    @Serializable data object RecurringAndFund : Feature
+    /** [fund] opens the shared fund instead of the recurring charges. */
+    @Serializable data class RecurringAndFund(val fund: Boolean = false) : Feature
     @Serializable data object NewCharge : Feature
     @Serializable data class EditCharge(val chargeId: String) : Feature
     @Serializable data object Utilities : Feature
