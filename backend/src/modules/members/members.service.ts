@@ -12,7 +12,11 @@ import type { RoomMembershipReader } from '../../common/guards/room-membership-r
 import { decodeCursor, encodeCursor } from '../../common/utils/cursor.js';
 import type { Database, Transaction } from '../../database/database.types.js';
 import { PERMISSIONS, type Permission } from '../../database/schema/enums.js';
-import { memberBalances, payments } from '../../database/schema/finance.js';
+import {
+  fundTxns,
+  memberBalances,
+  payments,
+} from '../../database/schema/finance.js';
 import { users } from '../../database/schema/identity.js';
 import {
   permissionLogs,
@@ -188,6 +192,13 @@ export class MembersService implements RoomMembershipReader {
       );
       if (pendingPayments > 0) {
         throw new ConflictException('Member has pending payments');
+      }
+      const pendingContributions = await tx.$count(
+        fundTxns,
+        and(eq(fundTxns.memberId, target.id), eq(fundTxns.status, 'PENDING')),
+      );
+      if (pendingContributions > 0) {
+        throw new ConflictException('Member has pending fund contributions');
       }
 
       const now = sql`clock_timestamp()`;

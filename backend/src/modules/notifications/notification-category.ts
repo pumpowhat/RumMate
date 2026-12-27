@@ -16,6 +16,7 @@ const byPrefix: Record<string, NotificationCategory> = {
   expense: 'expenses',
   payment: 'expenses',
   charge: 'expenses',
+  fund: 'expenses',
   chore: 'chores',
   shopping: 'chores',
   announcement: 'home',

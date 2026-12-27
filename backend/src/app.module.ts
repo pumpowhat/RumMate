@@ -17,6 +17,7 @@ import { ExpensesModule } from './modules/expenses/expenses.module.js';
 import { FileSigningModule } from './modules/files/file-signing.module.js';
 import { FilesModule } from './modules/files/files.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
+import { FundModule } from './modules/fund/fund.module.js';
 import { InvitesModule } from './modules/invites/invites.module.js';
 import { IssuesModule } from './modules/issues/issues.module.js';
 import { PaymentsModule } from './modules/payments/payments.module.js';
@@ -56,6 +57,7 @@ import { UtilitiesModule } from './modules/utilities/utilities.module.js';
     UtilitiesModule,
     RecurringChargesModule,
     ShoppingModule,
+    FundModule,
   ],
   controllers: [AppController],
   providers: [
