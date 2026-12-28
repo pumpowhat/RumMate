@@ -397,7 +397,7 @@ internal class EventFormViewModel @Inject constructor(
         startsAtIso: String,
         endsAtIso: String?,
         remindBeforeMin: Int?,
-        participantMemberIds: List<String>,
+        participantMemberIds: List<String>?,
         onSaved: () -> Unit,
     ) {
         if (_state.value.submitting) return
@@ -413,7 +413,7 @@ internal class EventFormViewModel @Inject constructor(
                         startsAt = startsAtIso,
                         endsAt = endsAtIso,
                         remindBeforeMin = remindBeforeMin,
-                        participantMemberIds = participantMemberIds,
+                        participantMemberIds = participantMemberIds.orEmpty(),
                     ),
                 )
             } else {

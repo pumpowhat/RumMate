@@ -8,6 +8,9 @@ import java.io.IOException
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZonedDateTime
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -80,6 +83,23 @@ class EventLogicTest {
         assertEquals(ReminderLabel.Minutes(45), reminderLabelOf(45))
         assertEquals(ReminderLabel.Hours(2), reminderLabelOf(120))
         assertEquals(ReminderLabel.Days(1), reminderLabelOf(1440))
+    }
+
+    @Test
+    fun editSendsParticipantsOnlyWhenTheListChanged() {
+        assertNull(changedParticipants(listOf("a", "b"), listOf("b", "a")))
+        assertEquals(listOf("a"), changedParticipants(listOf("a", "b"), listOf("a")))
+        assertEquals(emptyList<String>(), changedParticipants(listOf("a"), emptyList()))
+
+        fun encode(participants: List<String>?) = Json.encodeToJsonElement(
+            UpdateEventRequest.serializer(),
+            UpdateEventRequest("Họp phòng", null, null, "2026-12-28T19:30+07:00", null, null, participants),
+        ).jsonObject
+
+        // Left out keeps the server's participants; the other nulls are still sent to clear fields.
+        assertFalse("participantMemberIds" in encode(null))
+        assertEquals(JsonNull, encode(null)["endsAt"])
+        assertTrue("participantMemberIds" in encode(emptyList()))
     }
 
     @Test

@@ -63,6 +63,13 @@ internal fun canSubmitEvent(
 }
 
 /**
+ * Participants to send when saving an edit, or `null` when the user left the list alone. The server
+ * replaces the whole list, so resending the loaded one would drop anyone who joined meanwhile.
+ */
+internal fun changedParticipants(loaded: List<String>, selected: List<String>): List<String>? =
+    selected.takeIf { it.toSet() != loaded.toSet() }
+
+/**
  * Day-of-month numbers within [month] that an event spans in `Asia/Ho_Chi_Minh`.
  * An event ending at exact `00:00` on a later day does not spill into that day.
  */

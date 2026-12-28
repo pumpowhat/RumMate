@@ -119,6 +119,7 @@ internal fun EventFormScreen(
     var reminderOptionName by rememberSaveable(roomId, eventId) { mutableStateOf(ReminderOption.Min30.name) }
     var customReminderText by rememberSaveable(roomId, eventId) { mutableStateOf("") }
     var selectedMemberIds by rememberSaveable(roomId, eventId) { mutableStateOf(arrayListOf<String>()) }
+    var loadedMemberIds by rememberSaveable(roomId, eventId) { mutableStateOf(arrayListOf<String>()) }
     var activePicker by rememberSaveable { mutableStateOf<EventPickerTarget?>(null) }
 
     LaunchedEffect(roomId, eventId) {
@@ -159,7 +160,8 @@ internal fun EventFormScreen(
             val (option, custom) = reminderOptionFor(existing.remindBeforeMin)
             reminderOptionName = option.name
             customReminderText = custom
-            selectedMemberIds = ArrayList(existing.participants.map(EventMember::memberId))
+            loadedMemberIds = ArrayList(existing.participants.map(EventMember::memberId))
+            selectedMemberIds = ArrayList(loadedMemberIds)
             initialized = true
         } else if (eventId == null && state.loadError == null) {
             state.myMemberId?.let { myId ->
@@ -447,7 +449,11 @@ internal fun EventFormScreen(
                             startsAtIso = startZoned.toOffsetDateTime().toString(),
                             endsAtIso = if (hasEnd) endZoned.toOffsetDateTime().toString() else null,
                             remindBeforeMin = resolveReminderMinutes(reminderOption, customReminderText),
-                            participantMemberIds = selectedMemberIds,
+                            participantMemberIds = if (eventId == null) {
+                                selectedMemberIds
+                            } else {
+                                changedParticipants(loadedMemberIds, selectedMemberIds)
+                            },
                             onSaved = onDone,
                         )
                     },

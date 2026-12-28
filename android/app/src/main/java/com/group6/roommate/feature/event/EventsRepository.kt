@@ -93,7 +93,11 @@ internal data class CreateEventRequest(
     val participantMemberIds: List<String>,
 )
 
-/** No default values so `null` fields are explicitly encoded and clear optional values on PATCH. */
+/**
+ * No default values so `null` fields are explicitly encoded and clear optional values on PATCH.
+ * [participantMemberIds] is the exception: its default is left out of the JSON, which keeps the
+ * server's current participants.
+ */
 @Serializable
 internal data class UpdateEventRequest(
     val title: String,
@@ -102,7 +106,7 @@ internal data class UpdateEventRequest(
     val startsAt: String,
     val endsAt: String?,
     val remindBeforeMin: Int?,
-    val participantMemberIds: List<String>,
+    val participantMemberIds: List<String>? = null,
 )
 
 @Serializable
