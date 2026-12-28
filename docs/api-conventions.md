@@ -131,6 +131,7 @@ the corresponding changes are saved:
 | `message:new` | The message without `isMine`. Compare `sender.memberId` to the requesting `memberId` and deduplicate by message `id`. |
 | `message:reaction` | `{ roomId, messageId, memberId, reaction }`. `reaction` is null when removed. |
 | `message:pin` | `{ roomId, messageId, pin, pinnedMessage }`. `pin` is null when removed. `pinnedMessage` is the newest remaining pin or null. |
+| `room:removed` | `{ roomId }`. Sent only to a user who is no longer an active member, instead of the first event they miss. The app closes the room. |
 | `message:read` | `{ roomId, reader }`. The reader has `memberId`, `displayName`, `avatarUrl`, `lastReadMessageId` and `updatedAt`. |
 
 ## Chores (F20)
