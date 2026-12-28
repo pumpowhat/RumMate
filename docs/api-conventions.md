@@ -286,3 +286,18 @@ Endpoints live under `/api/v1/rooms/:roomId/events` and require active room memb
 | `DELETE /:id/join` | `200`. Idempotently removes the caller from the event and returns the updated detail. |
 
 A scheduled job runs every minute, atomically stamps `event_participants.reminded_at` for active participants of upcoming events (`startsAt > now` and `startsAt - remindBeforeMin <= now`), and delivers `event.reminder` with `data.eventId`. When a member is removed from the room, they are removed from upcoming events while past events retain their participant history.
+
+## Chore completion (F22)
+
+Endpoints extend `/api/v1/rooms/:roomId/chores` and require active room membership. Every transition emits `chore:changed` (`{ roomId, choreId }`).
+
+| Method and suffix | Response and access |
+| --- | --- |
+| `GET /stats` | Returns `{ windowDays: 30, items }` for all active members: `{ member, approved, onTime, rate }`. Counts `APPROVED` submissions whose `submittedAt` is within the last 30 days. On-time when `submittedAt <= dueAt`. `rate` is in `[0, 1]` rounded to 3 decimals, or `null` when `approved === 0`. |
+| `GET /:id` | Returns `ChoreDetailDto` with `myMemberId`, `canAssign`, `canEdit`, `canSubmit`, `canReview`, and `latestSubmission` (with signed `photoUrl`). |
+| `GET /:id/submissions` | Returns submission history newest first (`submittedAt DESC, id DESC`). |
+| `POST /:id/submissions` | `201`. Assignee only (`403` otherwise) while chore is `TODO` (`409` otherwise). Accepts `{ photoFileId, note? }` (`400` if missing/invalid UUID, `422` if not a same-room image). Owner submitting their own chore is auto-approved (`status: APPROVED`, `choreStatus: DONE`). Otherwise sets `choreStatus: SUBMITTED` and notifies reviewers (`chore.submitted`). |
+| `POST /:id/submissions/:submissionId/approve` | `200`. Owner or `chore.assign`, never self-review (`403`). Serialized with row locks (`409` if already processed). Moves submission to `APPROVED`, chore to `DONE`, and notifies the submitter (`chore.approved`). |
+| `POST /:id/submissions/:submissionId/redo` | `200`. Same review permissions and locks as approve. Requires non-blank `{ reviewNote }` (`400`). Moves submission to `REJECTED`, chore back to `TODO`, keeps full history, and notifies the submitter (`chore.redo`). |
+
+All chore notifications carry `data.choreId` so tapping a notification opens that chore directly.
