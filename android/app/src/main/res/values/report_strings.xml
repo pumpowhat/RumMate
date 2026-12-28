@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Period tabs -->
+    <string name="report_period_week">Tuần</string>
+    <string name="report_period_month">Tháng</string>
+    <string name="report_period_year">Năm</string>
+    <string name="report_prev_period">Kỳ trước</string>
+    <string name="report_next_period">Kỳ sau</string>
+
+    <!-- Export -->
+    <string name="report_export">Xuất</string>
+    <string name="report_export_pdf">Xuất PDF</string>
+    <string name="report_export_csv">Xuất CSV</string>
+    <string name="report_share_csv_title">Chia sẻ báo cáo CSV</string>
+    <string name="report_export_failed">Không thể xuất báo cáo. Vui lòng thử lại.</string>
+
+    <!-- Sections -->
+    <string name="report_by_category">Theo danh mục</string>
+    <string name="report_total_label">Tổng</string>
+    <string name="report_compare_weeks">So với các tuần trước</string>
+    <string name="report_compare_months">So với các tháng trước</string>
+    <string name="report_compare_quarters">Theo quý</string>
+    <string name="report_unit_millions">Triệu đồng</string>
+    <string name="report_unit_thousands">Nghìn đồng</string>
+    <string name="report_year_in_progress">%1$s · Năm nay chưa kết thúc</string>
+    <string name="report_delta_up">↑ %1$d%% so với %2$s</string>
+    <string name="report_delta_down">↓ %1$d%% so với %2$s</string>
+    <string name="report_delta_flat">0%% so với %1$s</string>
+    <string name="report_prev_week_label">tuần trước</string>
+    <string name="report_prev_month_label">T%1$d</string>
+    <string name="report_prev_year_label">%1$d</string>
+
+    <string name="report_by_member">Theo thành viên</string>
+    <string name="report_member_paid">Đã trả hộ</string>
+    <string name="report_member_share">Phần phải chịu</string>
+    <string name="report_member_left">(đã rời)</string>
+    <string name="report_member_status_active">Đang ở</string>
+    <string name="report_member_status_left">Đã rời phòng</string>
+
+    <!-- States -->
+    <string name="report_empty">Chưa có khoản chi nào trong kỳ này</string>
+    <string name="report_empty_hint">Các khoản chi chung trong kỳ được chọn sẽ hiển thị tại đây.</string>
+    <string name="report_demo">Đăng nhập và chọn phòng để xem báo cáo tài chính.</string>
+    <string name="report_error_network">Mất kết nối. Vui lòng thử lại.</string>
+    <string name="report_error_forbidden">Bạn không có quyền xem báo cáo của phòng này.</string>
+    <string name="report_error_generic">Không tải được báo cáo. Vui lòng thử lại.</string>
+    <string name="report_retry">Thử lại</string>
+
+    <!-- PDF / CSV labels -->
+    <string name="report_doc_title">Báo cáo tài chính</string>
+    <string name="report_doc_room">Phòng</string>
+    <string name="report_doc_period">Kỳ báo cáo</string>
+    <string name="report_doc_from">Từ ngày</string>
+    <string name="report_doc_to">Đến ngày</string>
+    <string name="report_doc_total">Tổng chi (VND)</string>
+    <string name="report_doc_previous_total">Kỳ trước (VND)</string>
+    <string name="report_doc_change" formatted="false">Thay đổi (%)</string>
+    <string name="report_doc_category_col">Danh mục</string>
+    <string name="report_doc_amount_col">Số tiền (VND)</string>
+    <string name="report_doc_member_col">Thành viên</string>
+    <string name="report_doc_status_col">Trạng thái</string>
+    <string name="report_doc_paid_col">Đã trả hộ (VND)</string>
+    <string name="report_doc_share_col">Phần phải chịu (VND)</string>
+    <string name="report_doc_trend_header">Xu hướng các kỳ</string>
+    <string name="report_doc_period_col">Kỳ</string>
+    <string name="report_doc_footer">Xuất từ RoomMate ngày %1$s · Chỉ tính khoản chi chung (F12)</string>
+</resources>

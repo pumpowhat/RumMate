@@ -126,6 +126,7 @@ dependencies {
     implementation(libs.socket.io) { exclude(group = "org.json", module = "json") }
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)
+    implementation(libs.mpandroidchart)
     ksp(libs.hilt.compiler)
     ksp(libs.androidx.room.compiler)
     debugImplementation(libs.androidx.compose.ui.tooling)

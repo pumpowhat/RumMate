@@ -78,6 +78,7 @@ internal fun RoomPage(
     onBack: (() -> Unit)?,
     content: @Composable () -> Unit,
     compact: Boolean = false,
+    extraActions: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     val scheme = MaterialTheme.colorScheme
@@ -131,6 +132,7 @@ internal fun RoomPage(
         }
     }
     val actions: @Composable RowScope.() -> Unit = {
+        extraActions?.invoke(this)
         val bell = if (onBack == null) room.onNotifications else null
         bell?.let { NotificationsButton(room.unread(), it) }
         // The room pill leaves no room for both on a phone; signed-in users switch themes in Profile.

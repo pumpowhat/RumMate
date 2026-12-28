@@ -89,6 +89,7 @@ import com.group6.roommate.feature.payment.PayScreen
 import com.group6.roommate.feature.payment.PaymentDetailScreen
 import com.group6.roommate.feature.payment.PaymentsScreen
 import com.group6.roommate.feature.receipt.ReceiptScreen
+import com.group6.roommate.feature.report.ReportsRoute
 import com.group6.roommate.feature.room.MemberPermissionsScreen
 import com.group6.roommate.feature.room.RoomRole
 import com.group6.roommate.feature.room.RoomScreen
@@ -335,7 +336,9 @@ private fun RoomTabsHost(
                             onSaved = back,
                         )
                     }
-                    roomPage<RmRoutes.Reports>(R.string.nav_reports, theme, back)
+                    composable<RmRoutes.Reports> {
+                        ReportsRoute(room.roomId, toolbar.name, theme, back)
+                    }
                 }
                 navigation<RmRoutes.ChoresTab>(startDestination = RmRoutes.Chores) {
                     roomPage<RmRoutes.Chores>(R.string.nav_chores, theme) {
