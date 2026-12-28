@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { Cron } from '@nestjs/schedule';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import { EventsService } from './events.service.js';
 
 /** Scheduled F10 reminder job. */
@@ -9,7 +9,8 @@ export class EventsJobsService {
 
   constructor(@Inject(EventsService) private readonly events: EventsService) {}
 
-  @Cron('0 */5 * * * *', {
+  // Every minute: reminders can be set as little as 1 minute ahead.
+  @Cron(CronExpression.EVERY_MINUTE, {
     name: 'event-reminders',
     timeZone: 'Asia/Ho_Chi_Minh',
   })

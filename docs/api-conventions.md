@@ -285,4 +285,4 @@ Endpoints live under `/api/v1/rooms/:roomId/events` and require active room memb
 | `POST /:id/join` | `200`. Idempotently adds the caller to the event and returns the updated detail. |
 | `DELETE /:id/join` | `200`. Idempotently removes the caller from the event and returns the updated detail. |
 
-A scheduled job runs every 5 minutes, atomically stamps `event_participants.reminded_at` for active participants of upcoming events (`startsAt > now` and `startsAt - remindBeforeMin <= now`), and delivers `event.reminder` with `data.eventId`. When a member is removed from the room, they are removed from upcoming events while past events retain their participant history.
+A scheduled job runs every minute, atomically stamps `event_participants.reminded_at` for active participants of upcoming events (`startsAt > now` and `startsAt - remindBeforeMin <= now`), and delivers `event.reminder` with `data.eventId`. When a member is removed from the room, they are removed from upcoming events while past events retain their participant history.
