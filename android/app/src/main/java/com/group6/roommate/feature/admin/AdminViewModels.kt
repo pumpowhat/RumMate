@@ -150,6 +150,8 @@ internal class AdminViewModel @Inject constructor(private val repository: AdminR
         }
     }
 
+    fun clearNotice() = mutable.update { it.copy(notice = null) }
+
     fun askAccount(user: AdminUser) = mutable.update { it.copy(account = user, notice = null) }
 
     fun askDecision(report: ContentReport, decision: ReportDecision) =

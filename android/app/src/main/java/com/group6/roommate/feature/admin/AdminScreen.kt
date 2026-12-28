@@ -3,10 +3,13 @@ package com.group6.roommate.feature.admin
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -42,7 +45,7 @@ import com.group6.roommate.R
 import com.group6.roommate.feature.expense.ExpenseLoading
 import com.group6.roommate.feature.expense.text
 import com.group6.roommate.feature.issue.formatIssueDateTime
-import com.group6.roommate.feature.issue.formatIssueShortDate
+import com.group6.roommate.feature.room.joinedDateFormat
 import com.group6.roommate.ui.components.MemberAvatar
 import com.group6.roommate.ui.components.RmButton
 import com.group6.roommate.ui.components.RmButtonVariant
@@ -52,6 +55,7 @@ import com.group6.roommate.ui.components.RmTextField
 import com.group6.roommate.ui.components.resolveAvatarUrl
 import com.group6.roommate.ui.theme.RoomMateTheme
 import java.text.NumberFormat
+import java.time.Instant
 import java.util.Locale
 
 /** F25: numbers, accounts and content reports. Opened from the profile of an administrator. */
@@ -72,7 +76,10 @@ internal fun AdminScreen(model: AdminViewModel = hiltViewModel()) {
                     stringResource(R.string.admin_tab_reports),
                 ),
                 tab,
-                { tab = it },
+                {
+                    tab = it
+                    model.clearNotice()
+                },
             )
             state.notice?.let {
                 Text(
@@ -156,9 +163,9 @@ private fun LazyListScope.statsItems(state: AdminState, onRetry: () -> Unit) {
 
 @Composable
 private fun StatRow(first: @Composable (Modifier) -> Unit, second: @Composable (Modifier) -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        first(Modifier.weight(1f))
-        second(Modifier.weight(1f))
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        first(Modifier.weight(1f).fillMaxHeight())
+        second(Modifier.weight(1f).fillMaxHeight())
     }
 }
 
@@ -221,7 +228,9 @@ private fun UserCard(user: AdminUser, busy: Boolean, onChange: (AdminUser) -> Un
             Column(Modifier.weight(1f)) {
                 Text(user.displayName, style = MaterialTheme.typography.titleSmall)
                 SecondaryLine(user.email)
-                SecondaryLine(stringResource(R.string.admin_user_info, user.roomCount, formatIssueShortDate(user.createdAt)))
+                SecondaryLine(stringResource(R.string.admin_user_rooms, user.roomCount))
+                val joined = runCatching { joinedDateFormat.format(Instant.parse(user.createdAt)) }.getOrNull()
+                joined?.let { SecondaryLine(stringResource(R.string.admin_user_joined, it)) }
                 when {
                     user.isAdmin -> Label(R.string.admin_user_admin, MaterialTheme.colorScheme.primary)
                     locked -> Label(R.string.admin_user_locked, MaterialTheme.colorScheme.error)

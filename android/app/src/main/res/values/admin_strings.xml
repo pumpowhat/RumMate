@@ -44,7 +44,8 @@
     <string name="admin_search">Tìm tài khoản</string>
     <string name="admin_search_hint">Tên hoặc email</string>
     <string name="admin_users_empty">Không tìm thấy tài khoản nào.</string>
-    <string name="admin_user_info">%1$d phòng · tham gia %2$s</string>
+    <string name="admin_user_rooms">Đang ở %1$d phòng</string>
+    <string name="admin_user_joined">Tham gia %1$s</string>
     <string name="admin_user_admin">Quản trị viên</string>
     <string name="admin_user_locked">Đã khóa</string>
     <string name="admin_lock">Khóa</string>
@@ -67,7 +68,7 @@
     <string name="admin_decide_hide_text">Nội dung biến mất khỏi phòng với tất cả thành viên. Bạn không thể hoàn tác.</string>
     <string name="admin_decide_lock">Khóa tài khoản</string>
     <string name="admin_decide_lock_text">%1$s bị đăng xuất và không đăng nhập lại được. Phòng họ làm chủ sẽ chuyển cho thành viên ở lâu nhất.</string>
-    <string name="admin_decide_resolve">Đã xử lý, không cần làm gì thêm</string>
+    <string name="admin_decide_resolve">Đánh dấu đã xử lý</string>
     <string name="admin_decide_resolve_text">Đóng báo cáo và không ẩn hay khóa gì.</string>
     <string name="admin_decide_dismiss">Bỏ qua báo cáo</string>
     <string name="admin_decide_dismiss_text">Đóng báo cáo vì nội dung không vi phạm.</string>

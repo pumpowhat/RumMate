@@ -110,6 +110,7 @@ internal fun ReportSheet(
                 Modifier.fillMaxWidth(),
                 error = if (showError) stringResource(R.string.report_detail_missing) else null,
                 enabled = !state.sending,
+                containerColor = MaterialTheme.colorScheme.surface,
                 singleLine = false,
                 maxLines = 4,
             )
