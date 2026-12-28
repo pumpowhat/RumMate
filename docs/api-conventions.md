@@ -286,3 +286,20 @@ Endpoints live under `/api/v1/rooms/:roomId/events` and require active room memb
 | `DELETE /:id/join` | `200`. Idempotently removes the caller from the event and returns the updated detail. |
 
 A scheduled job runs every minute, atomically stamps `event_participants.reminded_at` for active participants of upcoming events (`startsAt > now` and `startsAt - remindBeforeMin <= now`), and delivers `event.reminder` with `data.eventId`. When a member is removed from the room, they are removed from upcoming events while past events retain their participant history.
+
+## Leaving a room (F6)
+
+Endpoints live under `/api/v1/rooms/:roomId` and require active room membership. Every change publishes `request:status` (`{ roomId, kind: "LEAVE", requestId, status }`) to the room's Socket.IO subscribers.
+
+| Method and suffix | Response and access |
+| --- | --- |
+| `GET /leave/preview` | What the caller has to sort out: `net`, `expectedNet` (once every pending payment is confirmed), the suggested `transfers` that involve them, `loans`, `ownAssets`, `openChores`, `pausedCharges`, `fundRefund`, and `successors` (owner only, longest-staying first). `blockers` lists what stops a request: `BALANCE`, `LOANS` or `NO_SUCCESSOR`. `request` is their pending request, or their last one if it was rejected. |
+| `GET /leave-requests` | The pending requests the caller has to review. Empty for everyone else. |
+| `POST /leave-requests` | `201`. Body `{ successorMemberId?, note? }`. An owner must name an active member with an unlocked account (`422` otherwise), unless they are the last member. Anyone else must not send one (`422`). An open balance, an open loan or an earlier pending request returns `409`. |
+| `POST /leave-requests/:id/approve` | `200`. The owner, or for the owner's own request the successor (`403` otherwise). If the chosen successor can no longer take over, it is the longest-staying member who can. Returns `409` while `blockers` of the request is not empty. |
+| `POST /leave-requests/:id/reject` | `200`. Same reviewer. Needs a non-blank `rejectReason` (`400`). |
+| `POST /leave-requests/:id/cancel` | `200`. The requester only (`403` otherwise). |
+
+The approval is one transaction. It ends the membership, moves ownership if the owner leaves, takes the member out of rotations, shopping, upcoming events, open issues and recurring charges, unassigns their manual chores, archives their own assets, pays back their share of the fund as a `REFUND`, and stores a `LEAVE` settlement. The room gets `member.left` and a `SYSTEM` chat message. When the last member leaves, the room is archived and the refund is the whole fund.
+
+Removing a member (`DELETE /members/:id`) follows the same settlement checks and handover, without a refund.

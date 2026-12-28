@@ -57,6 +57,13 @@ interface ChatEvents {
     toMemberId: string;
     amount: number;
   }) => void;
+  /** A submit → approve request changed; the app reloads it over REST. */
+  'request:status': (change: {
+    roomId: string;
+    kind: 'LEAVE';
+    requestId: string;
+    status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
+  }) => void;
   'poll:updated': (change: {
     roomId: string;
     pollId: string;

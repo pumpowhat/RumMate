@@ -242,6 +242,33 @@ export class ChatService {
     return id;
   }
 
+  /** A message from the app itself, e.g. that someone left. Publish it after the commit. */
+  async insertSystemMessage(
+    tx: Transaction,
+    roomId: string,
+    content: string,
+  ): Promise<string> {
+    const [{ id }] = await tx
+      .insert(messages)
+      .values({
+        roomId,
+        type: 'SYSTEM',
+        content,
+        createdAt: sql`clock_timestamp()`,
+      })
+      .returning({ id: messages.id });
+    return id;
+  }
+
+  async publishSystemMessage(
+    member: RoomMembership,
+    messageId: string,
+  ): Promise<void> {
+    this.publishNewMessage(
+      await this.readMessageById(this.db, member, messageId),
+    );
+  }
+
   async readMessageById(
     db: Database | Transaction,
     member: RoomMembership,
