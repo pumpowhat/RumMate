@@ -5,7 +5,7 @@ import { isUUID } from 'class-validator';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import type { AccessUser } from '../../common/guards/access.types.js';
 import type { EnvironmentVariables } from '../../config/env.validation.js';
-import { requireActiveUser, UsersService } from '../users/users.service.js';
+import { UsersService } from '../users/users.service.js';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -37,9 +37,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       throw new UnauthorizedException();
     }
 
-    const user = requireActiveUser(
-      await this.users.findById(sub.toLowerCase()),
-    );
+    const user = await this.users.findById(sub.toLowerCase());
+    // 401, not 403: the app then tries to refresh, is refused and signs out.
+    if (user?.status !== 'ACTIVE') throw new UnauthorizedException();
     return { sub: user.id, role: user.systemRole };
   }
 }

@@ -221,7 +221,7 @@ describe('Admin console and content reports (PostgreSQL e2e)', () => {
       reason: 'Lừa đảo',
     }).expect(200);
     expect(body).toMatchObject({ id: an, status: 'LOCKED' });
-    await get('me', an).expect(403);
+    await get('me', an).expect(401);
     const [session] = await db
       .select()
       .from(refreshTokens)
