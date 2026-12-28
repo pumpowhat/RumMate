@@ -80,7 +80,7 @@ internal fun LeaveRoomScreen(
             Checklist(preview, open)
             if (pending == null) {
                 if (preview.needsSuccessor) SuccessorPicker(preview, state.pickedId, model::pick)
-                if (preview.willArchive) SecondaryText(stringResource(R.string.leave_archive_hint))
+                if (preview.willArchive) SecondaryText(stringResource(R.string.leave_archive_hint), Modifier.padding(horizontal = 4.dp))
                 RmTextField(
                     state.note,
                     model::setNote,
@@ -236,10 +236,10 @@ private fun Checklist(preview: LeavePreview, open: (RmRoutes.Feature) -> Unit) {
             )
         }
         if (preview.ownAssets.isNotEmpty()) {
-            SecondaryText(stringResource(R.string.leave_own_assets, preview.ownAssets.joinToString()))
+            SecondaryText(stringResource(R.string.leave_own_assets, preview.ownAssets.joinToString()), Modifier.padding(horizontal = 4.dp))
         }
         if (preview.pausedCharges.isNotEmpty()) {
-            SecondaryText(stringResource(R.string.leave_paused_charges, preview.pausedCharges.joinToString()))
+            SecondaryText(stringResource(R.string.leave_paused_charges, preview.pausedCharges.joinToString()), Modifier.padding(horizontal = 4.dp))
         }
     }
 }
@@ -343,7 +343,7 @@ private fun SuccessorPicker(preview: LeavePreview, pickedId: String?, onPick: (S
                 )
             }
         }
-        SecondaryText(stringResource(R.string.leave_successor_hint))
+        SecondaryText(stringResource(R.string.leave_successor_hint), Modifier.padding(horizontal = 4.dp))
     }
 }
 
@@ -387,10 +387,10 @@ private fun ConfirmDialog(
 }
 
 @Composable
-internal fun SecondaryText(text: String) {
+internal fun SecondaryText(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
-        Modifier.padding(horizontal = 4.dp),
+        modifier,
         color = RoomMateTheme.colors.textSecondary,
         style = MaterialTheme.typography.bodySmall,
     )
