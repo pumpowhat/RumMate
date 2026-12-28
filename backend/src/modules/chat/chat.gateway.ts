@@ -46,6 +46,8 @@ interface ChatEvents {
   }) => void;
   /** An administrator hid the message (F25). */
   'message:deleted': (change: { roomId: string; messageId: string }) => void;
+  /** Only to someone who is not in the room anymore, instead of the event they missed. */
+  'room:removed': (change: { roomId: string }) => void;
   'message:read': (change: { roomId: string; reader: ChatReaderDto }) => void;
   'chore:changed': (change: { roomId: string; choreId: string }) => void;
   'event:changed': (change: { roomId: string; eventId: string }) => void;
@@ -247,7 +249,11 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection {
     const recipients: string[] = [];
     for (const socket of sockets) {
       if (stillIn.has(socket.data.userId)) recipients.push(socket.id);
-      else socket.leave(room);
+      else {
+        // Tells the app to close the room; the connection may still serve other rooms.
+        socket.emit('room:removed', { roomId });
+        socket.leave(room);
+      }
     }
     return recipients;
   }

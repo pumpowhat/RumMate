@@ -132,6 +132,7 @@ the corresponding changes are saved:
 | `message:reaction` | `{ roomId, messageId, memberId, reaction }`. `reaction` is null when removed. |
 | `message:pin` | `{ roomId, messageId, pin, pinnedMessage }`. `pin` is null when removed. `pinnedMessage` is the newest remaining pin or null. |
 | `message:deleted` | `{ roomId, messageId }`. An administrator hid the message (F25). |
+| `room:removed` | `{ roomId }`. Sent only to a user who is no longer an active member, instead of the first event they miss. The app closes the room. |
 | `message:read` | `{ roomId, reader }`. The reader has `memberId`, `displayName`, `avatarUrl`, `lastReadMessageId` and `updatedAt`. |
 
 ## Chores (F20)
