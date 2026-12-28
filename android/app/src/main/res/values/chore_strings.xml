@@ -25,6 +25,7 @@
     <string name="chore_loading_more">Đang tải thêm</string>
     <string name="chore_create">Tạo việc nhà</string>
     <string name="chore_edit">Sửa việc nhà</string>
+    <string name="chore_edit_short">Sửa</string>
     <string name="chore_delete">Xoá</string>
     <string name="chore_delete_prompt">Xoá việc nhà này?</string>
     <string name="chore_title">Tên việc nhà</string>

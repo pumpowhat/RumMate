@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -377,14 +378,14 @@ private fun ChoreInfoCard(
                     RmButton(
                         stringResource(R.string.chore_delete),
                         onDelete,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).heightIn(min = 50.dp),
                         variant = RmButtonVariant.Destructive,
                         enabled = !busy,
                     )
                     RmButton(
-                        stringResource(R.string.chore_edit),
+                        stringResource(R.string.chore_edit_short),
                         onEdit,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).heightIn(min = 50.dp),
                         variant = RmButtonVariant.Secondary,
                         enabled = !busy,
                     )
@@ -508,14 +509,14 @@ private fun PendingSubmissionCard(
                     RmButton(
                         text = stringResource(R.string.chore_redo_action),
                         onClick = onRedo,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).heightIn(min = 50.dp),
                         variant = RmButtonVariant.Destructive,
                         enabled = !busy,
                     )
                     RmButton(
                         text = stringResource(R.string.chore_approve_action),
                         onClick = onApprove,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).heightIn(min = 50.dp),
                         enabled = !busy,
                         loading = busy,
                     )

@@ -9,9 +9,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -19,6 +22,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -39,6 +44,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.group6.roommate.R
@@ -126,28 +132,50 @@ internal fun SubmitChoreSheet(
             )
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                RmButton(
-                    text = stringResource(R.string.chore_take_photo),
-                    onClick = ::launchCamera,
-                    modifier = Modifier.weight(1f),
-                    variant = RmButtonVariant.Secondary,
-                    enabled = !busy && !uploading,
-                    leadingIcon = {
-                        Icon(painterResource(R.drawable.ic_camera), contentDescription = null, modifier = Modifier.size(18.dp))
-                    },
+                val secondaryColors = ButtonDefaults.buttonColors(
+                    containerColor = scheme.primary.copy(alpha = if (colors.isDark) 0.20f else 0.12f),
+                    contentColor = scheme.primary,
+                    disabledContainerColor = scheme.onSurface.copy(alpha = 0.12f),
+                    disabledContentColor = scheme.onSurface.copy(alpha = 0.38f),
                 )
-                RmButton(
-                    text = stringResource(R.string.chore_pick_photo),
+                Button(
+                    onClick = ::launchCamera,
+                    modifier = Modifier.weight(1f).heightIn(min = 50.dp),
+                    enabled = !busy && !uploading,
+                    shape = MaterialTheme.shapes.small,
+                    colors = secondaryColors,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    Icon(painterResource(R.drawable.ic_camera), contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.size(6.dp))
+                    Text(
+                        stringResource(R.string.chore_take_photo),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Button(
                     onClick = {
                         pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     },
-                    modifier = Modifier.weight(1f),
-                    variant = RmButtonVariant.Secondary,
+                    modifier = Modifier.weight(1f).heightIn(min = 50.dp),
                     enabled = !busy && !uploading,
-                    leadingIcon = {
-                        Icon(painterResource(R.drawable.ic_image), contentDescription = null, modifier = Modifier.size(18.dp))
-                    },
-                )
+                    shape = MaterialTheme.shapes.small,
+                    colors = secondaryColors,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    Icon(painterResource(R.drawable.ic_image), contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.size(6.dp))
+                    Text(
+                        stringResource(R.string.chore_pick_photo),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
 
             if (cameraUnavailable) {
