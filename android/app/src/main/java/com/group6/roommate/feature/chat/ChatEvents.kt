@@ -187,6 +187,10 @@ internal fun chatEvents(url: HttpUrl, roomId: String, token: String, json: Json)
     socket.on(Socket.EVENT_DISCONNECT) { args ->
         disconnected(refreshToken = args.firstOrNull() == "io server disconnect")
     }
+    // The user left or was removed: the same as being turned away when joining.
+    socket.on("room:removed") { args ->
+        if ((args.firstOrNull() as? JSONObject)?.optString("roomId") == roomId) disconnected(forbidden = true)
+    }
     event("message:new") {
         json.decodeFromString<ChatMessage>(it).takeIf { message -> message.roomId == roomId }?.let(ChatEvent::NewMessage)
     }
