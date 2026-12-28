@@ -44,6 +44,8 @@ interface ChatEvents {
     pin: MessagePinDto | null;
     pinnedMessage: PinnedMessageDto | null;
   }) => void;
+  /** An administrator hid the message (F25). */
+  'message:deleted': (change: { roomId: string; messageId: string }) => void;
   'message:read': (change: { roomId: string; reader: ChatReaderDto }) => void;
   'chore:changed': (change: { roomId: string; choreId: string }) => void;
   'event:changed': (change: { roomId: string; eventId: string }) => void;
@@ -211,6 +213,13 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection {
         if (ids.length) namespace.to(ids).emit(event, ...args);
       })
       .catch((error: unknown) => this.logger.error(error));
+  }
+
+  /** Ends every connection of an account that was locked. */
+  disconnectUser(userId: string) {
+    for (const socket of this.namespace?.sockets.values() ?? []) {
+      if (socket.data.userId === userId) socket.disconnect();
+    }
   }
 
   private async checkedRecipients(

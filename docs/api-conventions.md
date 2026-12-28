@@ -131,6 +131,7 @@ the corresponding changes are saved:
 | `message:new` | The message without `isMine`. Compare `sender.memberId` to the requesting `memberId` and deduplicate by message `id`. |
 | `message:reaction` | `{ roomId, messageId, memberId, reaction }`. `reaction` is null when removed. |
 | `message:pin` | `{ roomId, messageId, pin, pinnedMessage }`. `pin` is null when removed. `pinnedMessage` is the newest remaining pin or null. |
+| `message:deleted` | `{ roomId, messageId }`. An administrator hid the message (F25). |
 | `message:read` | `{ roomId, reader }`. The reader has `memberId`, `displayName`, `avatarUrl`, `lastReadMessageId` and `updatedAt`. |
 
 ## Chores (F20)
@@ -303,3 +304,19 @@ Endpoints live under `/api/v1/rooms/:roomId` and require active room membership.
 The approval is one transaction. It ends the membership, moves ownership if the owner leaves, takes the member out of rotations, shopping, upcoming events, open issues and recurring charges, unassigns their manual chores, archives their own assets, pays back their share of the fund as a `REFUND`, and stores a `LEAVE` settlement. The room gets `member.left` and a `SYSTEM` chat message. When the last member leaves, the room is archived and the refund is the whole fund.
 
 Removing a member (`DELETE /members/:id`) follows the same settlement checks and handover, without a refund.
+
+## Administration and content reports (F25)
+
+Routes under `/api/v1/admin` need the system role `ADMIN` (`403` otherwise), not a room membership. There is no endpoint that grants the role: set `users.system_role` in the database.
+
+| Method and path | Response and access |
+| --- | --- |
+| `POST /content-reports` | `201`. Body `{ targetType, targetId, roomId, reason, detail? }`. `targetType` is `MESSAGE`, `ANNOUNCEMENT`, `USER` or `ROOM`; `detail` is required for the reason `OTHER`. The caller must be an active member of the room (`403`), and the target must be in it (`404`). Returns `422` for the caller's own content and `409` while the caller has an open report on the same target. |
+| `GET /admin/stats` | Counts: `users`, `lockedUsers`, `newUsers` (30 days), `activeRooms`, `archivedRooms`, `expenses`, `payments` and `fundTransactions` (confirmed only), `openReports`. |
+| `GET /admin/users?q=&status=` | Cursor page, newest first. `q` matches part of the display name or the email. |
+| `POST /admin/users/:id/lock` | `200`. Body `{ reason? }`. Locking a locked account changes nothing. An administrator cannot be locked (`409`). |
+| `POST /admin/users/:id/unlock` | `200`. The account can sign in again. |
+| `GET /admin/content-reports?status=` | Cursor page, newest first. Each item has the reported content in `target`, also after it was hidden. |
+| `POST /admin/content-reports/:id/resolve` | `200`. Body `{ status, action?, note? }`. `status` is `RESOLVED` or `DISMISSED`; a dismissed report only takes the action `NONE` (`422`). `CONTENT_HIDDEN` is for messages and announcements (`422` otherwise). `USER_LOCKED` locks the author, the reported user or the room owner. Returns `409` when the report is already closed. |
+
+A lock is one transaction. It revokes the refresh tokens, removes the push devices, and hands every room the user owns to the longest-staying member with an unlocked account. A room where nobody can take over keeps its owner. A pending leave request that waited for the user moves to the next successor. After the commit the user's sockets are closed and the rooms are told. An unlock does not give rooms back.

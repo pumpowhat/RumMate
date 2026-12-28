@@ -260,13 +260,16 @@ export class ChatService {
     return id;
   }
 
-  async publishSystemMessage(
-    member: RoomMembership,
-    messageId: string,
-  ): Promise<void> {
-    this.publishNewMessage(
-      await this.readMessageById(this.db, member, messageId),
+  async publishSystemMessage(roomId: string, messageId: string): Promise<void> {
+    // Nobody sent it, so it is not the reader's own message for anyone.
+    const reader = { id: null, roomId };
+    const [message] = await this.readMessages(
+      this.db,
+      reader,
+      eq(messages.id, messageId),
+      1,
     );
+    if (message) this.publishNewMessage(message);
   }
 
   async readMessageById(
@@ -526,7 +529,7 @@ export class ChatService {
 
   private async readMessages(
     db: Database | Transaction,
-    member: RoomMembership,
+    member: { id: string | null; roomId: string },
     condition: SQL | undefined,
     limit: number,
   ): Promise<MessageDto[]> {

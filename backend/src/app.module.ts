@@ -8,6 +8,7 @@ import { HttpExceptionFilter } from './common/filters/http-exception.filter.js';
 import { validationException } from './common/pipes/validation-errors.js';
 import { validateEnv } from './config/env.validation.js';
 import { DatabaseModule } from './database/database.module.js';
+import { AdminModule } from './modules/admin/admin.module.js';
 import { AnnouncementsModule } from './modules/announcements/announcements.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { BalancesModule } from './modules/balances/balances.module.js';
@@ -62,6 +63,7 @@ import { UtilitiesModule } from './modules/utilities/utilities.module.js';
     RecurringChargesModule,
     ShoppingModule,
     FundModule,
+    AdminModule,
   ],
   controllers: [AppController],
   providers: [

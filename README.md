@@ -493,6 +493,7 @@ flowchart LR
 | Event | Payload | Used by |
 | --- | --- | --- |
 | `message:new`, `message:updated` | message | F7 |
+| `message:deleted` | `{roomId, messageId}` | F25: an administrator hid the message |
 | `message:read` | `{memberId, lastReadMessageId}` | F7 read receipts |
 | `typing` | `{memberId}` | F7 |
 | `expense:created`, `expense:updated` | expense card | F7, F12, F13 |

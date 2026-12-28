@@ -24,6 +24,7 @@ import type {
 } from './members.dto.js';
 import {
   byKey,
+  otherActiveMembers,
   setPermissions,
   transferOwnership,
   type MovedReview,
@@ -190,6 +191,10 @@ export class MembersService implements RoomMembershipReader {
   transferOwner(actor: RoomMembership, memberId: string) {
     return this.db.transaction(async (tx) => {
       const successor = await this.lockManagedMember(tx, actor, memberId);
+      const others = await otherActiveMembers(tx, actor.roomId, actor.id);
+      if (!others.find((other) => other.memberId === successor.id)?.canSignIn) {
+        throw new ConflictException('This member’s account is locked');
+      }
       await transferOwnership(tx, actor.roomId, actor.id, successor.id, {
         reason: 'MANUAL',
       });
