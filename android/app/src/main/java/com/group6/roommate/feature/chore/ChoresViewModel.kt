@@ -47,6 +47,7 @@ internal data class ChoreDraft(
 internal data class ChoresState(
     val filter: ChoreFilter = ChoreFilter(),
     val chores: List<Chore> = emptyList(),
+    val stats: ChoreStats? = null,
     /** Grows with every chore event, so the roster reloads even when this list stays the same. */
     val revision: Int = 0,
     val members: List<RoomMember> = emptyList(),
@@ -68,6 +69,7 @@ internal data class ChoresState(
 @HiltViewModel
 internal class ChoresViewModel @Inject constructor(
     private val repository: ChoresRepository,
+    private val submissions: ChoreSubmissionsRepository,
     private val rooms: RoomsRepository,
     private val chat: ChatRepository,
     private val tokens: TokenStore,
@@ -79,7 +81,11 @@ internal class ChoresViewModel @Inject constructor(
     private var memberJob: Job? = null
 
     fun open(room: String) {
-        if (roomId == room) return
+        if (roomId == room) {
+            loadPage(background = true)
+            loadStats()
+            return
+        }
         pageJob?.cancel()
         memberJob?.cancel()
         roomId = room
@@ -90,6 +96,16 @@ internal class ChoresViewModel @Inject constructor(
     fun refresh() {
         loadMembers()
         loadPage()
+        loadStats()
+    }
+
+    private fun loadStats() {
+        val room = roomId ?: return
+        viewModelScope.launch {
+            val result = submissions.stats(room)
+            val stats = (result as? ApiResult.Success)?.value
+            if (stats != null) mutable.update { it.copy(stats = stats) }
+        }
     }
 
     private fun loadMembers() {
@@ -164,10 +180,12 @@ internal class ChoresViewModel @Inject constructor(
                         retry = 1_000L
                         loadMembers()
                         loadPage(background = true)
+                        loadStats()
                     }
                     is ChatEvent.ChoreChanged -> {
                         mutable.update { it.copy(revision = it.revision + 1) }
                         loadPage(background = true)
+                        loadStats()
                     }
                     is ChatEvent.Disconnected -> forbidden = event.forbidden
                     else -> Unit

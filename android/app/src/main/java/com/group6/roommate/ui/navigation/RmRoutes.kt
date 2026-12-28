@@ -62,6 +62,7 @@ internal object RmRoutes {
     @Serializable data object Reports : Feature
 
     @Serializable data object Chores : Feature
+    @Serializable data class ChoreDetail(val choreId: String) : Feature
     @Serializable data object ChoreSwap : Feature
 
     @Serializable data object Home : Feature

@@ -54,7 +54,6 @@ import java.time.format.DateTimeFormatter
 
 private enum class DeadlinePicker { Date, Time }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ChoreEditor(
     draft: ChoreDraft,
@@ -62,6 +61,26 @@ internal fun ChoreEditor(
     error: String?,
     busy: Boolean,
     model: ChoresViewModel,
+) = ChoreEditor(
+    draft = draft,
+    members = members,
+    error = error,
+    busy = busy,
+    onChange = model::change,
+    onDismiss = model::dismissEditor,
+    onSave = model::save,
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ChoreEditor(
+    draft: ChoreDraft,
+    members: List<RoomMember>,
+    error: String?,
+    busy: Boolean,
+    onChange: ((ChoreDraft) -> ChoreDraft) -> Unit,
+    onDismiss: () -> Unit,
+    onSave: () -> Unit,
 ) {
     var picker by remember { mutableStateOf<DeadlinePicker?>(null) }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -69,7 +88,7 @@ internal fun ChoreEditor(
     val secondary = RoomMateTheme.colors.textSecondary
 
     ModalBottomSheet(
-        onDismissRequest = model::dismissEditor,
+        onDismissRequest = onDismiss,
         sheetState = sheet,
         containerColor = MaterialTheme.colorScheme.background,
     ) {
@@ -85,14 +104,14 @@ internal fun ChoreEditor(
             )
             RmTextField(
                 draft.title,
-                { value -> if (value.length <= 120) model.change { it.copy(title = value) } },
+                { value -> if (value.length <= 120) onChange { it.copy(title = value) } },
                 stringResource(R.string.chore_title),
                 enabled = !busy,
                 containerColor = fieldColor,
             )
             RmTextField(
                 draft.description,
-                { value -> if (value.length <= 2000) model.change { it.copy(description = value) } },
+                { value -> if (value.length <= 2000) onChange { it.copy(description = value) } },
                 stringResource(R.string.chore_description),
                 enabled = !busy,
                 containerColor = fieldColor,
@@ -161,19 +180,19 @@ internal fun ChoreEditor(
                     options = ChorePriority.entries.map { stringResource(it.label()) },
                     selectedIndex = ChorePriority.entries.indexOf(draft.priority).coerceAtLeast(0),
                     onSelect = { index ->
-                        if (!busy) model.change { it.copy(priority = ChorePriority.entries[index]) }
+                        if (!busy) onChange { it.copy(priority = ChorePriority.entries[index]) }
                     },
                 )
             }
-            AssigneePicker(draft, members, busy, fieldColor) { id -> model.change { it.copy(assigneeId = id) } }
+            AssigneePicker(draft, members, busy, fieldColor) { id -> onChange { it.copy(assigneeId = id) } }
             if (error != null) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 RmButton(
-                    stringResource(R.string.room_cancel), model::dismissEditor,
+                    stringResource(R.string.room_cancel), onDismiss,
                     modifier = Modifier.weight(1f), variant = RmButtonVariant.Text, enabled = !busy,
                 )
                 RmButton(
-                    stringResource(R.string.chore_save), model::save,
+                    stringResource(R.string.chore_save), onSave,
                     modifier = Modifier.weight(1f), enabled = draft.valid && !busy, loading = busy,
                 )
             }
@@ -181,10 +200,10 @@ internal fun ChoreEditor(
     }
     when (picker) {
         DeadlinePicker.Date -> ChooseDate(draft.date, close = { picker = null }) { value ->
-            model.change { it.copy(date = value, deadlineChanged = it.deadlineChanged || it.date != value) }
+            onChange { it.copy(date = value, deadlineChanged = it.deadlineChanged || it.date != value) }
         }
         DeadlinePicker.Time -> ChooseTime(draft.time, close = { picker = null }) { value ->
-            model.change { it.copy(time = value, deadlineChanged = it.deadlineChanged || it.time != value) }
+            onChange { it.copy(time = value, deadlineChanged = it.deadlineChanged || it.time != value) }
         }
         null -> Unit
     }

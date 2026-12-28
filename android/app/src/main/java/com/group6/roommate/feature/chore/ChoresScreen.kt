@@ -93,9 +93,11 @@ internal fun ChoresScreen(roomId: String, open: (RmRoutes.Feature) -> Unit) {
     }
 
     LaunchedEffect(roomId, owner) {
-        model.open(roomId)
         rotationsModel.open(roomId)
-        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { model.listen(roomId) }
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            model.open(roomId)
+            model.listen(roomId)
+        }
     }
     LaunchedEffect(showRoster, state.chores, state.revision) {
         if (showRoster) rotationsModel.refresh(background = true)
@@ -178,7 +180,7 @@ internal fun ChoresScreen(roomId: String, open: (RmRoutes.Feature) -> Unit) {
                         }
                     }
                     items(state.chores, key = Chore::id) { chore ->
-                        ChoreCard(chore, now) { model.view(chore) }
+                        ChoreCard(chore, now) { open(RmRoutes.ChoreDetail(chore.id)) }
                     }
                     if (state.next != null) {
                         item {
@@ -191,6 +193,11 @@ internal fun ChoresScreen(roomId: String, open: (RmRoutes.Feature) -> Unit) {
                     }
                     item(key = "chore-swap-card") {
                         ChoreSwapCard { open(RmRoutes.ChoreSwap) }
+                    }
+                    state.stats?.let { stats ->
+                        item(key = "chore-stats-card") {
+                            ChoreStatsCard(stats)
+                        }
                     }
                 }
             }
@@ -673,7 +680,7 @@ internal fun ChoreStatus.label(): Int = when (this) {
 }
 
 @StringRes
-private fun ChoreNotice.label(): Int = when (this) {
+internal fun ChoreNotice.label(): Int = when (this) {
     ChoreNotice.NoAccess -> R.string.chore_no_permission
     ChoreNotice.Submitted -> R.string.chore_already_submitted
     ChoreNotice.Rotation -> R.string.chore_fixed_assignee

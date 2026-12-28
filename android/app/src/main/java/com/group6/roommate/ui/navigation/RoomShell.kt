@@ -61,6 +61,7 @@ import com.group6.roommate.feature.balance.BalanceDetailsScreen
 import com.group6.roommate.feature.balance.SettleUpScreen
 import com.group6.roommate.feature.charge.ChargeFormScreen
 import com.group6.roommate.feature.chat.ChatScreen
+import com.group6.roommate.feature.chore.ChoreDetailScreen
 import com.group6.roommate.feature.chore.ChoresDemo
 import com.group6.roommate.feature.chore.ChoresScreen
 import com.group6.roommate.feature.event.EventDetailScreen
@@ -341,6 +342,11 @@ private fun RoomTabsHost(
                     roomPage<RmRoutes.Chores>(R.string.nav_chores, theme) {
                         if (room.roomId == DEMO_ROOM_ID) ChoresDemo(open)
                         else ChoresScreen(room.roomId, open)
+                    }
+                    roomPageOf<RmRoutes.ChoreDetail>(R.string.chore_detail_title, theme, back, compact = true) { route ->
+                        if (room.roomId != DEMO_ROOM_ID) {
+                            ChoreDetailScreen(room.roomId, route.choreId, onDeleted = back)
+                        }
                     }
                     roomPage<RmRoutes.ChoreSwap>(R.string.nav_chore_swap, theme, back)
                 }
