@@ -29,6 +29,7 @@ import {
   ownershipTransfers,
 } from '../../database/schema/stays.js';
 import { leaveRotations } from '../chores/rotation-turns.js';
+import { leaveEvents } from '../events/leave-events.js';
 import { FileUrlSigner } from '../files/file-url-signer.js';
 import { leaveIssues } from '../issues/leave-issues.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
@@ -50,12 +51,23 @@ const MEMBER_PERMISSIONS: Permission[] = ['expense.create'];
 
 @Injectable()
 export class MembersService implements RoomMembershipReader {
+  private readonly eventChangeListeners: Array<
+    (event: { roomId: string; eventId: string }) => void
+  > = [];
+
   constructor(
     @InjectDrizzle() private readonly db: Database,
     @Inject(FileUrlSigner) private readonly fileUrls: FileUrlSigner,
     @Inject(NotificationsService)
     private readonly notifications: NotificationsService,
   ) {}
+
+  /** Lets the events module publish `event:changed` when a member is removed. */
+  onEventChanged(
+    listener: (event: { roomId: string; eventId: string }) => void,
+  ) {
+    this.eventChangeListeners.push(listener);
+  }
 
   async findActiveMember(
     roomId: string,
@@ -169,7 +181,8 @@ export class MembersService implements RoomMembershipReader {
   }
 
   async remove(actor: RoomMembership, memberId: string): Promise<void> {
-    const { paused, unassigned } = await this.db.transaction(async (tx) => {
+    const { paused, unassigned, leftEventIds } = await this.db.transaction(
+      async (tx) => {
       const target = await this.lockManagedMember(tx, actor, memberId);
       // Same money rules as leaving (F6): nobody is removed while owing or being owed.
       const [balance] = await tx
@@ -224,11 +237,18 @@ export class MembersService implements RoomMembershipReader {
         .where(eq(roomMembers.id, target.id));
       await leaveRotations(tx, target.id);
       await leaveShopping(tx, actor.roomId, target.id);
+      const leftEventIds = await leaveEvents(tx, actor.roomId, target.id);
       return {
         paused: await leaveCharges(tx, actor.roomId, target.id),
         unassigned: await leaveIssues(tx, actor.roomId, target.id),
+        leftEventIds,
       };
     });
+    for (const eventId of leftEventIds) {
+      for (const listener of this.eventChangeListeners) {
+        listener({ roomId: actor.roomId, eventId });
+      }
+    }
     for (const { id, name } of paused) {
       // Only the owner removes members, and they have to fix these charges.
       await this.notifications.notifyMembers([actor.id], {

@@ -514,7 +514,7 @@ All schedules use the `Asia/Ho_Chi_Minh` time zone. Jobs are **idempotent**: eac
 | Create rotation turns | Daily 00:10 | Create the missing upcoming chores of each rotation, skipping absent members | F21 |
 | Rotation reminders | Daily 07:00 | Remind assignees of rotation chores due in the next 24 hours | F21 |
 | Chore deadlines | Hourly | Remind assignees, and tell the owner when a chore is overdue | F20, F22 |
-| Event reminders | Every 5 min | Notify participants before an event starts | F10 |
+| Event reminders | Every minute | Notify participants before an event starts | F10 |
 | Close polls | Every minute | Close polls whose deadline has passed and push results | F9 |
 | Expire invites and requests | Hourly | Mark expired invites and stale join, absence and chore swap requests as `EXPIRED` | F3, F5, chore swaps |
 | Monthly reconciliation | 1st of the month, 00:30 | Save a `PERIOD` settlement snapshot of every room's balances and suggested transfers | F16 |
