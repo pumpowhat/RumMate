@@ -86,6 +86,9 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.group6.roommate.R
 import com.group6.roommate.core.util.formatVnd
+import com.group6.roommate.feature.admin.ReportSheet
+import com.group6.roommate.feature.admin.ReportSubject
+import com.group6.roommate.feature.admin.ReportTarget
 import com.group6.roommate.ui.components.MemberAvatar
 import com.group6.roommate.ui.navigation.RmRoutes
 import com.group6.roommate.ui.theme.ButtonBlue
@@ -113,6 +116,7 @@ internal fun ChatScreen(roomId: String, open: (RmRoutes.Feature) -> Unit, model:
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
     var selectedMessageId by rememberSaveable(roomId) { mutableStateOf<String?>(null) }
+    var reportedMessageId by rememberSaveable(roomId) { mutableStateOf<String?>(null) }
     var viewingPhotoId by rememberSaveable(roomId) { mutableStateOf<String?>(null) }
     val photoSizes = remember(roomId) { mutableStateMapOf<String, Pair<Int, Int>>() }
     var jumpingToPin by remember(roomId) { mutableStateOf(false) }
@@ -301,6 +305,17 @@ internal fun ChatScreen(roomId: String, open: (RmRoutes.Feature) -> Unit, model:
             dismiss = { selectedMessageId = null },
             react = { emoji -> model.react(message.id, emoji) },
             pin = { model.pin(message.id) },
+            report = { reportedMessageId = message.id }.takeIf { !message.isMine && message.sender != null },
+        )
+    }
+
+    reportedMessageId?.let { id ->
+        // Kept while the form is open, even if the message is deleted meanwhile.
+        val text = remember(id) { state.messages.find { it.id == id }?.content }
+        ReportSheet(
+            roomId = roomId,
+            subject = ReportSubject(ReportTarget.Message, id, text ?: stringResource(R.string.report_photo_message)),
+            onDismiss = { reportedMessageId = null },
         )
     }
 
@@ -478,6 +493,7 @@ private fun ChatActions(
     dismiss: () -> Unit,
     react: (String) -> Unit,
     pin: () -> Unit,
+    report: (() -> Unit)?,
 ) {
     ModalBottomSheet(onDismissRequest = dismiss) {
         Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
@@ -499,6 +515,11 @@ private fun ChatActions(
             if (canPin) {
                 TextButton(onClick = { dismiss(); pin() }) {
                     Text(stringResource(if (message.pin == null) R.string.chat_pin else R.string.chat_unpin))
+                }
+            }
+            if (report != null) {
+                TextButton(onClick = { dismiss(); report() }) {
+                    Text(stringResource(R.string.report_action), color = MaterialTheme.colorScheme.error)
                 }
             }
         }
