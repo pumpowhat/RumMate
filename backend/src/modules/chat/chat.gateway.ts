@@ -46,6 +46,7 @@ interface ChatEvents {
   }) => void;
   'message:read': (change: { roomId: string; reader: ChatReaderDto }) => void;
   'chore:changed': (change: { roomId: string; choreId: string }) => void;
+  'event:changed': (change: { roomId: string; eventId: string }) => void;
   'shopping:changed': (change: { roomId: string; itemId: string }) => void;
   'fund:changed': (change: { roomId: string }) => void;
   'payment:status': (change: {

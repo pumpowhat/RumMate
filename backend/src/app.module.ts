@@ -13,6 +13,7 @@ import { AuthModule } from './modules/auth/auth.module.js';
 import { BalancesModule } from './modules/balances/balances.module.js';
 import { ChatModule } from './modules/chat/chat.module.js';
 import { ChoresModule } from './modules/chores/chores.module.js';
+import { EventsModule } from './modules/events/events.module.js';
 import { ExpensesModule } from './modules/expenses/expenses.module.js';
 import { FileSigningModule } from './modules/files/file-signing.module.js';
 import { FilesModule } from './modules/files/files.module.js';
@@ -50,6 +51,7 @@ import { UtilitiesModule } from './modules/utilities/utilities.module.js';
     ChatModule,
     ChoresModule,
     AnnouncementsModule,
+    EventsModule,
     IssuesModule,
     PollsModule,
     PaymentsModule,
