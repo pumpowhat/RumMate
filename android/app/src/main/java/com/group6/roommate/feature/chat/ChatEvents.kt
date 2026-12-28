@@ -40,6 +40,9 @@ internal sealed interface ChatEvent {
     data class ChoreChanged(val roomId: String, val choreId: String) : ChatEvent
 
     @Serializable
+    data class EventChanged(val roomId: String, val eventId: String) : ChatEvent
+
+    @Serializable
     data class ShoppingChanged(val roomId: String, val itemId: String) : ChatEvent
 
     @Serializable
@@ -118,8 +121,8 @@ internal fun ChatState.applyEvent(event: ChatEvent): ChatState = when (event) {
             }
         })
     }
-    ChatEvent.Joined, is ChatEvent.Disconnected, is ChatEvent.ChoreChanged, is ChatEvent.ShoppingChanged,
-    is ChatEvent.FundChanged, is ChatEvent.PaymentChanged, is ChatEvent.NotificationNew -> this
+    ChatEvent.Joined, is ChatEvent.Disconnected, is ChatEvent.ChoreChanged, is ChatEvent.EventChanged,
+    is ChatEvent.ShoppingChanged, is ChatEvent.FundChanged, is ChatEvent.PaymentChanged, is ChatEvent.NotificationNew -> this
 }
 
 internal fun chatEvents(url: HttpUrl, roomId: String, token: String, json: Json): Flow<ChatEvent> = callbackFlow {
@@ -180,6 +183,7 @@ internal fun chatEvents(url: HttpUrl, roomId: String, token: String, json: Json)
     event("poll:updated") { json.decodeFromString<ChatEvent.PollUpdated>(it).takeIf { it.roomId == roomId } }
     event("expense:created") { json.decodeFromString<ChatEvent.ExpenseCreated>(it).takeIf { it.roomId == roomId } }
     event("chore:changed") { json.decodeFromString<ChatEvent.ChoreChanged>(it).takeIf { it.roomId == roomId } }
+    event("event:changed") { json.decodeFromString<ChatEvent.EventChanged>(it).takeIf { it.roomId == roomId } }
     event("shopping:changed") { json.decodeFromString<ChatEvent.ShoppingChanged>(it).takeIf { it.roomId == roomId } }
     event("fund:changed") { json.decodeFromString<ChatEvent.FundChanged>(it).takeIf { it.roomId == roomId } }
     event("payment:status") { json.decodeFromString<ChatEvent.PaymentChanged>(it).takeIf { it.roomId == roomId } }

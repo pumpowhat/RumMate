@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="board_events">Sự kiện</string>
+    <string name="nav_new_event">Tạo sự kiện</string>
+    <string name="nav_edit_event">Sửa sự kiện</string>
+    <string name="nav_event_detail">Chi tiết sự kiện</string>
+
+    <string name="event_create">Tạo sự kiện</string>
+    <string name="event_month_title">Tháng %1$d, %2$d</string>
+    <string name="event_today">Hôm nay %1$s</string>
+    <string name="event_previous_month">Tháng trước</string>
+    <string name="event_next_month">Tháng sau</string>
+    <string name="event_day_description">Ngày %1$d, %2$d sự kiện</string>
+    <string name="event_empty_day">Chưa có sự kiện nào</string>
+    <string name="event_participants_count">%1$d người tham gia</string>
+    <string name="event_join">Tham gia</string>
+    <string name="event_joined">Đã tham gia</string>
+    <string name="event_leave">Bỏ tham gia</string>
+    <string name="event_retry">Thử lại</string>
+    <string name="event_load_failed">Không tải được lịch sự kiện</string>
+    <string name="event_gone">Sự kiện này không còn nữa</string>
+
+    <string name="event_form_title">Tên sự kiện</string>
+    <string name="event_form_title_placeholder">Ví dụ: Họp phòng cuối tháng</string>
+    <string name="event_form_location">Địa điểm (tuỳ chọn)</string>
+    <string name="event_form_location_placeholder">Ví dụ: Phòng khách</string>
+    <string name="event_form_description">Mô tả (tuỳ chọn)</string>
+    <string name="event_form_description_placeholder">Ghi chú thêm cho cả phòng…</string>
+    <string name="event_form_start">Bắt đầu</string>
+    <string name="event_form_has_end">Có giờ kết thúc</string>
+    <string name="event_form_end">Kết thúc</string>
+    <string name="event_form_end_error">Giờ kết thúc phải sau giờ bắt đầu</string>
+    <string name="event_form_pick_date">Chọn ngày</string>
+    <string name="event_form_pick_time">Chọn giờ</string>
+    <string name="event_form_confirm">Xong</string>
+    <string name="event_form_cancel">Huỷ</string>
+    <string name="event_form_reminder">Nhắc trước giờ diễn ra</string>
+    <string name="event_remind_none">Không nhắc</string>
+    <string name="event_remind_15m">15 phút</string>
+    <string name="event_remind_30m">30 phút</string>
+    <string name="event_remind_1h">1 giờ</string>
+    <string name="event_remind_1d">1 ngày</string>
+    <string name="event_remind_custom">Tuỳ chỉnh</string>
+    <string name="event_remind_custom_label">Số phút nhắc trước</string>
+    <string name="event_remind_custom_placeholder">Ví dụ: 45</string>
+    <string name="event_remind_custom_error">Nhập số phút từ 1 đến 43200</string>
+    <string name="event_form_participants">Người tham gia</string>
+    <string name="event_form_you_suffix">%1$s (Bạn)</string>
+    <string name="event_form_members_empty">Không có thành viên nào trong phòng</string>
+    <string name="event_form_save">Lưu</string>
+
+    <string name="event_detail_time">Thời gian</string>
+    <string name="event_detail_location">Địa điểm</string>
+    <string name="event_detail_reminder">Nhắc lịch</string>
+    <string name="event_detail_reminder_minutes">Nhắc trước %1$d phút</string>
+    <string name="event_detail_reminder_hours">Nhắc trước %1$d giờ</string>
+    <string name="event_detail_reminder_days">Nhắc trước %1$d ngày</string>
+    <string name="event_detail_creator">Người tạo</string>
+    <string name="event_detail_description">Mô tả</string>
+    <string name="event_detail_participants_heading">NGƯỜI THAM GIA (%1$d)</string>
+    <string name="event_detail_no_participants">Chưa có ai tham gia sự kiện này.</string>
+    <string name="event_edit">Sửa</string>
+    <string name="event_delete">Xoá</string>
+    <string name="event_delete_confirm_title">Xoá sự kiện này?</string>
+    <string name="event_delete_confirm_message">Sự kiện sẽ bị xoá khỏi lịch chung của phòng và không thể khôi phục.</string>
+
+    <string name="event_error_forbidden">Chỉ người tạo hoặc chủ phòng mới có thể thực hiện thao tác này.</string>
+    <string name="event_error_invalid_participants">Một thành viên được chọn không còn trong phòng.</string>
+    <string name="event_error_invalid_input">Thông tin sự kiện chưa hợp lệ, vui lòng kiểm tra lại.</string>
+    <string name="event_error_offline">Không kết nối được máy chủ, thử lại sau.</string>
+    <string name="event_error_generic">Thao tác chưa thành công, thử lại sau.</string>
+</resources>
