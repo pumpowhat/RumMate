@@ -286,3 +286,11 @@ Endpoints live under `/api/v1/rooms/:roomId/events` and require active room memb
 | `DELETE /:id/join` | `200`. Idempotently removes the caller from the event and returns the updated detail. |
 
 A scheduled job runs every minute, atomically stamps `event_participants.reminded_at` for active participants of upcoming events (`startsAt > now` and `startsAt - remindBeforeMin <= now`), and delivers `event.reminder` with `data.eventId`. When a member is removed from the room, they are removed from upcoming events while past events retain their participant history.
+
+## Reports (F19)
+
+Every active room member can read financial reports (`403` for non-members or departed members). All totals are computed directly from live `expenses` and `expense_splits` (`deleted_at IS NULL`); shared fund transactions (F18) and member debt payments (F17) are excluded. PDF and CSV exports happen client-side on Android.
+
+| Route under `/api/v1` | Behavior |
+| --- | --- |
+| `GET /rooms/:roomId/reports/summary?period=WEEK\|MONTH\|YEAR&date=YYYY-MM-DD` | Returns the spending summary for the `Asia/Ho_Chi_Minh` period containing `date` (`period` defaults to `MONTH`, `date` defaults to today; invalid values return `400`). Weeks run Monday through Sunday. Returns `{ period, from, to, total, previousTotal, changePercent, byCategory, byMember, trend }`. `changePercent` is the rounded integer delta vs `previousTotal`, or `null` when `previousTotal` is `0`. `byCategory` lists categories with `amount > 0`, largest first. `byMember` lists `{ member: { memberId, displayName, avatarUrl, active }, paid, share }` for every active member plus any departed member (`active: false`) who paid or shared an expense in the period. `trend` lists `{ from, to, total }` for the 6 weeks or 6 months ending at the period, or the 4 quarters (`Q1`–`Q4`) of the year. The sums of `byCategory.amount`, `byMember.paid` and `byMember.share` each equal `total`. |
