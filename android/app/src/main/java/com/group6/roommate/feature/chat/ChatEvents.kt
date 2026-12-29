@@ -51,6 +51,10 @@ internal sealed interface ChatEvent {
     @Serializable
     data class PaymentChanged(val roomId: String, val paymentId: String) : ChatEvent
 
+    /** A request that needs an approval changed, e.g. to leave the room. */
+    @Serializable
+    data class RequestChanged(val roomId: String, val kind: String, val requestId: String) : ChatEvent
+
     @Serializable
     data class PollUpdated(
         val roomId: String,
@@ -122,7 +126,8 @@ internal fun ChatState.applyEvent(event: ChatEvent): ChatState = when (event) {
         })
     }
     ChatEvent.Joined, is ChatEvent.Disconnected, is ChatEvent.ChoreChanged, is ChatEvent.EventChanged,
-    is ChatEvent.ShoppingChanged, is ChatEvent.FundChanged, is ChatEvent.PaymentChanged, is ChatEvent.NotificationNew -> this
+    is ChatEvent.ShoppingChanged, is ChatEvent.FundChanged, is ChatEvent.PaymentChanged,
+    is ChatEvent.RequestChanged, is ChatEvent.NotificationNew -> this
 }
 
 internal fun chatEvents(url: HttpUrl, roomId: String, token: String, json: Json): Flow<ChatEvent> = callbackFlow {
@@ -174,6 +179,10 @@ internal fun chatEvents(url: HttpUrl, roomId: String, token: String, json: Json)
     socket.on(Socket.EVENT_DISCONNECT) { args ->
         disconnected(refreshToken = args.firstOrNull() == "io server disconnect")
     }
+    // The user left or was removed: the same as being turned away when joining.
+    socket.on("room:removed") { args ->
+        if ((args.firstOrNull() as? JSONObject)?.optString("roomId") == roomId) disconnected(forbidden = true)
+    }
     event("message:new") {
         json.decodeFromString<ChatMessage>(it).takeIf { message -> message.roomId == roomId }?.let(ChatEvent::NewMessage)
     }
@@ -187,6 +196,7 @@ internal fun chatEvents(url: HttpUrl, roomId: String, token: String, json: Json)
     event("shopping:changed") { json.decodeFromString<ChatEvent.ShoppingChanged>(it).takeIf { it.roomId == roomId } }
     event("fund:changed") { json.decodeFromString<ChatEvent.FundChanged>(it).takeIf { it.roomId == roomId } }
     event("payment:status") { json.decodeFromString<ChatEvent.PaymentChanged>(it).takeIf { it.roomId == roomId } }
+    event("request:status") { json.decodeFromString<ChatEvent.RequestChanged>(it).takeIf { it.roomId == roomId } }
     event("notification:new") { json.decodeFromString<ChatEvent.NotificationNew>(it).takeIf { it.roomId == roomId } }
     socket.connect()
     awaitClose {

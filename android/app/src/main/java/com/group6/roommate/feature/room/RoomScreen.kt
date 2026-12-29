@@ -48,6 +48,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.group6.roommate.R
 import com.group6.roommate.core.network.ApiResult
 import com.group6.roommate.core.preferences.ThemeMode
+import com.group6.roommate.feature.leave.LeaveReviewsRow
 import com.group6.roommate.feature.profile.ProfileViewModel
 import com.group6.roommate.ui.components.RmButton
 import com.group6.roommate.ui.components.RmButtonVariant
@@ -106,6 +107,7 @@ internal fun RoomScreen(
         if (rooms != null) {
             RoomManagement(rooms, roomId, canManage, onNameChanged, onArchived)
             Spacer(Modifier.height(16.dp))
+            LeaveReviewsRow(roomId, onOpen = { open(RmRoutes.LeaveRequests) })
         }
         RoomSettings(themeMode, onThemeModeChange, open)
     }

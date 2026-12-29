@@ -83,4 +83,6 @@ internal object RmRoutes {
     @Serializable data object MemberPermissions : Feature
     @Serializable data object StayCalendar : Feature
     @Serializable data object LeaveRoom : Feature
+    /** The people waiting for this user to let them leave. */
+    @Serializable data object LeaveRequests : Feature
 }
