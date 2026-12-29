@@ -138,7 +138,8 @@ export class ChoresService {
         input.assigneeMemberId?.toLowerCase() ?? input.assigneeMemberId;
       const reassigned =
         assignee !== undefined && assignee !== current.assigneeMemberId;
-      if (current.rotationId && reassigned) {
+      // A turn nobody holds, e.g. because its member left, can be given to someone.
+      if (current.rotationId && current.assigneeMemberId && reassigned) {
         throw new ConflictException('Cannot reassign a rotated chore');
       }
       if (reassigned && assignee)

@@ -4,7 +4,12 @@ import { ChatGateway } from './chat.gateway.js';
 const roomId = '7f1c2a3e-1d2b-4c5d-8e9f-0a1b2c3d4e5f';
 
 function setUp(query: () => Promise<{ userId: string }[]>) {
-  const socket = { id: 's1', data: { userId: 'u1' }, leave: vi.fn() };
+  const socket = {
+    id: 's1',
+    data: { userId: 'u1' },
+    emit: vi.fn(),
+    leave: vi.fn(),
+  };
   const subscribers = new Set([socket.id]);
   const emit = vi.fn();
   const namespace = {
@@ -70,13 +75,14 @@ describe('ChatGateway.publish', () => {
     expect(namespace.to).toHaveBeenCalledOnce();
   });
 
-  it('removes former members from the topic before sending', async () => {
+  it('tells former members and removes them from the topic before sending', async () => {
     const { gateway, emit, socket, flush } = setUp(() => Promise.resolve([]));
     gateway.publish('message:read', {
       roomId,
       reader: { memberId: 'm1' },
     } as never);
     await flush();
+    expect(socket.emit).toHaveBeenCalledWith('room:removed', { roomId });
     expect(socket.leave).toHaveBeenCalledWith(`chat:${roomId}`);
     expect(emit).not.toHaveBeenCalled();
   });
