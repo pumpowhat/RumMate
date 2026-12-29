@@ -225,7 +225,7 @@ private fun AssigneePicker(
     val avatarUrl = draft.source?.assignee?.takeIf { it.id == draft.assigneeId }?.avatarUrl
     val hasAssignee = draft.assigneeId != null
     val secondary = RoomMateTheme.colors.textSecondary
-    val enabled = !busy && draft.source?.rotationId == null
+    val enabled = !busy && draft.canPickAssignee
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(Modifier.fillMaxWidth()) {
@@ -277,7 +277,7 @@ private fun AssigneePicker(
                 }
             }
         }
-        if (draft.source?.rotationId != null) {
+        if (!draft.canPickAssignee) {
             Text(stringResource(R.string.chore_fixed_assignee), color = secondary, style = MaterialTheme.typography.bodySmall)
         }
     }

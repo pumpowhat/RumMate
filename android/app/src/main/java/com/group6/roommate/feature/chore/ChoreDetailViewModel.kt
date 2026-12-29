@@ -16,6 +16,7 @@ import java.io.IOException
 import java.time.Instant
 import java.time.ZoneId
 import javax.inject.Inject
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -75,6 +76,7 @@ internal class ChoreDetailViewModel @Inject constructor(
 
     private var roomId: String? = null
     private var choreId: String? = null
+    private var uploadJob: Job? = null
 
     fun open(room: String, chore: String) {
         if (roomId == room && choreId == chore) {
@@ -164,7 +166,9 @@ internal class ChoreDetailViewModel @Inject constructor(
         }
     }
 
+    /** Starts a new submission; a photo still uploading for the last one must not end up in it. */
     fun prepareSubmitSheet() {
+        uploadJob?.cancel()
         mutable.update {
             it.copy(
                 selectedPhotoUri = null,
@@ -177,6 +181,7 @@ internal class ChoreDetailViewModel @Inject constructor(
 
     fun selectAndUploadPhoto(resolver: ContentResolver, uri: Uri) {
         val room = roomId ?: return
+        uploadJob?.cancel()
         mutable.update {
             it.copy(
                 selectedPhotoUri = uri.toString(),
@@ -185,7 +190,7 @@ internal class ChoreDetailViewModel @Inject constructor(
                 uploadError = false,
             )
         }
-        viewModelScope.launch {
+        uploadJob = viewModelScope.launch {
             val bytes = try {
                 readChatPhoto(resolver, uri)
             } catch (_: IOException) {

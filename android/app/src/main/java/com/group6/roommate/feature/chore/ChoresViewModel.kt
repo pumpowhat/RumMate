@@ -35,6 +35,9 @@ internal data class ChoreDraft(
 ) {
     val valid: Boolean get() = title.isNotBlank() && date != null && time != null
 
+    /** A rotation fixes who does a turn; one nobody holds (its member left) can be given to someone. */
+    val canPickAssignee: Boolean get() = source?.rotationId == null || source.assignee == null
+
     fun input(now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()): ChoreInput? {
         val day = date ?: return null
         val clock = time ?: return null
