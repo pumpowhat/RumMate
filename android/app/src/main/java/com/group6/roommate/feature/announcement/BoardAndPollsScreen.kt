@@ -46,6 +46,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.group6.roommate.R
+import com.group6.roommate.feature.admin.ReportSheet
+import com.group6.roommate.feature.admin.ReportSubject
+import com.group6.roommate.feature.admin.ReportTarget
 import com.group6.roommate.ui.components.RmCard
 import com.group6.roommate.ui.components.RmSegmented
 import com.group6.roommate.ui.theme.RoomMateTheme
@@ -66,6 +69,7 @@ internal fun BoardAndPollsScreen(
     val state by model.state.collectAsState()
     var tab by rememberSaveable(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 2)) }
     var deletion by rememberSaveable { mutableStateOf<String?>(null) }
+    var reportedId by rememberSaveable { mutableStateOf<String?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val message = state.notice?.let { stringResource(it.label()) }
 
@@ -118,7 +122,7 @@ internal fun BoardAndPollsScreen(
                     onRefresh = { if (!state.busy) model.refresh() },
                     modifier = Modifier.weight(1f),
                 ) {
-                    AnnouncementFeed(state, model) { deletion = it }
+                    AnnouncementFeed(state, model, onReport = { reportedId = it }) { deletion = it }
                 }
                 1 -> pollsTab()
                 else -> eventsTab()
@@ -134,6 +138,11 @@ internal fun BoardAndPollsScreen(
         draft != null -> AnnouncementEditor(draft, state.draftError, state.busy, model)
         readers != null -> AnnouncementReaders(readers, { model.readers(readers.postId) }, model::dismissReaders)
         detail != null -> AnnouncementDetail(detail, model::photoUrl, { model.readers(detail.id) }, model::dismissDetail)
+    }
+    reportedId?.let { id ->
+        // Kept while the form is open, even if the post is deleted meanwhile.
+        val text = remember(id) { state.items.find { it.id == id }?.let { it.title ?: it.body }.orEmpty() }
+        ReportSheet(roomId, ReportSubject(ReportTarget.Announcement, id, text), onDismiss = { reportedId = null })
     }
     deletion?.let { id ->
         AlertDialog(
@@ -161,6 +170,7 @@ internal fun BoardAndPollsScreen(
 private fun AnnouncementFeed(
     state: AnnouncementsState,
     model: AnnouncementsViewModel,
+    onReport: (String) -> Unit,
     onDelete: (String) -> Unit,
 ) {
     LazyColumn(
@@ -186,6 +196,7 @@ private fun AnnouncementFeed(
                 onReaders = { model.readers(post.id) },
                 onEdit = { model.edit(post) },
                 onPin = { model.setPinned(post) },
+                onReport = { onReport(post.id) },
                 onDelete = { onDelete(post.id) },
             )
         }
@@ -215,6 +226,7 @@ private fun AnnouncementCard(
     onReaders: () -> Unit,
     onEdit: () -> Unit,
     onPin: () -> Unit,
+    onReport: () -> Unit,
     onDelete: () -> Unit,
 ) {
     RmCard(Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
@@ -241,9 +253,7 @@ private fun AnnouncementCard(
                     )
                 }
             }
-            if (post.canEdit || post.canDelete || post.canPin) {
-                AnnouncementMenu(post, busy, onEdit, onPin, onDelete)
-            }
+            AnnouncementMenu(post, busy, onEdit, onPin, onReport, onDelete)
         }
         post.title?.let {
             Text(it, Modifier.padding(top = 10.dp), style = MaterialTheme.typography.titleMedium)
@@ -268,6 +278,7 @@ private fun AnnouncementMenu(
     busy: Boolean,
     onEdit: () -> Unit,
     onPin: () -> Unit,
+    onReport: () -> Unit,
     onDelete: () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
@@ -282,6 +293,10 @@ private fun AnnouncementMenu(
             if (post.canPin) {
                 val label = if (post.pinnedAt == null) R.string.announcement_pin else R.string.announcement_unpin
                 DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = { open = false; onPin() })
+            }
+            // Only the author can edit, so this is someone else's post.
+            if (!post.canEdit) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.report_action)) }, onClick = { open = false; onReport() })
             }
             if (post.canDelete) {
                 DropdownMenuItem(

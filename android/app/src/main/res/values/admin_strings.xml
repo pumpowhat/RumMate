@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Reporting, for every member -->
+    <string name="report_action">Báo cáo vi phạm</string>
+    <string name="report_title">Báo cáo cho quản trị viên</string>
+    <string name="report_about">Bạn muốn báo cáo ai?</string>
+    <string name="report_whole_room">Cả phòng này</string>
+    <string name="report_reason">Lý do</string>
+    <string name="report_reason_spam">Spam, quảng cáo</string>
+    <string name="report_reason_harassment">Quấy rối, xúc phạm</string>
+    <string name="report_reason_inappropriate">Nội dung không phù hợp</string>
+    <string name="report_reason_scam">Lừa đảo</string>
+    <string name="report_reason_other">Lý do khác</string>
+    <string name="report_detail">Mô tả thêm (không bắt buộc)</string>
+    <string name="report_detail_required">Mô tả</string>
+    <string name="report_detail_missing">Hãy mô tả vấn đề.</string>
+    <string name="report_send">Gửi báo cáo</string>
+    <string name="report_sent">Đã gửi báo cáo</string>
+    <string name="report_sent_text">Quản trị viên sẽ xem xét. Các thành viên trong phòng không biết bạn đã báo cáo.</string>
+    <string name="report_close">Đóng</string>
+    <string name="report_members_failed">Không tải được danh sách thành viên. Bạn vẫn có thể báo cáo cả phòng.</string>
+    <string name="report_error_again">Bạn đã báo cáo rồi. Quản trị viên đang xem xét.</string>
+    <string name="report_target_message">Tin nhắn</string>
+    <string name="report_target_announcement">Thông báo</string>
+    <string name="report_target_user">Thành viên</string>
+    <string name="report_target_room">Phòng</string>
+    <string name="report_photo_message">Ảnh</string>
+
+    <!-- Administrators -->
+    <string name="nav_admin">Quản trị hệ thống</string>
+    <string name="admin_entry_hint">Tài khoản, báo cáo vi phạm, thống kê</string>
+    <string name="admin_tab_stats">Tổng quan</string>
+    <string name="admin_tab_users">Tài khoản</string>
+    <string name="admin_tab_reports">Báo cáo</string>
+    <string name="admin_stat_users">Người dùng</string>
+    <string name="admin_stat_users_sub">%1$s mới trong 30 ngày</string>
+    <string name="admin_stat_rooms">Phòng đang dùng</string>
+    <string name="admin_stat_rooms_sub">%1$s đã lưu trữ</string>
+    <string name="admin_stat_expenses">Khoản chi</string>
+    <string name="admin_stat_payments">Thanh toán đã xác nhận</string>
+    <string name="admin_stat_fund">Giao dịch quỹ</string>
+    <string name="admin_stat_reports">Báo cáo chờ xử lý</string>
+    <string name="admin_stat_reports_sub">%1$s tài khoản đang bị khóa</string>
+    <string name="admin_search">Tìm tài khoản</string>
+    <string name="admin_search_hint">Tên hoặc email</string>
+    <string name="admin_users_empty">Không tìm thấy tài khoản nào.</string>
+    <string name="admin_user_rooms">Đang ở %1$d phòng</string>
+    <string name="admin_user_joined">Tham gia %1$s</string>
+    <string name="admin_user_admin">Quản trị viên</string>
+    <string name="admin_user_locked">Đã khóa</string>
+    <string name="admin_lock">Khóa</string>
+    <string name="admin_unlock">Mở khóa</string>
+    <string name="admin_lock_title">Khóa tài khoản %1$s?</string>
+    <string name="admin_lock_text">Người này bị đăng xuất và không đăng nhập lại được. Phòng họ làm chủ sẽ chuyển cho thành viên ở lâu nhất.</string>
+    <string name="admin_lock_reason">Lý do (không bắt buộc)</string>
+    <string name="admin_unlock_title">Mở khóa tài khoản %1$s?</string>
+    <string name="admin_unlock_text">Người này đăng nhập lại được. Quyền chủ phòng đã chuyển đi không tự trở về.</string>
+    <string name="admin_locked_done">Đã khóa tài khoản %1$s.</string>
+    <string name="admin_unlocked_done">Đã mở khóa tài khoản %1$s.</string>
+    <string name="admin_reports_open">Chờ xử lý</string>
+    <string name="admin_reports_all">Tất cả</string>
+    <string name="admin_reports_empty">Không có báo cáo nào.</string>
+    <string name="admin_report_by">%1$s báo cáo lúc %2$s</string>
+    <string name="admin_report_room">Phòng: %1$s</string>
+    <string name="admin_report_photo">Ảnh bị báo cáo</string>
+    <string name="admin_report_hidden">Nội dung đã bị ẩn hoặc xóa</string>
+    <string name="admin_decide_hide">Ẩn nội dung</string>
+    <string name="admin_decide_hide_text">Nội dung biến mất khỏi phòng với tất cả thành viên. Bạn không thể hoàn tác.</string>
+    <string name="admin_decide_lock">Khóa tài khoản</string>
+    <string name="admin_decide_lock_text">%1$s bị đăng xuất và không đăng nhập lại được. Phòng họ làm chủ sẽ chuyển cho thành viên ở lâu nhất.</string>
+    <string name="admin_decide_resolve">Đánh dấu đã xử lý</string>
+    <string name="admin_decide_resolve_text">Đóng báo cáo và không ẩn hay khóa gì.</string>
+    <string name="admin_decide_dismiss">Bỏ qua báo cáo</string>
+    <string name="admin_decide_dismiss_text">Đóng báo cáo vì nội dung không vi phạm.</string>
+    <string name="admin_decided_done">Đã đóng báo cáo.</string>
+    <string name="admin_note">Ghi chú (không bắt buộc)</string>
+    <string name="admin_confirm">Xác nhận</string>
+    <string name="admin_back">Quay lại</string>
+    <string name="admin_more">Xem thêm</string>
+    <string name="admin_retry">Thử lại</string>
+    <string name="admin_outcome_dismissed">Đã bỏ qua</string>
+    <string name="admin_outcome_hidden">Đã ẩn nội dung</string>
+    <string name="admin_outcome_locked">Đã khóa tài khoản</string>
+    <string name="admin_outcome_resolved">Đã xử lý</string>
+
+    <!-- Errors -->
+    <string name="admin_error_network">Không có kết nối. Kiểm tra mạng rồi thử lại.</string>
+    <string name="admin_error_forbidden">Bạn không có quyền làm việc này.</string>
+    <string name="admin_error_not_found">Không tìm thấy. Có thể nội dung đã bị xóa.</string>
+    <string name="admin_error_conflict">Thông tin vừa thay đổi. Hãy tải lại.</string>
+    <string name="admin_error_lock">Không thể khóa tài khoản quản trị viên.</string>
+    <string name="admin_error_report">Báo cáo đã được đóng, hoặc tài khoản này không khóa được.</string>
+    <string name="admin_error_generic">Có lỗi xảy ra. Vui lòng thử lại.</string>
+</resources>

@@ -83,4 +83,4 @@ Already in the code and kept, outside the core lessons: the token refresh in `co
 | F22 Chore completion | Khang | Proof photo upload, approve or ask to redo, on-time rate per member |
 | F23 Shopping | Khang | Checklist, claim item, mark bought with price, "create expense" opens F12 prefilled |
 | F24 Inventory | Nhật | `TabRow` with two tabs (consumables, assets), low-stock badge, use/restock actions, edit only with permission |
-| F25 Admin | Nghĩa | User search `TextField`, lock/unlock `AlertDialog`, reported content queue, stats cards |
+| F25 Admin | Nghĩa | Done: opened from the profile of an administrator; user search `TextField`, lock/unlock `AlertDialog`, reported content queue, stats cards; every member reports a message, a post, a member or the room from a `ModalBottomSheet` |

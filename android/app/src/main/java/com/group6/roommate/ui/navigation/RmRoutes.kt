@@ -15,6 +15,8 @@ internal object RmRoutes {
     @Serializable data object Profile
     @Serializable data object EditProfile
     @Serializable data object ProfileBankAccount
+    /** F25, for system administrators only. */
+    @Serializable data object Admin
     /** The room shell. Every room API lives under `/rooms/{roomId}`. */
     @Serializable data class Main(val roomId: String, val roomName: String, val canManage: Boolean = false)
 
