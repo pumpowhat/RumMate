@@ -298,6 +298,8 @@ Endpoints extend `/api/v1/rooms/:roomId/chores` and require active room membersh
 | `GET /:id/submissions` | Returns submission history newest first (`submittedAt DESC, id DESC`). |
 | `POST /:id/submissions` | `201`. Assignee only (`403` otherwise) while chore is `TODO` (`409` otherwise). Accepts `{ photoFileId, note? }` (`400` if missing/invalid UUID, `422` if not a same-room image). Owner submitting their own chore is auto-approved (`status: APPROVED`, `choreStatus: DONE`). Otherwise sets `choreStatus: SUBMITTED` and notifies reviewers (`chore.submitted`). |
 | `POST /:id/submissions/:submissionId/approve` | `200`. Owner or `chore.assign`, never self-review (`403`). Serialized with row locks (`409` if already processed). Moves submission to `APPROVED`, chore to `DONE`, and notifies the submitter (`chore.approved`). |
-| `POST /:id/submissions/:submissionId/redo` | `200`. Same review permissions and locks as approve. Requires non-blank `{ reviewNote }` (`400`). Moves submission to `REJECTED`, chore back to `TODO`, keeps full history, and notifies the submitter (`chore.redo`). |
+| `POST /:id/submissions/:submissionId/redo` | `200`. Same review permissions and locks as approve. Requires non-blank `{ reviewNote }` (`400`). Moves submission to `REJECTED`, chore back to `TODO`, keeps full history, and notifies the submitter (`chore.redo`). If the submitter is no longer in the room, the chore becomes unassigned instead. |
+
+Changing or deleting a rotation, or a member leaving it, keeps an upcoming turn that already has a submission. `PATCH /:id` can assign a rotated chore only while nobody holds it (`409` otherwise).
 
 All chore notifications carry `data.choreId` so tapping a notification opens that chore directly.

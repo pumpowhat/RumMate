@@ -338,8 +338,8 @@ export class ChoreSubmissionsService {
     submissionId: string,
     dto: RedoChoreSubmissionDto,
   ): Promise<ChoreSubmissionDto> {
-    const { choreTitle, submitterId } = await this.db.transaction(
-      async (tx) => {
+    const { choreTitle, submitterId, submitterActive } =
+      await this.db.transaction(async (tx) => {
         const current = await this.lockActiveMember(tx, actor);
         if (!hasChoreReviewPermission(current)) {
           throw new ForbiddenException(
@@ -370,27 +370,38 @@ export class ChoreSubmissionsService {
           })
           .where(eq(choreSubmissions.id, sub.id));
 
+        // Someone who left cannot redo it, so the chore waits for a new assignee.
+        const [submitter] = await tx
+          .select({ status: roomMembers.status })
+          .from(roomMembers)
+          .where(eq(roomMembers.id, sub.submittedByMemberId));
+        const submitterActive = submitter?.status === 'ACTIVE';
         await tx
           .update(chores)
-          .set({ status: 'TODO' })
+          .set({
+            status: 'TODO',
+            assigneeMemberId: submitterActive ? undefined : null,
+          })
           .where(eq(chores.id, chore.id));
 
         return {
           choreTitle: chore.title,
           submitterId: sub.submittedByMemberId,
+          submitterActive,
         };
-      },
-    );
+      });
 
     this.events.publish('chore:changed', { roomId: actor.roomId, choreId });
-    await this.notifications.notifyMembers([submitterId], {
-      roomId: actor.roomId,
-      type: 'chore.redo',
-      title: `Cần làm lại: ${choreTitle}`,
-      body: dto.reviewNote,
-      data: { choreId, submissionId },
-      actorUserId: actor.userId,
-    });
+    if (submitterActive) {
+      await this.notifications.notifyMembers([submitterId], {
+        roomId: actor.roomId,
+        type: 'chore.redo',
+        title: `Cần làm lại: ${choreTitle}`,
+        body: dto.reviewNote,
+        data: { choreId, submissionId },
+        actorUserId: actor.userId,
+      });
+    }
 
     return this.getSubmissionById(this.db, submissionId, 'TODO');
   }

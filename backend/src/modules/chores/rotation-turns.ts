@@ -1,8 +1,9 @@
-import { and, asc, eq, gt, gte, inArray, isNull } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, inArray, isNull, notExists } from 'drizzle-orm';
 import type { Transaction } from '../../database/database.types.js';
 import {
   choreRotationMembers,
   choreRotations,
+  choreSubmissions,
   chores,
 } from '../../database/schema/household.js';
 import { roomMembers } from '../../database/schema/rooms.js';
@@ -125,7 +126,10 @@ export async function createTurns(
   return created.sort((a, b) => a.dueAt.getTime() - b.dueAt.getTime());
 }
 
-/** Removes the turns that are still ahead and not started; past ones stay. */
+/**
+ * Removes the turns that are still ahead and not started; past ones stay, and
+ * so does a turn sent back for a redo, with its submission history (F22).
+ */
 export async function clearTurns(
   tx: Transaction,
   rotationId: string,
@@ -141,6 +145,12 @@ export async function clearTurns(
         isNull(chores.deletedAt),
         gt(chores.dueAt, now),
         gte(chores.periodStart, from),
+        notExists(
+          tx
+            .select({ id: choreSubmissions.id })
+            .from(choreSubmissions)
+            .where(eq(choreSubmissions.choreId, chores.id)),
+        ),
       ),
     );
 }
