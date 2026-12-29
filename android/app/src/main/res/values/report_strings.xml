@@ -63,5 +63,6 @@
     <string name="report_doc_share_col">Phần phải chịu (VND)</string>
     <string name="report_doc_trend_header">Xu hướng các kỳ</string>
     <string name="report_doc_period_col">Kỳ</string>
+    <string name="report_doc_page">Trang %1$d/%2$d</string>
     <string name="report_doc_footer">Xuất từ RoomMate ngày %1$s · Chỉ tính khoản chi chung (F12)</string>
 </resources>

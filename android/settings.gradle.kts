@@ -19,7 +19,11 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        maven("https://jitpack.io")
+        // Only MPAndroidChart comes from JitPack, and it is not looked up anywhere else.
+        exclusiveContent {
+            forRepository { maven("https://jitpack.io") }
+            filter { includeGroup("com.github.PhilJay") }
+        }
     }
 }
 
