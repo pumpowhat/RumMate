@@ -64,7 +64,7 @@ Already in the code and kept, outside the core lessons: the token refresh in `co
 | F3 Invite and approve | Khang | Show the invite QR as an image from the server (Coil); it encodes `roommate://join?code=…`. Share the link or code with an `ACTION_SEND` Intent. `intent-filter` in `AndroidManifest.xml` + Navigation Compose `deepLinks` open the join screen. Manual code entry as a fallback. Join request list with approve/reject. No in-app scanner |
 | F4 Permissions | Khang | Permission matrix with `Switch`/`Checkbox`, remove member and transfer ownership behind `AlertDialog`, history list |
 | F5 Stay calendar | Nghĩa | Done: month grid with `LazyVerticalGrid`, absence form in a `ModalBottomSheet` with `DateRangePicker`, move-in `DatePickerDialog`, approve/reject `AlertDialog` |
-| F6 Leave room | Nghĩa | Settlement summary from the server, successor chosen with `RadioButton`, confirm `AlertDialog` |
+| F6 Leave room | Nghĩa | Done: settlement summary from the server, successor chosen with `RadioButton`, confirm `AlertDialog`; review list for the owner or the successor, refreshed by the Socket.IO `request:status` event |
 | F7 Chat | Nhật | `LazyColumn(reverseLayout = true)`; send through REST; receive `message:*` events from the Socket.IO client as a `Flow` in the repository; cache recent messages in Room; photo messages through photo pick + upload; quick actions open F12, F13 and F9 |
 | F8 Announcements | Khang | List with pin and read count, form with photo, delete `AlertDialog` |
 | F9 Polls | Nhật | Single or multiple choice with `RadioButton`/`Checkbox`, deadline `DatePicker`; results as `LinearProgressIndicator` bars (no chart library) |
@@ -83,4 +83,4 @@ Already in the code and kept, outside the core lessons: the token refresh in `co
 | F22 Chore completion | Khang | Proof photo upload, approve or ask to redo, on-time rate per member |
 | F23 Shopping | Khang | Checklist, claim item, mark bought with price, "create expense" opens F12 prefilled |
 | F24 Inventory | Nhật | `TabRow` with two tabs (consumables, assets), low-stock badge, use/restock actions, edit only with permission |
-| F25 Admin | Nghĩa | User search `TextField`, lock/unlock `AlertDialog`, reported content queue, stats cards |
+| F25 Admin | Nghĩa | Done: opened from the profile of an administrator; user search `TextField`, lock/unlock `AlertDialog`, reported content queue, stats cards; every member reports a message, a post, a member or the room from a `ModalBottomSheet` |

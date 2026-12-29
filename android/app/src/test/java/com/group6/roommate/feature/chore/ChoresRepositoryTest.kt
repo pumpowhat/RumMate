@@ -76,4 +76,14 @@ class ChoresRepositoryTest {
         val existing = json.decodeFromString<Chore>(chore)
         assertNull(draft.copy(source = existing).input(now, zone)?.dueAt)
     }
+
+    @Test
+    fun onlyAnUnheldRotationTurnCanBeGivenToSomeone() {
+        val turn = json.decodeFromString<Chore>(chore).copy(rotationId = "rot1", assignee = ChoreAssignee("m1", "An"))
+        assertTrue(ChoreDraft().canPickAssignee)
+        assertTrue(ChoreDraft(source = turn.copy(rotationId = null)).canPickAssignee)
+        assertFalse(ChoreDraft(source = turn).canPickAssignee)
+        // Picking someone in the form must not lock the picker again.
+        assertTrue(ChoreDraft(source = turn.copy(assignee = null), assigneeId = "m2").canPickAssignee)
+    }
 }

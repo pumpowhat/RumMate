@@ -61,6 +61,7 @@ import com.group6.roommate.feature.balance.BalanceDetailsScreen
 import com.group6.roommate.feature.balance.SettleUpScreen
 import com.group6.roommate.feature.charge.ChargeFormScreen
 import com.group6.roommate.feature.chat.ChatScreen
+import com.group6.roommate.feature.chore.ChoreDetailScreen
 import com.group6.roommate.feature.chore.ChoresDemo
 import com.group6.roommate.feature.chore.ChoresScreen
 import com.group6.roommate.feature.event.EventDetailScreen
@@ -70,24 +71,26 @@ import com.group6.roommate.feature.expense.ExpenseDetailScreen
 import com.group6.roommate.feature.expense.ExpenseFormScreen
 import com.group6.roommate.feature.expense.ExpensesScreen
 import com.group6.roommate.feature.fund.RecurringAndFundScreen
-import com.group6.roommate.feature.poll.PollDetailScreen
-import com.group6.roommate.feature.poll.PollFormScreen
-import com.group6.roommate.feature.poll.PollsTab
 import com.group6.roommate.feature.home.HomeScreen
+import com.group6.roommate.feature.invite.InviteScreen
 import com.group6.roommate.feature.issue.IssueDetailScreen
 import com.group6.roommate.feature.issue.IssuesScreen
 import com.group6.roommate.feature.issue.NewIssueScreen
+import com.group6.roommate.feature.leave.LeaveReviewsScreen
+import com.group6.roommate.feature.leave.LeaveRoomScreen
 import com.group6.roommate.feature.notification.NotificationCategory
 import com.group6.roommate.feature.notification.NotificationsScreen
 import com.group6.roommate.feature.notification.RoomBadges
 import com.group6.roommate.feature.notification.RoomBadgesViewModel
 import com.group6.roommate.feature.notification.count
 import com.group6.roommate.feature.notification.notificationRoute
-import com.group6.roommate.feature.invite.InviteScreen
 import com.group6.roommate.feature.payment.BankAccountScreen
 import com.group6.roommate.feature.payment.PayScreen
 import com.group6.roommate.feature.payment.PaymentDetailScreen
 import com.group6.roommate.feature.payment.PaymentsScreen
+import com.group6.roommate.feature.poll.PollDetailScreen
+import com.group6.roommate.feature.poll.PollFormScreen
+import com.group6.roommate.feature.poll.PollsTab
 import com.group6.roommate.feature.receipt.ReceiptScreen
 import com.group6.roommate.feature.report.ReportsRoute
 import com.group6.roommate.feature.room.MemberPermissionsScreen
@@ -155,7 +158,7 @@ private fun RoomTabsHost(
     rooms: RoomsRepository?,
     canManage: MutableState<Boolean>,
     onNameChanged: (String) -> Unit,
-    onArchived: () -> Unit,
+    onLeft: () -> Unit,
 ) {
     val nav = rememberNavController()
     val current by nav.currentBackStackEntryAsState()
@@ -177,7 +180,7 @@ private fun RoomTabsHost(
     if (badgesModel != null) {
         // The list lives under the Home tab; it must not mark Home items read before they are seen.
         val onList = current?.destination?.hasRoute(RmRoutes.Notifications::class) == true
-        RoomNotifications(room.roomId, badgesModel, selected?.category.takeUnless { onList }) { route ->
+        RoomNotifications(room.roomId, badgesModel, selected?.category.takeUnless { onList }, onLeft) { route ->
             if (route == RmRoutes.Chat) selectTab(Tab.Chat) else open(route)
         }
     }
@@ -345,6 +348,11 @@ private fun RoomTabsHost(
                         if (room.roomId == DEMO_ROOM_ID) ChoresDemo(open)
                         else ChoresScreen(room.roomId, open)
                     }
+                    roomPageOf<RmRoutes.ChoreDetail>(R.string.chore_detail_title, theme, back, compact = true) { route ->
+                        if (room.roomId != DEMO_ROOM_ID) {
+                            ChoreDetailScreen(room.roomId, route.choreId, onDeleted = back)
+                        }
+                    }
                     roomPage<RmRoutes.ChoreSwap>(R.string.nav_chore_swap, theme, back)
                 }
                 navigation<RmRoutes.HomeTab>(startDestination = RmRoutes.Home) {
@@ -452,7 +460,7 @@ private fun RoomTabsHost(
                 navigation<RmRoutes.RoomTab>(startDestination = RmRoutes.Room) {
                     roomPage<RmRoutes.Room>(R.string.nav_room, theme) {
                         RoomScreen(
-                            rooms, room.roomId, canManage.value, onNameChanged, onArchived,
+                            rooms, room.roomId, canManage.value, onNameChanged, onLeft,
                             open, theme.mode.value, theme::setMode,
                         )
                     }
@@ -471,7 +479,14 @@ private fun RoomTabsHost(
                     roomPage<RmRoutes.StayCalendar>(R.string.nav_stay_calendar, theme, back) {
                         StayCalendarScreen(room.roomId, isOwner = canManage.value)
                     }
-                    roomPage<RmRoutes.LeaveRoom>(R.string.nav_leave_room, theme, back)
+                    roomPage<RmRoutes.LeaveRoom>(R.string.nav_leave_room, theme, back) {
+                        if (room.roomId != DEMO_ROOM_ID) LeaveRoomScreen(room.roomId, open, onLeft)
+                    }
+                    roomPage<RmRoutes.LeaveRequests>(R.string.nav_leave_requests, theme, back) {
+                        if (room.roomId != DEMO_ROOM_ID) {
+                            LeaveReviewsScreen(room.roomId, onBecameOwner = { canManage.value = true })
+                        }
+                    }
                 }
             }
         }
@@ -487,6 +502,7 @@ private fun RoomNotifications(
     roomId: String,
     model: RoomBadgesViewModel,
     selected: NotificationCategory?,
+    onLeft: () -> Unit,
     open: (RmRoutes.Feature) -> Unit,
 ) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -501,6 +517,11 @@ private fun RoomNotifications(
     }
     LaunchedEffect(Unit) {
         if (model.shouldAskPermission()) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    // Someone approved this user's request to leave while the room is open.
+    LaunchedEffect(roomId) {
+        model.hub.pushes.collect { if (it.roomId == roomId && it.type == "leave.approved") onLeft() }
     }
 
     val target by model.hub.pendingTarget.collectAsState()

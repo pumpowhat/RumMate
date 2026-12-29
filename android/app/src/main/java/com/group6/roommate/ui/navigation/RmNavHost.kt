@@ -56,6 +56,7 @@ import androidx.navigation.toRoute
 import com.group6.roommate.BuildConfig
 import com.group6.roommate.R
 import com.group6.roommate.core.preferences.ThemeMode
+import com.group6.roommate.feature.admin.AdminScreen
 import com.group6.roommate.feature.auth.AuthRepository
 import com.group6.roommate.feature.auth.AuthScreen
 import com.group6.roommate.feature.invite.JoinRoomForm
@@ -232,6 +233,7 @@ private fun RoomNavigation(
                         onBankAccount = {
                             nav.navigate(RmRoutes.ProfileBankAccount) { launchSingleTop = true }
                         },
+                        onAdmin = { nav.navigate(RmRoutes.Admin) { launchSingleTop = true } },
                     )
                 }
             }
@@ -250,6 +252,11 @@ private fun RoomNavigation(
             if (signedIn) {
                 // BankAccountScreen scrolls by itself, so it gets a page without EntryScreen's scroll.
                 EntryPage(R.string.nav_bank_account, onBack = { nav.popBackStack() }) { BankAccountScreen() }
+            }
+        }
+        composable<RmRoutes.Admin> {
+            if (signedIn) {
+                EntryPage(R.string.nav_admin, onBack = { nav.popBackStack() }) { AdminScreen() }
             }
         }
         composable<RmRoutes.Main> { entry ->

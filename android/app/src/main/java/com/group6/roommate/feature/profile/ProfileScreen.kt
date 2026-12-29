@@ -1,5 +1,7 @@
 package com.group6.roommate.feature.profile
 
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -60,6 +62,7 @@ internal fun ProfileScreen(
     theme: ThemeControls,
     onEditProfile: () -> Unit,
     onBankAccount: () -> Unit,
+    onAdmin: () -> Unit,
     model: ProfileViewModel = hiltViewModel(),
 ) {
     val profile by model.profile.collectAsStateWithLifecycle()
@@ -89,32 +92,27 @@ internal fun ProfileScreen(
 
         Section(stringResource(R.string.profile_section_payment)) {
             RmListGroup {
-                RmListRow(
-                    title = stringResource(R.string.nav_bank_account),
-                    subtitle = stringResource(R.string.profile_bank_account_hint),
-                    leading = {
-                        Box(
-                            Modifier.size(30.dp).background(RoomMateTheme.colors.success, RoundedCornerShape(8.dp)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                painterResource(R.drawable.ic_coin),
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                                tint = Color.White,
-                            )
-                        }
-                    },
-                    onClick = onBankAccount,
-                    trailing = {
-                        Icon(
-                            painterResource(R.drawable.ic_room_chevron),
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                            tint = RoomMateTheme.colors.textSecondary,
-                        )
-                    },
+                LinkRow(
+                    R.string.nav_bank_account,
+                    R.string.profile_bank_account_hint,
+                    R.drawable.ic_coin,
+                    RoomMateTheme.colors.success,
+                    onBankAccount,
                 )
+            }
+        }
+
+        if (profile?.isAdmin == true) {
+            Section(stringResource(R.string.profile_admin)) {
+                RmListGroup {
+                    LinkRow(
+                        R.string.nav_admin,
+                        R.string.admin_entry_hint,
+                        R.drawable.ic_shield,
+                        MaterialTheme.colorScheme.primary,
+                        onAdmin,
+                    )
+                }
             }
         }
 
@@ -157,6 +155,37 @@ internal fun ProfileScreen(
             },
         )
     }
+}
+
+@Composable
+private fun LinkRow(
+    @StringRes title: Int,
+    @StringRes hint: Int,
+    @DrawableRes icon: Int,
+    iconColor: Color,
+    onClick: () -> Unit,
+) {
+    RmListRow(
+        title = stringResource(title),
+        subtitle = stringResource(hint),
+        leading = {
+            Box(
+                Modifier.size(30.dp).background(iconColor, RoundedCornerShape(8.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
+            }
+        },
+        onClick = onClick,
+        trailing = {
+            Icon(
+                painterResource(R.drawable.ic_room_chevron),
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = RoomMateTheme.colors.textSecondary,
+            )
+        },
+    )
 }
 
 @Composable
