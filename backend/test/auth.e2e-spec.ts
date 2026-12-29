@@ -166,7 +166,7 @@ describe('F1 authentication (e2e)', () => {
       .update(users)
       .set({ status: 'LOCKED' })
       .where(eq(users.email, address));
-    await me(tokens.accessToken).expect(403);
+    await me(tokens.accessToken).expect(401);
     await refresh(tokens.refreshToken).expect(403);
     await auth('login').send({ email: address, password }).expect(403);
   });
