@@ -8,6 +8,7 @@ import { HttpExceptionFilter } from './common/filters/http-exception.filter.js';
 import { validationException } from './common/pipes/validation-errors.js';
 import { validateEnv } from './config/env.validation.js';
 import { DatabaseModule } from './database/database.module.js';
+import { AdminModule } from './modules/admin/admin.module.js';
 import { AnnouncementsModule } from './modules/announcements/announcements.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { BalancesModule } from './modules/balances/balances.module.js';
@@ -17,6 +18,7 @@ import { EventsModule } from './modules/events/events.module.js';
 import { ExpensesModule } from './modules/expenses/expenses.module.js';
 import { FileSigningModule } from './modules/files/file-signing.module.js';
 import { FilesModule } from './modules/files/files.module.js';
+import { LeaveModule } from './modules/leave/leave.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
 import { FundModule } from './modules/fund/fund.module.js';
 import { InvitesModule } from './modules/invites/invites.module.js';
@@ -25,6 +27,7 @@ import { PaymentsModule } from './modules/payments/payments.module.js';
 import { PollsModule } from './modules/polls/polls.module.js';
 import { ReceiptsModule } from './modules/receipts/receipts.module.js';
 import { RecurringChargesModule } from './modules/recurring-charges/recurring-charges.module.js';
+import { ReportsModule } from './modules/reports/reports.module.js';
 import { RoomsModule } from './modules/rooms/rooms.module.js';
 import { ShoppingModule } from './modules/shopping/shopping.module.js';
 import { StaysModule } from './modules/stays/stays.module.js';
@@ -53,13 +56,16 @@ import { UtilitiesModule } from './modules/utilities/utilities.module.js';
     AnnouncementsModule,
     EventsModule,
     IssuesModule,
+    LeaveModule,
     PollsModule,
     PaymentsModule,
     ReceiptsModule,
     UtilitiesModule,
     RecurringChargesModule,
+    ReportsModule,
     ShoppingModule,
     FundModule,
+    AdminModule,
   ],
   controllers: [AppController],
   providers: [
