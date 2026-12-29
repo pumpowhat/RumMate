@@ -465,7 +465,7 @@ export class LeaveService {
 
     const { request, roomName, archives, departure, text, messageId } = done;
     this.publish(roomId, request.id, 'APPROVED');
-    if (messageId) await this.chat.publishSystemMessage(member, messageId);
+    if (messageId) await this.chat.publishSystemMessage(roomId, messageId);
     await this.notifications.notifyMembers([request.memberId], {
       roomId,
       type: 'leave.approved',
