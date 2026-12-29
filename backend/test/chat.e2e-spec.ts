@@ -871,7 +871,7 @@ describe('Chat and image files (PostgreSQL e2e)', () => {
       await guestGot;
       expect(hostMissed).not.toHaveBeenCalled();
 
-      // A member who leaves stops getting events, though their socket stays connected.
+      // A member who leaves is told once and stops getting events, though their socket stays connected.
       await expect(join(host)).resolves.toEqual({ ok: true });
       await db
         .update(roomMembers)
@@ -881,9 +881,11 @@ describe('Chat and image files (PostgreSQL e2e)', () => {
         );
       const guestMissed = vi.fn();
       guest.on('message:new', guestMissed);
+      const guestTold = nextEvent(guest, 'room:removed');
       const hostGot = nextEvent(host, 'message:new');
       await post('After member left');
       await hostGot;
+      await expect(guestTold).resolves.toEqual({ roomId });
       expect(guestMissed).not.toHaveBeenCalled();
       expect(guest.connected).toBe(true);
     } finally {
