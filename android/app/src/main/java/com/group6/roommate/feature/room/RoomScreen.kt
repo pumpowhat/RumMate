@@ -48,6 +48,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.group6.roommate.R
 import com.group6.roommate.core.network.ApiResult
 import com.group6.roommate.core.preferences.ThemeMode
+import com.group6.roommate.feature.admin.ReportSheet
+import com.group6.roommate.feature.admin.ReportSubject
+import com.group6.roommate.feature.admin.ReportTarget
+import com.group6.roommate.feature.leave.LeaveReviewsRow
 import com.group6.roommate.feature.profile.ProfileViewModel
 import com.group6.roommate.ui.components.RmButton
 import com.group6.roommate.ui.components.RmButtonVariant
@@ -102,17 +106,32 @@ internal fun RoomScreen(
     themeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit,
 ) {
+    var reporting by rememberSaveable(roomId) { mutableStateOf(false) }
     RoomPageColumn {
         if (rooms != null) {
             RoomManagement(rooms, roomId, canManage, onNameChanged, onArchived)
             Spacer(Modifier.height(16.dp))
+            LeaveReviewsRow(roomId, onOpen = { open(RmRoutes.LeaveRequests) })
         }
-        RoomSettings(themeMode, onThemeModeChange, open)
+        RoomSettings(themeMode, onThemeModeChange, onReport = { reporting = true }.takeIf { rooms != null }, open)
+    }
+    if (reporting) {
+        ReportSheet(
+            roomId = roomId,
+            subject = ReportSubject(ReportTarget.Room, roomId, stringResource(R.string.report_whole_room)),
+            onDismiss = { reporting = false },
+            choose = true,
+        )
     }
 }
 
 @Composable
-private fun RoomSettings(themeMode: ThemeMode, onThemeModeChange: (ThemeMode) -> Unit, open: (RmRoutes.Feature) -> Unit) {
+private fun RoomSettings(
+    themeMode: ThemeMode,
+    onThemeModeChange: (ThemeMode) -> Unit,
+    onReport: (() -> Unit)?,
+    open: (RmRoutes.Feature) -> Unit,
+) {
     val dark = themeMode.isDark(isSystemInDarkTheme())
     val explicitMode = if (dark) ThemeMode.Dark else ThemeMode.Light
     val colors = RoomMateTheme.colors
@@ -144,6 +163,14 @@ private fun RoomSettings(themeMode: ThemeMode, onThemeModeChange: (ThemeMode) ->
         }
         RoomSwitchRow(R.drawable.ic_nav_moon, SettingIconGray, R.string.room_dark_theme, dark) {
             onThemeModeChange(if (it) ThemeMode.Dark else ThemeMode.Light)
+        }
+        if (onReport != null) {
+            RmListRow(
+                title = stringResource(R.string.report_action),
+                leading = { RoomSettingIcon(R.drawable.ic_alert, colors.warning) },
+                onClick = onReport,
+                showDivider = true,
+            )
         }
         val error = MaterialTheme.colorScheme.error
         RmListRow(

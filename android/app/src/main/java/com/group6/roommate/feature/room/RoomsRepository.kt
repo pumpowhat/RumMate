@@ -54,6 +54,7 @@ internal data class RoomMember(
     val joinedAt: String,
     val permissions: List<String> = emptyList(),
     val avatarUrl: String? = null,
+    val userId: String = "",
 )
 
 internal data class RoomOverview(val room: RoomDetails, val members: List<RoomMember>)

@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_leave_requests">Yêu cầu rời phòng</string>
+
+    <!-- My request -->
+    <string name="leave_header">Tất toán trước khi rời phòng</string>
+    <string name="leave_progress">%1$d/%2$d mục đã xong</string>
+    <string name="leave_checklist">CẦN HOÀN TẤT TRƯỚC KHI RỜI</string>
+    <string name="leave_step_done">Đã xong</string>
+    <string name="leave_step_todo">Chưa xong</string>
+    <string name="leave_balance">Công nợ còn lại</string>
+    <string name="leave_balance_settled">Bạn không nợ ai và không ai nợ bạn</string>
+    <plurals name="leave_balance_waiting">
+        <item quantity="other">%1$d khoản thanh toán đang chờ xác nhận</item>
+    </plurals>
+    <string name="leave_balance_owes">Bạn cần trả %1$s %2$s</string>
+    <string name="leave_balance_owes_many">Bạn còn nợ %1$s</string>
+    <string name="leave_balance_owed">%1$s cần trả bạn %2$s</string>
+    <string name="leave_balance_owed_many">Bạn còn được nhận %1$s</string>
+    <string name="leave_balance_pay">Trả</string>
+    <string name="leave_balance_view">Xem</string>
+    <string name="leave_loans">Đồ đang mượn</string>
+    <string name="leave_loans_none">Không có món nào đang mượn hoặc cho mượn</string>
+    <string name="leave_loan_borrowed">%1$s · cần trả lại %2$s</string>
+    <string name="leave_loan_shared">%1$s · đồ chung, cần trả lại phòng</string>
+    <string name="leave_loan_lent">%1$s · %2$s đang mượn của bạn</string>
+    <string name="leave_chores">Việc nhà</string>
+    <string name="leave_chores_none">Bạn không còn việc nào</string>
+    <plurals name="leave_chores_open">
+        <item quantity="other">%1$d việc sẽ được chia lại khi duyệt</item>
+    </plurals>
+    <string name="leave_fund">Quỹ chung</string>
+    <string name="leave_fund_refund">Hoàn lại phần góp còn dư khi duyệt</string>
+    <string name="leave_fund_none">Không có khoản nào cần hoàn lại</string>
+    <string name="leave_own_assets">Đồ của bạn sẽ mang theo: %1$s</string>
+    <string name="leave_paused_charges">Khoản định kỳ bạn đang trả sẽ tạm dừng: %1$s</string>
+    <string name="leave_successor">NGƯỜI KẾ NHIỆM CHỦ PHÒNG</string>
+    <string name="leave_successor_suggested">Ở lâu nhất · gợi ý</string>
+    <string name="leave_successor_since">Ở từ %1$s</string>
+    <string name="leave_successor_away">Đang vắng đến %1$s</string>
+    <string name="leave_successor_hint">Phòng luôn có đúng một chủ phòng. Người bạn chọn sẽ duyệt yêu cầu và trở thành chủ phòng mới. Nếu họ rời phòng trước, quyền chuyển cho người ở lâu nhất.</string>
+    <string name="leave_note">Lời nhắn (không bắt buộc)</string>
+    <string name="leave_note_hint">Ví dụ: Mình chuyển đi ngày 30/12</string>
+    <string name="leave_submit">Gửi yêu cầu rời phòng</string>
+    <string name="leave_submit_blocked">Hoàn tất danh sách để gửi</string>
+    <string name="leave_sent">Đã gửi yêu cầu rời phòng</string>
+    <string name="leave_sent_reviewer">%1$s sẽ duyệt. Biên bản tất toán được lưu lại cho cả phòng.</string>
+    <string name="leave_sent_archive">Bạn là người cuối cùng, nên bạn tự duyệt và phòng sẽ được lưu trữ.</string>
+    <string name="leave_rejected">%1$s đã từ chối yêu cầu trước</string>
+    <string name="leave_withdraw">Rút yêu cầu</string>
+    <string name="leave_withdraw_title">Rút yêu cầu rời phòng?</string>
+    <string name="leave_withdraw_text">Bạn sẽ tiếp tục ở lại phòng. Bạn có thể gửi yêu cầu mới bất cứ lúc nào.</string>
+    <string name="leave_confirm_title">Gửi yêu cầu rời phòng?</string>
+    <string name="leave_confirm_member">Khi chủ phòng duyệt, bạn sẽ không còn xem được phòng này.</string>
+    <string name="leave_confirm_owner">Khi %1$s duyệt, %1$s trở thành chủ phòng và bạn sẽ không còn xem được phòng này.</string>
+    <string name="leave_confirm_send">Gửi yêu cầu</string>
+    <string name="leave_archive_hint">Bạn là người cuối cùng trong phòng. Khi bạn rời đi, phòng sẽ được lưu trữ và bạn nhận lại toàn bộ quỹ chung.</string>
+    <string name="leave_archive">Rời và lưu trữ phòng</string>
+    <string name="leave_archive_title">Rời và lưu trữ phòng?</string>
+    <string name="leave_archive_text">Phòng sẽ biến mất khỏi danh sách của bạn. Bạn không thể hoàn tác.</string>
+    <string name="leave_back">Quay lại</string>
+    <string name="leave_retry">Thử lại</string>
+
+    <!-- What blocks an approval -->
+    <string name="leave_blocker_balance">Công nợ chưa về 0</string>
+    <string name="leave_blocker_payments">Còn khoản thanh toán chờ xác nhận</string>
+    <string name="leave_blocker_contributions">Còn khoản góp quỹ chờ xác nhận</string>
+    <string name="leave_blocker_loans">Còn đồ đang mượn hoặc cho mượn</string>
+    <string name="leave_blocker_successor">Các thành viên còn lại đều bị khóa tài khoản nên chưa ai nhận phòng được</string>
+
+    <!-- Reviewing -->
+    <plurals name="leave_reviews_row">
+        <item quantity="other">%1$d yêu cầu rời phòng chờ bạn duyệt</item>
+    </plurals>
+    <string name="leave_reviews_empty">Không có yêu cầu nào chờ bạn duyệt.</string>
+    <string name="leave_review_title">%1$s muốn rời phòng</string>
+    <string name="leave_review_successor">Bạn sẽ trở thành chủ phòng</string>
+    <string name="leave_review_refund">Quỹ chung hoàn lại %1$s</string>
+    <string name="leave_review_blocked">Chưa duyệt được vì:</string>
+    <string name="leave_review_approved">Đã duyệt. %1$s đã rời phòng.</string>
+    <string name="leave_review_rejected">Đã từ chối yêu cầu của %1$s.</string>
+    <string name="leave_approve">Duyệt</string>
+    <string name="leave_approve_title">Duyệt cho %1$s rời phòng?</string>
+    <string name="leave_approve_text">%1$s sẽ không còn trong phòng. Việc nhà và lịch trực được chia lại cho người khác. Bạn không thể hoàn tác.</string>
+    <string name="leave_approve_owner_text">Bạn sẽ trở thành chủ phòng và %1$s sẽ không còn trong phòng. Bạn không thể hoàn tác.</string>
+    <string name="leave_reject">Từ chối</string>
+    <string name="leave_reject_title">Từ chối yêu cầu của %1$s?</string>
+    <string name="leave_reject_reason">Lý do</string>
+    <string name="leave_reject_required">Nhập lý do từ chối.</string>
+
+    <!-- Errors -->
+    <string name="leave_error_network">Không có kết nối. Kiểm tra mạng rồi thử lại.</string>
+    <string name="leave_error_forbidden">Bạn không có quyền xử lý yêu cầu này.</string>
+    <string name="leave_error_not_found">Không tìm thấy yêu cầu này.</string>
+    <string name="leave_error_conflict">Thông tin vừa thay đổi. Xem lại danh sách rồi thử lại.</string>
+    <string name="leave_error_successor">Người kế nhiệm không còn phù hợp. Hãy chọn người khác.</string>
+    <string name="leave_error_generic">Có lỗi xảy ra. Vui lòng thử lại.</string>
+</resources>
