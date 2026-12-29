@@ -34,6 +34,14 @@ import {
   type RoomMembership,
 } from '../../common/guards/access.types.js';
 import {
+  ChoreDetailDto,
+  ChoreStatsDto,
+  ChoreSubmissionDto,
+  CreateChoreSubmissionDto,
+  RedoChoreSubmissionDto,
+} from './chore-submissions.dto.js';
+import { ChoreSubmissionsService } from './chore-submissions.service.js';
+import {
   ChoreDto,
   ChorePageDto,
   CreateChoreDto,
@@ -51,7 +59,11 @@ import { ChoresService } from './chores.service.js';
 @Controller('rooms/:roomId/chores')
 @RoomScoped()
 export class ChoresController {
-  constructor(@Inject(ChoresService) private readonly chores: ChoresService) {}
+  constructor(
+    @Inject(ChoresService) private readonly chores: ChoresService,
+    @Inject(ChoreSubmissionsService)
+    private readonly submissions: ChoreSubmissionsService,
+  ) {}
 
   @Get()
   @ApiOkResponse({ type: ChorePageDto })
@@ -60,6 +72,76 @@ export class ChoresController {
   })
   list(@CurrentMember() member: RoomMembership, @Query() query: ListChoresDto) {
     return this.chores.list(member, query);
+  }
+
+  @Get('stats')
+  @ApiOkResponse({ type: ChoreStatsDto })
+  stats(@CurrentMember() member: RoomMembership) {
+    return this.submissions.stats(member);
+  }
+
+  @Get(':id')
+  @ApiOkResponse({ type: ChoreDetailDto })
+  @ApiNotFoundResponse()
+  getDetail(
+    @CurrentMember() member: RoomMembership,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.submissions.getDetail(member, id);
+  }
+
+  @Get(':id/submissions')
+  @ApiOkResponse({ type: [ChoreSubmissionDto] })
+  @ApiNotFoundResponse()
+  listSubmissions(
+    @CurrentMember() member: RoomMembership,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.submissions.listSubmissions(member, id);
+  }
+
+  @Post(':id/submissions')
+  @ApiCreatedResponse({ type: ChoreSubmissionDto })
+  @ApiBadRequestResponse({ description: 'Invalid photoFileId or note' })
+  @ApiNotFoundResponse()
+  @ApiConflictResponse({ description: 'Chore already submitted or done' })
+  @ApiUnprocessableEntityResponse({
+    description: 'Photo must be an image uploaded to this room',
+  })
+  submit(
+    @CurrentMember() member: RoomMembership,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: CreateChoreSubmissionDto,
+  ) {
+    return this.submissions.submit(member, id, input);
+  }
+
+  @Post(':id/submissions/:submissionId/approve')
+  @HttpCode(200)
+  @ApiOkResponse({ type: ChoreSubmissionDto })
+  @ApiNotFoundResponse()
+  @ApiConflictResponse({ description: 'Submission already processed' })
+  approve(
+    @CurrentMember() member: RoomMembership,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('submissionId', ParseUUIDPipe) submissionId: string,
+  ) {
+    return this.submissions.approve(member, id, submissionId);
+  }
+
+  @Post(':id/submissions/:submissionId/redo')
+  @HttpCode(200)
+  @ApiOkResponse({ type: ChoreSubmissionDto })
+  @ApiBadRequestResponse({ description: 'reviewNote must not be blank' })
+  @ApiNotFoundResponse()
+  @ApiConflictResponse({ description: 'Submission already processed' })
+  redo(
+    @CurrentMember() member: RoomMembership,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('submissionId', ParseUUIDPipe) submissionId: string,
+    @Body() input: RedoChoreSubmissionDto,
+  ) {
+    return this.submissions.redo(member, id, submissionId, input);
   }
 
   @Post()
