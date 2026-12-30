@@ -61,7 +61,7 @@ internal fun HomeScreen(
     val softAlpha = if (colors.isDark) 0.20f else 0.12f
     val items = listOf(
         Triple(R.string.nav_board_and_polls, RmRoutes.BoardAndPolls(), Triple(R.drawable.ic_megaphone, scheme.primary.copy(alpha = softAlpha), scheme.primary)),
-        Triple(R.string.nav_asset_loans, RmRoutes.AssetLoans, Triple(R.drawable.ic_box, colors.accent.copy(alpha = softAlpha), colors.accent)),
+        Triple(R.string.nav_asset_loans, RmRoutes.AssetLoans(), Triple(R.drawable.ic_box, colors.accent.copy(alpha = softAlpha), colors.accent)),
         Triple(R.string.nav_issues, RmRoutes.Issues, Triple(R.drawable.ic_wrench, colors.warning.copy(alpha = softAlpha), colors.warning)),
     )
 
@@ -180,7 +180,7 @@ internal fun HomeScreen(
             busy = state.busy,
             error = state.sheetError,
             onDismiss = { buyingItem = null },
-            onConfirm = { price -> model.markBought(item.id, price) { buyingItem = null } },
+            onConfirm = { price, quantity -> model.markBought(item.id, price, quantity) { buyingItem = null } },
         )
     }
 

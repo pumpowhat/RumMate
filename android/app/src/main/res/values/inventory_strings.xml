@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="inventory_section_title">Kho đồ</string>
+    <string name="inventory_tab_consumables">Đồ tiêu hao</string>
+    <string name="inventory_tab_assets">Tài sản</string>
+    <string name="inventory_empty">Chưa có món nào</string>
+    <string name="inventory_retry">Thử lại</string>
+    <string name="inventory_load_failed">Không tải được dữ liệu kho đồ</string>
+    <string name="inventory_offline">Không có kết nối mạng, vui lòng thử lại</string>
+    <string name="inventory_cancel">Hủy</string>
+    <string name="inventory_save">Lưu</string>
+    <string name="inventory_edit">Sửa</string>
+    <string name="inventory_delete">Xoá</string>
+    <string name="inventory_load_more">Tải thêm</string>
+
+    <string name="inventory_low_stock">Sắp hết</string>
+    <string name="inventory_low_stock_with_capacity">Sắp hết · %1$s/%2$s %3$s</string>
+    <string name="inventory_stock_with_capacity">%1$s / %2$s %3$s · Tối thiểu %4$s</string>
+    <string name="inventory_stock_no_capacity">%1$s %2$s · Tối thiểu %3$s</string>
+    <string name="inventory_stock_short_capacity">%1$s/%2$s %3$s</string>
+    <string name="inventory_stock_short">%1$s %2$s</string>
+
+    <string name="inventory_action_use">Dùng</string>
+    <string name="inventory_action_restock">Bổ sung</string>
+    <string name="inventory_add_consumable">Thêm đồ tiêu hao</string>
+    <string name="inventory_edit_consumable">Sửa đồ tiêu hao</string>
+    <string name="inventory_field_name">Tên món</string>
+    <string name="inventory_field_name_hint">Ví dụ: Giấy vệ sinh</string>
+    <string name="inventory_field_unit">Đơn vị</string>
+    <string name="inventory_field_unit_hint">Ví dụ: cuộn, chai, bình</string>
+    <string name="inventory_field_quantity">Số lượng hiện tại</string>
+    <string name="inventory_field_min_quantity">Mức tối thiểu</string>
+    <string name="inventory_field_capacity">Sức chứa tối đa (không bắt buộc)</string>
+    <string name="inventory_delete_consumable_title">Xoá món tiêu hao?</string>
+    <string name="inventory_delete_consumable_message">Xoá \"%1$s\" khỏi kho đồ tiêu hao của phòng?</string>
+
+    <string name="inventory_movement_use_title">Dùng %1$s</string>
+    <string name="inventory_movement_restock_title">Bổ sung %1$s</string>
+    <string name="inventory_movement_amount_label">Số lượng (%1$s)</string>
+    <string name="inventory_movement_note_label">Ghi chú (không bắt buộc)</string>
+    <string name="inventory_movement_history_title">Lịch sử biến động</string>
+    <string name="inventory_movement_empty">Chưa có biến động nào</string>
+    <string name="inventory_movement_from_shopping">Từ danh sách mua sắm</string>
+    <string name="inventory_error_insufficient_stock">Không đủ số lượng trong kho</string>
+
+    <string name="asset_filter_all">Tất cả</string>
+    <string name="asset_filter_shared">Của chung</string>
+    <string name="asset_filter_mine">Của tôi</string>
+    <string name="asset_filter_repair">Cần sửa</string>
+
+    <string name="asset_owner_shared">Của chung</string>
+    <string name="asset_owner_member">Của %1$s</string>
+    <string name="asset_condition_good">Tốt</string>
+    <string name="asset_condition_worn">Cũ</string>
+    <string name="asset_condition_needs_repair">Cần sửa</string>
+    <string name="asset_condition_broken">Hỏng</string>
+    <string name="asset_condition_action">Tình trạng</string>
+    <string name="asset_condition_title">Cập nhật tình trạng</string>
+
+    <string name="asset_action_borrow">Mượn</string>
+    <string name="asset_action_approve">Cho mượn</string>
+    <string name="asset_action_decline">Từ chối</string>
+    <string name="asset_action_return">Đã trả</string>
+    <string name="asset_action_confirm_return">Đã nhận lại</string>
+
+    <string name="asset_add_title">Thêm tài sản</string>
+    <string name="asset_edit_title">Sửa tài sản</string>
+    <string name="asset_field_name">Tên tài sản</string>
+    <string name="asset_field_name_hint">Ví dụ: Bàn ủi, Nồi cơm điện</string>
+    <string name="asset_field_owner">Chủ sở hữu</string>
+    <string name="asset_field_location">Vị trí (không bắt buộc)</string>
+    <string name="asset_field_location_hint">Ví dụ: Kệ bếp, Phòng khách</string>
+    <string name="asset_field_photo">Ảnh tài sản</string>
+    <string name="asset_take_photo">Chụp ảnh</string>
+    <string name="asset_pick_photo">Chọn ảnh</string>
+    <string name="asset_remove_photo">Xoá ảnh</string>
+    <string name="asset_delete_title">Xoá tài sản?</string>
+    <string name="asset_delete_message">Xoá \"%1$s\" khỏi danh sách tài sản của phòng?</string>
+    <string name="asset_error_on_loan">Không thể xoá tài sản đang được mượn</string>
+
+    <string name="asset_borrow_title">Mượn %1$s</string>
+    <string name="asset_borrow_due_label">Hạn trả</string>
+    <string name="asset_borrow_pick_date">Chọn ngày trả</string>
+    <string name="asset_loan_request_title">%1$s muốn mượn</string>
+    <string name="asset_loan_request_subtitle">%1$s · đến %2$s</string>
+    <string name="asset_loan_return_confirm_title">%1$s đã trả %2$s</string>
+    <string name="asset_loan_borrowing_title">Trả %1$s cho %2$s</string>
+    <string name="asset_loan_borrowing_shared_title">Trả %1$s (của chung)</string>
+    <string name="asset_loan_due_on">Hạn trả %1$s</string>
+    <string name="asset_loan_overdue">Quá hạn · %1$s</string>
+    <string name="asset_loan_return_pending">Đã báo trả %1$s · Chờ xác nhận</string>
+    <string name="asset_loan_pending">Đang chờ duyệt mượn %1$s · hạn %2$s</string>
+    <string name="asset_loan_active_borrowed">Đang cho %1$s mượn · đến %2$s</string>
+    <string name="asset_loan_active_return_pending">%1$s đã báo trả · chờ xác nhận</string>
+
+    <string name="inventory_home_entry_subtitle">Xem kho đồ tiêu hao và tài sản phòng</string>
+    <string name="inventory_home_pending_count">%1$d yêu cầu đang chờ</string>
+    <string name="inventory_home_borrowing_count">Bạn đang mượn %1$d món</string>
+
+    <string name="inventory_error_forbidden">Bạn không có quyền thực hiện thao tác này</string>
+    <string name="inventory_error_not_found">Món này không còn trong phòng</string>
+    <string name="inventory_error_conflict">Trạng thái đã thay đổi, vui lòng tải lại</string>
+    <string name="inventory_error_invalid_input">Vui lòng kiểm tra lại thông tin đã nhập</string>
+    <string name="inventory_error_photo_upload">Không thể tải ảnh lên, vui lòng thử lại</string>
+    <string name="inventory_error_camera_unavailable">Không mở được máy ảnh trên thiết bị này</string>
+    <string name="inventory_error_generic">Đã có lỗi xảy ra, vui lòng thử lại</string>
+</resources>

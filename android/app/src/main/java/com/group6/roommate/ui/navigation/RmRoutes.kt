@@ -74,7 +74,7 @@ internal object RmRoutes {
     @Serializable data class NewEvent(val initialDate: String? = null) : Feature
     @Serializable data class EditEvent(val eventId: String) : Feature
     @Serializable data class EventDetail(val eventId: String) : Feature
-    @Serializable data object AssetLoans : Feature
+    @Serializable data class AssetLoans(val initialTab: Int = 0) : Feature
     @Serializable data object Issues : Feature
     @Serializable data object NewIssue : Feature
     @Serializable data class IssueDetail(val issueId: String) : Feature

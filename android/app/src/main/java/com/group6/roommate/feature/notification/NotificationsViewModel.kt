@@ -112,6 +112,8 @@ internal fun notificationRoute(type: String, data: Map<String, String>): RmRoute
         "announcement" -> RmRoutes.BoardAndPolls()
         "event" -> RmRoutes.BoardAndPolls(initialTab = 2)
         "issue" -> RmRoutes.Issues
+        "inventory" -> RmRoutes.AssetLoans(initialTab = 0)
+        "asset" -> RmRoutes.AssetLoans(initialTab = 1)
         "chore", "shopping" -> RmRoutes.Chores
         "absence" -> RmRoutes.StayCalendar
         "leave" -> if (type == "leave.requested" || type == "leave.cancelled") RmRoutes.LeaveRequests else RmRoutes.LeaveRoom

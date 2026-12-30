@@ -14,7 +14,12 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.double
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -104,6 +109,107 @@ class ShoppingViewModelTest {
         assertNull(model.state.value.sheetError)
     }
 
+    @Test
+    fun markBoughtInputOmitsNullQuantityAndEncodesPresentQuantity() {
+        val json = Json { ignoreUnknownKeys = true }
+        val manual = json.parseToJsonElement(json.encodeToString(MarkBoughtInput(price = 45_000L))).jsonObject
+        assertEquals(45_000L, manual["price"]?.jsonPrimitive?.long)
+        assertFalse(manual.containsKey("quantity"))
+
+        val explicitNull = json.parseToJsonElement(
+            json.encodeToString(MarkBoughtInput(price = 45_000L, quantity = null)),
+        ).jsonObject
+        assertFalse(explicitNull.containsKey("quantity"))
+
+        val lowStock = json.parseToJsonElement(
+            json.encodeToString(MarkBoughtInput(price = 80_000L, quantity = 6.5)),
+        ).jsonObject
+        assertEquals(80_000L, lowStock["price"]?.jsonPrimitive?.long)
+        assertEquals(6.5, lowStock["quantity"]!!.jsonPrimitive.double, 0.0)
+    }
+
+    @Test
+    fun shoppingItemDecodesOptionalInventoryInfo() {
+        val json = Json { ignoreUnknownKeys = true }
+        val manual = json.decodeFromString<ShoppingItem>(
+            """{"id":"s1","name":"Túi rác","status":"NEEDED","createdAt":"2026-12-26T10:00:00.000Z"}""",
+        )
+        assertEquals(ShoppingOrigin.MANUAL, manual.origin)
+        assertNull(manual.inventory)
+
+        val lowStock = json.decodeFromString<ShoppingItem>(
+            """{"id":"s2","name":"Giấy vệ sinh","origin":"LOW_STOCK","status":"NEEDED","inventory":{"itemId":"i1","unit":"cuộn","quantity":2,"minQuantity":3,"capacity":10,"archived":false},"createdAt":"2026-12-26T10:00:00.000Z"}""",
+        )
+        assertEquals(ShoppingOrigin.LOW_STOCK, lowStock.origin)
+        assertEquals("cuộn", lowStock.inventory?.unit)
+        assertEquals(10.0, lowStock.inventory?.capacity)
+        assertFalse(lowStock.inventory?.archived ?: true)
+    }
+
+    @Test
+    fun markBoughtPassesQuantityWhenProvidedAndOmitsWhenNull() = runBlocking<Unit> {
+        val model = viewModel(this)
+        model.open("r1")
+        model.await { it.items.size == 20 && !it.loading }
+
+        var closed = false
+        model.markBought("s2", price = 50_000L, quantity = 8.0) { closed = true }
+        model.await { !it.busy && closed }
+        val lowStockBody = Json.parseToJsonElement(room.lastPostBody!!).jsonObject
+        assertEquals(50_000L, lowStockBody["price"]?.jsonPrimitive?.long)
+        assertEquals(8.0, lowStockBody["quantity"]!!.jsonPrimitive.double, 0.0)
+
+        closed = false
+        model.markBought("s3", price = 20_000L, quantity = null) { closed = true }
+        model.await { !it.busy && closed }
+        val manualBody = Json.parseToJsonElement(room.lastPostBody!!).jsonObject
+        assertEquals(20_000L, manualBody["price"]?.jsonPrimitive?.long)
+        assertFalse(manualBody.containsKey("quantity"))
+    }
+
+    @Test
+    fun markBoughtRejectsNonPositiveQuantityAndMapsErrors() = runBlocking<Unit> {
+        val model = viewModel(this)
+        model.open("r1")
+        model.await { it.items.size == 20 && !it.loading }
+
+        room.lastPostBody = null
+        var closed = false
+        model.markBought("s2", price = 50_000L, quantity = 0.0) { closed = true }
+        model.markBought("s2", price = 50_000L, quantity = -2.0) { closed = true }
+        delay(50)
+        assertNull(room.lastPostBody)
+        assertFalse(closed)
+
+        room.postErrorCode = 400
+        room.postErrorMessage = "Quantity is required for inventory items"
+        model.markBought("s2", price = 50_000L, quantity = null) { closed = true }
+        model.await { it.sheetError == ShoppingNotice.InvalidInput && !it.busy }
+        assertFalse(closed)
+
+        room.postErrorCode = 409
+        room.postErrorMessage = "Item has already been bought"
+        model.markBought("s2", price = 50_000L, quantity = 4.0) { closed = true }
+        val notice = withTimeout(5_000) { model.notices.first() }
+        assertEquals(ShoppingNotice.AlreadyBought, notice)
+        assertTrue(closed)
+    }
+
+    @Test
+    fun quantityInputHelpersHandleDecimalsAndRejectInvalidValues() {
+        assertEquals("2.5", sanitizeQuantityInput("2,5"))
+        assertEquals("12.345", sanitizeQuantityInput("12.3456.7"))
+        assertEquals("123456789", sanitizeQuantityInput("1234567890"))
+        assertEquals(2.5, parsePositiveQuantity("2,5"))
+        assertNull(parsePositiveQuantity(""))
+        assertNull(parsePositiveQuantity("."))
+        assertNull(parsePositiveQuantity("0"))
+        assertNull(parsePositiveQuantity("0.000"))
+        assertNull(parsePositiveQuantity("-1"))
+        assertNull(parsePositiveQuantity("1.2345"))
+        assertNull(parsePositiveQuantity("1000000000"))
+    }
+
     private suspend fun ShoppingViewModel.await(ready: (ShoppingState) -> Boolean) =
         withTimeout(5_000) { state.first(ready) }
 
@@ -131,10 +237,21 @@ class ShoppingViewModelTest {
         @Volatile var size = 45
         @Volatile var unfilteredDelayMs = 0L
         @Volatile var failWrites = false
+        @Volatile var postErrorCode: Int? = null
+        @Volatile var postErrorMessage: String = "error"
+        @Volatile var lastPostBody: String? = null
         @Volatile private var claimed: Int? = null
 
         override fun dispatch(request: RecordedRequest): MockResponse {
             if (request.method != "GET") {
+                if (request.path?.endsWith("/bought") == true) {
+                    lastPostBody = request.body.readUtf8()
+                }
+                postErrorCode?.let { code ->
+                    return MockResponse()
+                        .setResponseCode(code)
+                        .setBody("""{"statusCode":$code,"error":"Error","message":"$postErrorMessage"}""")
+                }
                 if (failWrites) return MockResponse().setResponseCode(500)
                 val index = request.requestUrl!!.pathSegments.dropLast(1).last().drop(1).toInt()
                 claimed = index

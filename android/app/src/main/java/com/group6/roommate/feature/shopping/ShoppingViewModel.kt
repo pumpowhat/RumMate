@@ -196,12 +196,13 @@ internal class ShoppingViewModel(
         }
     }
 
-    fun markBought(itemId: String, price: Long, onDone: () -> Unit) {
+    fun markBought(itemId: String, price: Long, quantity: Double? = null, onDone: () -> Unit) {
         val room = roomId ?: return
         if (mutable.value.busy || price < 0) return
+        if (quantity != null && (!quantity.isFinite() || quantity <= 0.0)) return
         mutable.update { it.copy(busy = true, busyItemId = itemId, sheetError = null) }
         viewModelScope.launch {
-            when (val result = shopping.markBought(room, itemId, price)) {
+            when (val result = shopping.markBought(room, itemId, price, quantity)) {
                 is ApiResult.Success -> {
                     mutable.update { it.copy(busy = false, busyItemId = null) }
                     onDone()

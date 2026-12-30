@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.group6.roommate.R
 import com.group6.roommate.core.util.formatVnd
+import com.group6.roommate.feature.inventory.formatQuantity
 import com.group6.roommate.ui.theme.RoomMateTheme
 
 internal fun LazyListScope.shoppingContent(
@@ -494,7 +495,21 @@ private fun ActionPill(
 @Composable
 private fun shoppingSubtitle(item: ShoppingItem): String {
     val origin = if (item.origin == ShoppingOrigin.LOW_STOCK) {
-        stringResource(R.string.shopping_auto_added)
+        val inv = item.inventory?.takeIf { !it.archived }
+        when {
+            inv == null -> stringResource(R.string.shopping_auto_added)
+            inv.capacity != null -> stringResource(
+                R.string.shopping_low_stock_with_capacity,
+                formatQuantity(inv.quantity),
+                formatQuantity(inv.capacity),
+                inv.unit,
+            )
+            else -> stringResource(
+                R.string.shopping_low_stock_no_capacity,
+                formatQuantity(inv.quantity),
+                inv.unit,
+            )
+        }
     } else {
         stringResource(R.string.shopping_added_by, item.addedBy?.name.orEmpty())
     }

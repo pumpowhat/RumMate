@@ -424,7 +424,7 @@ private fun RoomTabsHost(
                     roomPage<RmRoutes.Notifications>(R.string.nav_notifications, theme, back) {
                         NotificationsScreen(room.roomId, open)
                     }
-                    roomPage<RmRoutes.AssetLoans>(R.string.nav_asset_loans, theme, back)
+                    roomPageOf<RmRoutes.AssetLoans>(R.string.nav_asset_loans, theme, back) { }
                     roomPage<RmRoutes.Issues>(R.string.nav_issues, theme, back, compact = true) {
                         if (room.roomId != DEMO_ROOM_ID) {
                             IssuesScreen(

@@ -46,6 +46,12 @@ internal sealed interface ChatEvent {
     data class ShoppingChanged(val roomId: String, val itemId: String) : ChatEvent
 
     @Serializable
+    data class InventoryChanged(val roomId: String, val itemId: String) : ChatEvent
+
+    @Serializable
+    data class AssetChanged(val roomId: String, val assetId: String, val loanId: String? = null) : ChatEvent
+
+    @Serializable
     data class FundChanged(val roomId: String) : ChatEvent
 
     @Serializable
@@ -134,7 +140,8 @@ internal fun ChatState.applyEvent(event: ChatEvent): ChatState = when (event) {
         })
     }
     ChatEvent.Joined, is ChatEvent.Disconnected, is ChatEvent.ChoreChanged, is ChatEvent.EventChanged,
-    is ChatEvent.ShoppingChanged, is ChatEvent.FundChanged, is ChatEvent.PaymentChanged,
+    is ChatEvent.ShoppingChanged, is ChatEvent.InventoryChanged, is ChatEvent.AssetChanged,
+    is ChatEvent.FundChanged, is ChatEvent.PaymentChanged,
     is ChatEvent.RequestChanged, is ChatEvent.NotificationNew -> this
 }
 
@@ -202,6 +209,8 @@ internal fun chatEvents(url: HttpUrl, roomId: String, token: String, json: Json)
     event("chore:changed") { json.decodeFromString<ChatEvent.ChoreChanged>(it).takeIf { it.roomId == roomId } }
     event("event:changed") { json.decodeFromString<ChatEvent.EventChanged>(it).takeIf { it.roomId == roomId } }
     event("shopping:changed") { json.decodeFromString<ChatEvent.ShoppingChanged>(it).takeIf { it.roomId == roomId } }
+    event("inventory:changed") { json.decodeFromString<ChatEvent.InventoryChanged>(it).takeIf { it.roomId == roomId } }
+    event("asset:changed") { json.decodeFromString<ChatEvent.AssetChanged>(it).takeIf { it.roomId == roomId } }
     event("fund:changed") { json.decodeFromString<ChatEvent.FundChanged>(it).takeIf { it.roomId == roomId } }
     event("payment:status") { json.decodeFromString<ChatEvent.PaymentChanged>(it).takeIf { it.roomId == roomId } }
     event("message:deleted") { json.decodeFromString<ChatEvent.MessageDeleted>(it).takeIf { it.roomId == roomId } }
