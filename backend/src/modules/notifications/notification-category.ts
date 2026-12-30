@@ -23,6 +23,8 @@ const byPrefix: Record<string, NotificationCategory> = {
   poll: 'home',
   event: 'home',
   issue: 'home',
+  inventory: 'home',
+  asset: 'home',
   join: 'room',
   absence: 'room',
   leave: 'room',
