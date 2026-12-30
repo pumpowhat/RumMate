@@ -72,6 +72,7 @@ import com.group6.roommate.feature.expense.ExpenseFormScreen
 import com.group6.roommate.feature.expense.ExpensesScreen
 import com.group6.roommate.feature.fund.RecurringAndFundScreen
 import com.group6.roommate.feature.home.HomeScreen
+import com.group6.roommate.feature.inventory.InventoryScreen
 import com.group6.roommate.feature.invite.InviteScreen
 import com.group6.roommate.feature.issue.IssueDetailScreen
 import com.group6.roommate.feature.issue.IssuesScreen
@@ -424,7 +425,11 @@ private fun RoomTabsHost(
                     roomPage<RmRoutes.Notifications>(R.string.nav_notifications, theme, back) {
                         NotificationsScreen(room.roomId, open)
                     }
-                    roomPageOf<RmRoutes.AssetLoans>(R.string.nav_asset_loans, theme, back) { }
+                    roomPageOf<RmRoutes.AssetLoans>(R.string.nav_asset_loans, theme, back, compact = true) { route ->
+                        if (room.roomId != DEMO_ROOM_ID) {
+                            InventoryScreen(room.roomId, route.initialTab)
+                        }
+                    }
                     roomPage<RmRoutes.Issues>(R.string.nav_issues, theme, back, compact = true) {
                         if (room.roomId != DEMO_ROOM_ID) {
                             IssuesScreen(
