@@ -39,6 +39,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.group6.roommate.R
+import com.group6.roommate.feature.inventory.HomeInventoryViewModel
+import com.group6.roommate.feature.inventory.homeInventoryContent
 import com.group6.roommate.feature.shopping.AddShoppingItemSheet
 import com.group6.roommate.feature.shopping.DeleteShoppingItemDialog
 import com.group6.roommate.feature.shopping.MarkBoughtSheet
@@ -49,6 +51,7 @@ import com.group6.roommate.ui.components.RmListGroup
 import com.group6.roommate.ui.components.RmListRow
 import com.group6.roommate.ui.navigation.RmRoutes
 import com.group6.roommate.ui.theme.RoomMateTheme
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,7 +62,7 @@ internal fun HomeScreen(
     val scheme = MaterialTheme.colorScheme
     val colors = RoomMateTheme.colors
     val softAlpha = if (colors.isDark) 0.20f else 0.12f
-    val items = listOf(
+    val demoItems = listOf(
         Triple(R.string.nav_board_and_polls, RmRoutes.BoardAndPolls(), Triple(R.drawable.ic_megaphone, scheme.primary.copy(alpha = softAlpha), scheme.primary)),
         Triple(R.string.nav_asset_loans, RmRoutes.AssetLoans(), Triple(R.drawable.ic_box, colors.accent.copy(alpha = softAlpha), colors.accent)),
         Triple(R.string.nav_issues, RmRoutes.Issues, Triple(R.drawable.ic_wrench, colors.warning.copy(alpha = softAlpha), colors.warning)),
@@ -72,14 +75,21 @@ internal fun HomeScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "home-links") {
-                HomeLinksGroup(items, open)
+                HomeLinksGroup(demoItems, open)
             }
         }
         return
     }
 
+    val utilityItems = listOf(
+        Triple(R.string.nav_board_and_polls, RmRoutes.BoardAndPolls(), Triple(R.drawable.ic_megaphone, scheme.primary.copy(alpha = softAlpha), scheme.primary)),
+        Triple(R.string.nav_issues, RmRoutes.Issues, Triple(R.drawable.ic_wrench, colors.warning.copy(alpha = softAlpha), colors.warning)),
+    )
+
     val model: ShoppingViewModel = hiltViewModel()
     val state by model.state.collectAsStateWithLifecycle()
+    val inventoryModel: HomeInventoryViewModel = hiltViewModel()
+    val inventoryState by inventoryModel.state.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
@@ -91,7 +101,9 @@ internal fun HomeScreen(
     LaunchedEffect(roomId, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             model.open(roomId)
-            model.listen(roomId)
+            inventoryModel.open(roomId)
+            launch { model.listen(roomId) }
+            launch { inventoryModel.listen(roomId) }
         }
     }
     LaunchedEffect(model) {
@@ -102,8 +114,11 @@ internal fun HomeScreen(
 
     Box(Modifier.fillMaxSize()) {
         PullToRefreshBox(
-            isRefreshing = state.refreshing,
-            onRefresh = model::refresh,
+            isRefreshing = state.refreshing || inventoryState.refreshing,
+            onRefresh = {
+                model.refresh()
+                inventoryModel.refresh()
+            },
             modifier = Modifier.fillMaxSize(),
         ) {
             LazyColumn(
@@ -140,6 +155,13 @@ internal fun HomeScreen(
                     onLoadMore = model::loadMore,
                 )
 
+                homeInventoryContent(
+                    state = inventoryState,
+                    onSelectSegment = inventoryModel::selectSegment,
+                    onRetry = inventoryModel::retry,
+                    onOpenInventory = { initialTab -> open(RmRoutes.AssetLoans(initialTab = initialTab)) },
+                )
+
                 item(key = "home-links-header") {
                     Text(
                         text = stringResource(R.string.shopping_features_section),
@@ -154,7 +176,7 @@ internal fun HomeScreen(
                 }
 
                 item(key = "home-links") {
-                    HomeLinksGroup(items, open)
+                    HomeLinksGroup(utilityItems, open)
                 }
             }
         }

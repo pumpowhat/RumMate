@@ -15,10 +15,14 @@
 
     <string name="inventory_low_stock">Sắp hết</string>
     <string name="inventory_low_stock_with_capacity">Sắp hết · %1$s/%2$s %3$s</string>
+    <string name="inventory_low_stock_no_capacity">Sắp hết · %1$s %2$s</string>
+    <string name="inventory_low_stock_percent">Sắp hết · còn khoảng %1$s%%</string>
     <string name="inventory_stock_with_capacity">%1$s / %2$s %3$s · Tối thiểu %4$s</string>
     <string name="inventory_stock_no_capacity">%1$s %2$s · Tối thiểu %3$s</string>
     <string name="inventory_stock_short_capacity">%1$s/%2$s %3$s</string>
     <string name="inventory_stock_short">%1$s %2$s</string>
+    <string name="inventory_stock_remaining">Còn %1$s %2$s</string>
+    <string name="inventory_stock_percent">Còn khoảng %1$s%%</string>
 
     <string name="inventory_action_use">Dùng</string>
     <string name="inventory_action_restock">Bổ sung</string>
@@ -49,6 +53,7 @@
     <string name="asset_filter_repair">Cần sửa</string>
 
     <string name="asset_owner_shared">Của chung</string>
+    <string name="asset_owner_you">Của bạn</string>
     <string name="asset_owner_member">Của %1$s</string>
     <string name="asset_condition_good">Tốt</string>
     <string name="asset_condition_worn">Cũ</string>
@@ -94,8 +99,16 @@
     <string name="asset_loan_active_return_pending">%1$s đã báo trả · chờ xác nhận</string>
 
     <string name="inventory_home_entry_subtitle">Xem kho đồ tiêu hao và tài sản phòng</string>
+    <string name="inventory_home_pending_single">%1$s muốn mượn %2$s</string>
     <string name="inventory_home_pending_count">%1$d yêu cầu đang chờ</string>
+    <string name="inventory_home_return_confirm_single">%1$s đã trả %2$s (chờ xác nhận)</string>
+    <string name="inventory_home_return_confirm_count">%1$d món đã trả (chờ xác nhận)</string>
+    <string name="inventory_home_borrowing_single">Bạn đang mượn %1$s</string>
     <string name="inventory_home_borrowing_count">Bạn đang mượn %1$d món</string>
+    <string name="inventory_home_my_return_pending_single">Chờ xác nhận trả %1$s</string>
+    <string name="inventory_home_my_return_pending_count">%1$d món chờ xác nhận trả</string>
+    <string name="inventory_home_my_pending_single">Đang chờ duyệt mượn %1$s</string>
+    <string name="inventory_home_my_pending_count">%1$d yêu cầu mượn đang chờ</string>
 
     <string name="inventory_error_forbidden">Bạn không có quyền thực hiện thao tác này</string>
     <string name="inventory_error_not_found">Món này không còn trong phòng</string>
