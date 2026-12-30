@@ -16,6 +16,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -54,9 +55,10 @@ internal data class ShoppingState(
 @HiltViewModel
 internal class ShoppingViewModel(
     private val shopping: ShoppingRepository,
-    private val chat: ChatRepository,
+    chat: ChatRepository,
     private val tokens: TokenStore,
     scope: CoroutineScope,
+    private val eventSource: (String, String) -> Flow<ChatEvent> = chat::events,
 ) : ViewModel(scope) {
     @Inject constructor(shopping: ShoppingRepository, chat: ChatRepository, tokens: TokenStore) :
         this(shopping, chat, tokens, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate))
@@ -229,13 +231,13 @@ internal class ShoppingViewModel(
         while (true) {
             val session = tokens.current()?.takeIf { it.id == sessionId } ?: return
             var forbidden = false
-            chat.events(room, session.accessToken).collect { event ->
+            eventSource(room, session.accessToken).collect { event ->
                 when (event) {
                     ChatEvent.Joined -> {
                         retry = 1_000L
                         reload(background = true)
                     }
-                    is ChatEvent.ShoppingChanged -> reload(background = true)
+                    is ChatEvent.ShoppingChanged, is ChatEvent.InventoryChanged -> reload(background = true)
                     is ChatEvent.Disconnected -> forbidden = event.forbidden
                     else -> Unit
                 }

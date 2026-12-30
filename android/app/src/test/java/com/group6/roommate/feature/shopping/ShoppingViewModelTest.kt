@@ -2,16 +2,22 @@ package com.group6.roommate.feature.shopping
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
 import com.group6.roommate.core.auth.TokenStore
 import com.group6.roommate.core.network.ApiCall
+import com.group6.roommate.feature.chat.ChatEvent
 import com.group6.roommate.feature.chat.ChatRepository
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.encodeToString
@@ -210,26 +216,60 @@ class ShoppingViewModelTest {
         assertNull(parsePositiveQuantity("1000000000"))
     }
 
+    @Test
+    fun listenReloadsWhenInventoryChangedEventArrives() = runBlocking<Unit> {
+        val events = Channel<ChatEvent>(Channel.UNLIMITED)
+        val tokens = TokenStore(InMemoryPreferences()).apply { save("access-1", "refresh-1") }
+        room.size = 1
+        room.lowStockQuantity = 2.0
+        val model = viewModel(this, tokens = tokens, eventSource = { _, _ -> events.receiveAsFlow() })
+        model.open("r1")
+        model.await { it.items.singleOrNull()?.inventory?.quantity == 2.0 }
+
+        val listenJob = launch { model.listen("r1") }
+
+        room.lowStockQuantity = 1.0
+        events.send(ChatEvent.InventoryChanged("r1", "i1"))
+        val updated = model.await { it.items.singleOrNull()?.inventory?.quantity == 1.0 }
+        assertEquals(1.0, updated.items.single().inventory?.quantity)
+
+        events.send(ChatEvent.Disconnected(forbidden = true))
+        events.close()
+        withTimeout(5_000) { listenJob.join() }
+    }
+
     private suspend fun ShoppingViewModel.await(ready: (ShoppingState) -> Boolean) =
         withTimeout(5_000) { state.first(ready) }
 
     /** Runs the model on the test's own thread, like the main thread in the app. */
-    private fun viewModel(test: CoroutineScope): ShoppingViewModel {
+    private fun viewModel(
+        test: CoroutineScope,
+        tokens: TokenStore = TokenStore(object : DataStore<Preferences> {
+            override val data: Flow<Preferences> = emptyFlow()
+            override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences) = error("Not used")
+        }),
+        eventSource: ((String, String) -> Flow<ChatEvent>)? = null,
+    ): ShoppingViewModel {
         val json = Json { ignoreUnknownKeys = true }
         val retrofit = Retrofit.Builder().baseUrl(server.url("/api/v1/"))
             .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
             .build()
         val call = ApiCall(json)
-        val noTokens = object : DataStore<Preferences> {
-            override val data: Flow<Preferences> = emptyFlow()
-            override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences) = error("Not used")
-        }
+        val chat = ChatRepository(retrofit, call, json)
         return ShoppingViewModel(
             ShoppingRepository(retrofit, call),
-            ChatRepository(retrofit, call, json),
-            TokenStore(noTokens),
+            chat,
+            tokens,
             CoroutineScope(test.coroutineContext + SupervisorJob()),
+            eventSource ?: chat::events,
         )
+    }
+
+    private class InMemoryPreferences : DataStore<Preferences> {
+        private val state = MutableStateFlow(emptyPreferences())
+        override val data: Flow<Preferences> = state
+        override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
+            transform(state.value).also { state.value = it }
     }
 
     /** Pages like the server: `s0` is the newest item, every fifth one is bought, and the cursor is an offset. */
@@ -240,6 +280,7 @@ class ShoppingViewModelTest {
         @Volatile var postErrorCode: Int? = null
         @Volatile var postErrorMessage: String = "error"
         @Volatile var lastPostBody: String? = null
+        @Volatile var lowStockQuantity: Double? = null
         @Volatile private var claimed: Int? = null
 
         override fun dispatch(request: RecordedRequest): MockResponse {
@@ -276,7 +317,11 @@ class ShoppingViewModelTest {
             else -> "NEEDED"
         }
 
-        private fun item(index: Int) =
-            """{"id":"s$index","name":"Món $index","status":"${status(index)}","createdAt":"2026-12-26T10:00:00.000Z"}"""
+        private fun item(index: Int): String {
+            val inv = lowStockQuantity?.let {
+                ""","origin":"LOW_STOCK","inventory":{"itemId":"i1","unit":"cuộn","quantity":$it,"minQuantity":3,"capacity":10,"archived":false}"""
+            }.orEmpty()
+            return """{"id":"s$index","name":"Món $index","status":"${status(index)}"$inv,"createdAt":"2026-12-26T10:00:00.000Z"}"""
+        }
     }
 }
