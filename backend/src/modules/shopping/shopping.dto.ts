@@ -7,8 +7,10 @@ import {
   IsIn,
   IsInt,
   IsNotEmpty,
+  IsNumber,
   IsObject,
   IsOptional,
+  IsPositive,
   IsString,
   Max,
   MaxLength,
@@ -26,6 +28,7 @@ import {
   SplitMemberDto,
 } from '../expenses/dto/preview-split.dto.js';
 import type { SplitMode } from '../expenses/split.service.js';
+import { MAX_STOCK_QUANTITY } from '../inventory/inventory.rules.js';
 import { IsLocalDate } from '../stays/dto/stays.dto.js';
 
 export const SHOPPING_STATUSES = shoppingStatus.enumValues;
@@ -61,6 +64,19 @@ export class MarkBoughtDto {
   @Min(0)
   @Max(MAX_EXPENSE_AMOUNT)
   price!: number;
+
+  @ApiPropertyOptional({
+    minimum: 0.001,
+    maximum: MAX_STOCK_QUANTITY,
+    example: 6,
+    description:
+      'Quantity bought (up to 3 decimal places). Required for active LOW_STOCK items; rejected for MANUAL items.',
+  })
+  @IsOptional()
+  @IsNumber({ allowNaN: false, allowInfinity: false, maxDecimalPlaces: 3 })
+  @IsPositive()
+  @Max(MAX_STOCK_QUANTITY)
+  quantity?: number;
 }
 
 export class CreateShoppingExpenseDto {
@@ -119,6 +135,15 @@ export class ShoppingMemberDto {
   @ApiProperty({ type: String, nullable: true }) avatarUrl!: string | null;
 }
 
+export class ShoppingInventoryDto {
+  @ApiProperty({ format: 'uuid' }) itemId!: string;
+  @ApiProperty() unit!: string;
+  @ApiProperty() quantity!: number;
+  @ApiProperty() minQuantity!: number;
+  @ApiProperty({ type: Number, nullable: true }) capacity!: number | null;
+  @ApiProperty() archived!: boolean;
+}
+
 export class ShoppingItemDto {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty() name!: string;
@@ -135,6 +160,8 @@ export class ShoppingItemDto {
   @ApiProperty({ type: Number, nullable: true }) price!: number | null;
   @ApiProperty({ type: String, format: 'uuid', nullable: true })
   expenseId!: string | null;
+  @ApiProperty({ type: ShoppingInventoryDto, nullable: true })
+  inventory!: ShoppingInventoryDto | null;
   @ApiProperty({ format: 'date-time' }) createdAt!: string;
   @ApiProperty() canDelete!: boolean;
   @ApiProperty() canCreateExpense!: boolean;

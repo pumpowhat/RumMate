@@ -263,12 +263,12 @@ Endpoints live under `/api/v1/rooms/:roomId/shopping-items` and require active r
 
 | Method and suffix | Response and access |
 | --- | --- |
-| `GET /` | Cursor page ordered newest first (`createdAt DESC, id DESC`). Optional `status` (`NEEDED`, `CLAIMED`, `BOUGHT`). Returns `{ items, nextCursor, unboughtCount, myMemberId, isOwner, canCreateExpense }`. Each item includes `addedBy`, `claimedBy`, `boughtBy`, `boughtAt`, `price`, live `expenseId`, `canDelete`, and `canCreateExpense`. |
+| `GET /` | Cursor page ordered newest first (`createdAt DESC, id DESC`). Optional `status` (`NEEDED`, `CLAIMED`, `BOUGHT`). Returns `{ items, nextCursor, unboughtCount, myMemberId, isOwner, canCreateExpense }`. Each item includes `addedBy`, `claimedBy`, `boughtBy`, `boughtAt`, `price`, live `expenseId`, `inventory` (`{ itemId, unit, quantity, minQuantity, capacity, archived }` or `null`), `canDelete`, and `canCreateExpense`. |
 | `POST /` | `201`. Adds a `MANUAL` item (`status = NEEDED`, blank `name` → `400`). |
 | `DELETE /:id` | `204`. Adder or room owner only (`403` otherwise); already `BOUGHT` returns `409`. |
 | `POST /:id/claim` | `200`. Claims a `NEEDED` item under a row lock (`409` if claimed by another member or already `BOUGHT`). Repeating by the same member is idempotent. |
 | `DELETE /:id/claim` | `200`. Releases a `CLAIMED` item back to `NEEDED`. Claimer or room owner only (`403` otherwise); already `BOUGHT` returns `409`. |
-| `POST /:id/bought` | `200`. Marks an unclaimed or self-claimed item as `BOUGHT` with integer VND `price >= 0` (`400` if negative/invalid; `409` if claimed by another member or already `BOUGHT`). |
+| `POST /:id/bought` | `200`. Marks an unclaimed or self-claimed item as `BOUGHT` with integer VND `price >= 0` (`400` if negative/invalid; `409` if claimed by another member or already `BOUGHT`). Accepts optional `quantity` (`> 0`, up to 3 decimals, max `999_999_999.999`): required for an active `LOW_STOCK` item (`400` if missing/invalid), atomically increments `inventory_items.quantity`, inserts one `stock_movements` row linked to `shopping_item_id`, and emits `inventory:changed` after commit (`409` on overflow). Rejected with `400` for `MANUAL` items. If the linked inventory item is archived, marks `BOUGHT` without requiring `quantity` or creating a stock movement. |
 | `POST /:id/expense` | `201`. Needs `expense.create` (`403` otherwise). Creates a `HOUSEHOLD` expense with `source: SHOPPING`, `amount = item.price`, and `payerMemberId = item.boughtByMemberId`. Unbought or zero-price item returns `422`; a second live expense returns `409`. Soft-deleting the expense clears `shopping_items.expense_id` so another can be created. |
 
 When a member is removed from the room, their `CLAIMED` shopping items are released back to `NEEDED`.
@@ -346,3 +346,42 @@ Routes under `/api/v1/admin` need the system role `ADMIN` (`403` otherwise), not
 | `POST /admin/content-reports/:id/resolve` | `200`. Body `{ status, action?, note? }`. `status` is `RESOLVED` or `DISMISSED`; a dismissed report only takes the action `NONE` (`422`). `CONTENT_HIDDEN` is for messages and announcements (`422` otherwise). `USER_LOCKED` locks the author, the reported user or the room owner. Returns `409` when the report is already closed. |
 
 A lock is one transaction. It revokes the refresh tokens, removes the push devices, and hands every room the user owns to the longest-staying member with an unlocked account. A room where nobody can take over keeps its owner. A pending leave request that waited for the user moves to the next successor. After the commit the user's sockets are closed and the rooms are told. An unlock does not give rooms back.
+
+## Inventory and assets (F24)
+
+Endpoints live under `/api/v1/rooms/:roomId` and require active room membership. Managers are the room owner and active members with `inventory.manage`. Quantities use `numeric(15, 3)` scaled integer math (up to 3 decimal places, max `999_999_999.999`).
+
+### Consumables (`/inventory`)
+
+| Method and suffix | Response and access |
+| --- | --- |
+| `GET /inventory` | `200`. Active items (`archivedAt IS NULL`) ordered by `isLowStock DESC, name ASC, id ASC`. Returns `{ items, lowStockCount, canManage, myMemberId }`. Each item includes `quantity`, `minQuantity`, `capacity`, `isLowStock` (`quantity < minQuantity`), and `fillRatio` (`clamp(quantity / capacity, 0, 1)` or `null`). |
+| `POST /inventory` | `201`. Needs `inventory.manage` (`403` otherwise). Takes `{ name, unit, quantity, minQuantity, capacity? }`. Checks low stock after insert. |
+| `PATCH /inventory/:id` | `200`. Needs `inventory.manage` (`403` otherwise); missing/archived returns `404`. Takes `{ name?, unit?, minQuantity?, capacity? }` (`null` clears `capacity`). Rejects `quantity` with `400`. Checks low stock after update. |
+| `DELETE /inventory/:id` | `204`. Needs `inventory.manage` (`403` otherwise); missing/archived returns `404`. Soft-archives by setting `archivedAt`. |
+| `GET /inventory/:id/movements` | `200`. Cursor page (`cursor`, `limit`) ordered newest first (`createdAt DESC, id DESC`). Returns `404` only if the item does not exist in the room. Each movement includes `delta`, `note`, `shoppingItemId`, and `member`. |
+| `POST /inventory/:id/movements` | `201`. Any active member. Takes `{ delta, note? }` (`delta === 0` or > 3 decimals → `400`). Missing/archived returns `404`. Overdraw (`quantity + delta < 0`) or overflow returns `409` without changing stock. Returns `{ item, movement, shoppingItemCreated }`. |
+
+**Low-stock automation and lock ordering:** `POST /inventory`, `PATCH /inventory/:id`, and `POST /inventory/:id/movements` check `quantity < minQuantity`. When true, they insert one `LOW_STOCK` shopping item (`addedByMemberId = null`, `status = NEEDED`) with `ON CONFLICT DO NOTHING` against the partial unique open-item index. Only a newly created row triggers `shopping:changed` and `inventory.low_stock`. When `POST /shopping-items/:id/bought` replenishes a linked item, it reads `inventoryItemId` first, locks `inventory_items` `FOR UPDATE` before `shopping_items` `FOR UPDATE`, and rechecks the link and status under those locks to avoid deadlocks and duplicate replenishment.
+
+### Assets and loans (`/assets`, `/asset-loans`)
+
+| Method and suffix | Response and access |
+| --- | --- |
+| `GET /assets` | `200`. Active assets ordered by `name ASC, id ASC`. Optional `owner` (`shared` \| `me`) and `condition` (`GOOD` \| `WORN` \| `NEEDS_REPAIR` \| `BROKEN` \| `REPAIR` matching `NEEDS_REPAIR` or `BROKEN`). Returns `{ items, canManage, myMemberId }` with signed `photoUrl`, `owner` (`null` = shared), `activeLoan`, `myPendingLoanId`, `canEdit`, and `canBorrow`. |
+| `POST /assets` | `201`. Needs `inventory.manage` (`403` otherwise). Takes `{ name, ownerMemberId?, photoFileId?, location?, condition? }` (default `GOOD`). Inactive/foreign `ownerMemberId` or non-image/foreign `photoFileId` returns `422`. |
+| `PATCH /assets/:id` | `200`. Needs `inventory.manage` (`403` otherwise); missing/archived returns `404`. `null` clears `ownerMemberId`, `photoFileId`, or `location`. Changing `ownerMemberId` while on loan (`BORROWED`/`RETURN_PENDING`) returns `409`; changing it to a member with a `PENDING` request auto-declines that request. |
+| `DELETE /assets/:id` | `204`. Needs `inventory.manage` (`403` otherwise); missing/archived returns `404`. Active loan (`BORROWED`/`RETURN_PENDING`) returns `409`. Auto-declines remaining `PENDING` requests and sets `archivedAt`. |
+| `PATCH /assets/:id/condition` | `200`. Any active member. Updates `condition` (`404` if missing/archived). |
+| `POST /assets/:id/loans` | `201`. Any active member. Takes `{ dueOn }` (`YYYY-MM-DD`, past date → `400`). Returns `404` if missing/archived, `422` if borrowing own asset, `409` if already on loan or caller already has a `PENDING` request. |
+| `GET /asset-loans` | `200`. Returns `{ pendingApproval, returnConfirmation, myLoans, myMemberId, canManage }` excluding archived assets and inactive borrowers. `isOverdue` is derived dynamically when `status = BORROWED` and `dueOn < today` (`Asia/Ho_Chi_Minh`). |
+| `POST /asset-loans/:id/approve` | `200`. Owner (personal asset) or `inventory.manage` (shared asset); `403` otherwise. Returns `404` if missing, `409` if asset archived, loan not `PENDING`, borrower inactive, or another active loan exists, `422` if borrower became owner or `dueOn` has passed. |
+| `POST /asset-loans/:id/decline` | `200`. Same decider rules as `approve` (`403` otherwise, `409` if not `PENDING`). |
+| `POST /asset-loans/:id/return` | `200`. Borrower only (`403` otherwise, `409` if not `BORROWED`). Moves loan to `RETURN_PENDING`. |
+| `POST /asset-loans/:id/confirm-return` | `200`. Same decider rules as `approve` (`403` otherwise, `409` if not `RETURN_PENDING`). Moves loan to `RETURNED`. |
+
+Writes in `InventoryModule` lock `rooms` `FOR SHARE` and the acting `room_members` row `FOR SHARE` before locking the consumable or asset row (then loan row) `FOR UPDATE`. Loan transition timestamps use `greatest(clock_timestamp(), previousTimestamp)` to satisfy strict chronology constraints. Active loans (`BORROWED` / `RETURN_PENDING`) block leaving or removing either the borrower or the asset owner in F6 until confirmed returned.
+
+### Realtime events and notifications
+
+Events are emitted after commit on `/chat`: `inventory:changed` (`{ roomId, itemId }`), `asset:changed` (`{ roomId, assetId, loanId? }`), and `shopping:changed` (`{ roomId, itemId }`) when a low-stock shopping item is created or bought. Notifications all belong to the `home` tab category and exclude the actor: `inventory.low_stock`, `asset.loan_requested`, `asset.loan_approved`, `asset.loan_declined`, `asset.return_requested`, and `asset.return_confirmed`.

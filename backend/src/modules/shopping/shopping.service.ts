@@ -15,14 +15,22 @@ import { decodeCursor, encodeCursor } from '../../common/utils/cursor.js';
 import type { Database, Transaction } from '../../database/database.types.js';
 import {
   expenses,
+  inventoryItems,
   roomMembers,
   shoppingItems,
+  stockMovements,
   users,
 } from '../../database/schema/index.js';
 import { ChatGateway } from '../chat/chat.gateway.js';
 import type { ExpenseDetailDto } from '../expenses/dto/expense.dto.js';
 import { ExpensesService } from '../expenses/expenses.service.js';
 import { FileUrlSigner } from '../files/file-url-signer.js';
+import {
+  applyStockDelta,
+  formatNumeric,
+  fromMillis,
+  toMillis,
+} from '../inventory/inventory.rules.js';
 import { currentLocalDate, monthRange } from '../stays/stay-days.js';
 import type {
   CreateShoppingExpenseDto,
@@ -190,7 +198,34 @@ export class ShoppingService {
     id: string,
     dto: MarkBoughtDto,
   ): Promise<ShoppingItemDto> {
-    await this.db.transaction(async (tx) => {
+    const replenishedItemId = await this.db.transaction(async (tx) => {
+      const [probe] = await tx
+        .select({ inventoryItemId: shoppingItems.inventoryItemId })
+        .from(shoppingItems)
+        .where(
+          and(
+            eq(shoppingItems.roomId, actor.roomId),
+            eq(shoppingItems.id, id),
+          ),
+        );
+      if (!probe) throw new NotFoundException('Shopping item not found');
+
+      // README §6.3 lock ordering: lock inventory_items BEFORE shopping_items.
+      let lockedInventory: typeof inventoryItems.$inferSelect | undefined;
+      if (probe.inventoryItemId !== null) {
+        const [inv] = await tx
+          .select()
+          .from(inventoryItems)
+          .where(
+            and(
+              eq(inventoryItems.roomId, actor.roomId),
+              eq(inventoryItems.id, probe.inventoryItemId),
+            ),
+          )
+          .for('update');
+        lockedInventory = inv;
+      }
+
       const item = await this.lockItem(tx, actor.roomId, id);
       if (item.status === 'BOUGHT') {
         throw new ConflictException('Item has already been bought');
@@ -198,6 +233,60 @@ export class ShoppingService {
       if (item.status === 'CLAIMED' && item.claimedByMemberId !== actor.id) {
         throw new ConflictException('Item is claimed by another member');
       }
+
+      if (item.inventoryItemId === null) {
+        if (dto.quantity !== undefined) {
+          throw new BadRequestException(
+            'Quantity is only valid for inventory items',
+          );
+        }
+      } else {
+        if (item.inventoryItemId !== probe.inventoryItemId) {
+          throw new ConflictException('Item changed; please retry');
+        }
+        if (lockedInventory && lockedInventory.archivedAt === null) {
+          if (dto.quantity == null || dto.quantity <= 0) {
+            throw new BadRequestException(
+              'Quantity is required for inventory items',
+            );
+          }
+          const applied = applyStockDelta(
+            lockedInventory.quantity,
+            dto.quantity,
+          );
+          if (!applied.ok) {
+            throw new ConflictException(
+              'Stock quantity exceeds maximum limit',
+            );
+          }
+
+          await tx
+            .update(inventoryItems)
+            .set({ quantity: applied.nextNumeric })
+            .where(eq(inventoryItems.id, lockedInventory.id));
+
+          await tx
+            .update(shoppingItems)
+            .set({
+              status: 'BOUGHT',
+              boughtByMemberId: actor.id,
+              boughtAt: new Date(),
+              price: dto.price,
+            })
+            .where(eq(shoppingItems.id, item.id));
+
+          await tx.insert(stockMovements).values({
+            roomId: actor.roomId,
+            itemId: lockedInventory.id,
+            memberId: actor.id,
+            shoppingItemId: item.id,
+            delta: formatNumeric(toMillis(dto.quantity)),
+          });
+
+          return lockedInventory.id;
+        }
+      }
+
       await tx
         .update(shoppingItems)
         .set({
@@ -207,8 +296,16 @@ export class ShoppingService {
           price: dto.price,
         })
         .where(eq(shoppingItems.id, item.id));
+
+      return null;
     });
     this.publishChange(actor.roomId, id);
+    if (replenishedItemId) {
+      this.events.publish('inventory:changed', {
+        roomId: actor.roomId,
+        itemId: replenishedItemId,
+      });
+    }
     return this.getById(this.db, actor, id);
   }
 
@@ -367,6 +464,12 @@ export class ShoppingService {
         boughtAt: shoppingItems.boughtAt,
         price: shoppingItems.price,
         liveExpenseId: expenses.id,
+        inventoryItemId: shoppingItems.inventoryItemId,
+        invUnit: inventoryItems.unit,
+        invQuantity: inventoryItems.quantity,
+        invMinQuantity: inventoryItems.minQuantity,
+        invCapacity: inventoryItems.capacity,
+        invArchivedAt: inventoryItems.archivedAt,
         createdAt: shoppingItems.createdAt,
         createdAtText,
         addedName: addedUser.displayName,
@@ -397,6 +500,13 @@ export class ShoppingService {
         and(
           eq(expenses.id, shoppingItems.expenseId),
           isNull(expenses.deletedAt),
+        ),
+      )
+      .leftJoin(
+        inventoryItems,
+        and(
+          eq(inventoryItems.roomId, shoppingItems.roomId),
+          eq(inventoryItems.id, shoppingItems.inventoryItemId),
         ),
       );
   }
@@ -456,6 +566,23 @@ export class ShoppingService {
       boughtAt: row.boughtAt ? row.boughtAt.toISOString() : null,
       price: row.price,
       expenseId,
+      inventory:
+        row.inventoryItemId !== null &&
+        row.invUnit !== null &&
+        row.invQuantity !== null &&
+        row.invMinQuantity !== null
+          ? {
+              itemId: row.inventoryItemId,
+              unit: row.invUnit,
+              quantity: fromMillis(toMillis(row.invQuantity)),
+              minQuantity: fromMillis(toMillis(row.invMinQuantity)),
+              capacity:
+                row.invCapacity !== null
+                  ? fromMillis(toMillis(row.invCapacity))
+                  : null,
+              archived: row.invArchivedAt !== null,
+            }
+          : null,
       createdAt: row.createdAt.toISOString(),
       canDelete: canDeleteShoppingItem(actor, {
         status: row.status,
