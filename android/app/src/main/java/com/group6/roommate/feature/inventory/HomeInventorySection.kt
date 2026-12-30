@@ -26,7 +26,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -41,6 +40,7 @@ import com.group6.roommate.R
 import com.group6.roommate.ui.components.RmListGroup
 import com.group6.roommate.ui.components.RmListRow
 import com.group6.roommate.ui.components.RmSegmented
+import com.group6.roommate.ui.components.resolveAvatarUrl
 import com.group6.roommate.ui.theme.RoomMateTheme
 
 private const val HomeConsumablesPreviewLimit = 4
@@ -275,15 +275,19 @@ private fun AssetPreviewThumb(asset: AssetItem) {
             modifier = Modifier.size(19.dp),
             tint = colors.textSecondary,
         )
-        val url = asset.photoUrl
+        val url = resolveAvatarUrl(asset.photoUrl)
         if (url != null) {
-            val cacheKey = asset.photoFileId ?: asset.id
+            val fileId = asset.photoFileId
             AsyncImage(
-                model = remember(url, cacheKey) {
+                model = remember(url, fileId) {
                     ImageRequest.Builder(context)
                         .data(url)
-                        .memoryCacheKey(cacheKey)
-                        .diskCacheKey(cacheKey)
+                        .apply {
+                            if (fileId != null) {
+                                memoryCacheKey(fileId)
+                                diskCacheKey(fileId)
+                            }
+                        }
                         .build()
                 },
                 contentDescription = asset.name,
@@ -295,7 +299,7 @@ private fun AssetPreviewThumb(asset: AssetItem) {
 }
 
 @Composable
-private fun AssetConditionChip(condition: AssetCondition) {
+internal fun AssetConditionChip(condition: AssetCondition) {
     val scheme = MaterialTheme.colorScheme
     val colors = RoomMateTheme.colors
     val softAlpha = if (colors.isDark) 0.22f else 0.12f

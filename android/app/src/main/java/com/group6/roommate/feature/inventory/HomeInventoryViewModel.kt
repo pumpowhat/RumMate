@@ -85,8 +85,12 @@ internal fun buildHomeLoanSummary(loans: AssetLoansResponse): List<LoanSummaryPa
 /** Computes the 0..1 bar fill fraction for a consumable preview card. */
 internal fun consumableFillFraction(item: InventoryItem): Float {
     item.fillRatio?.let { return it.toFloat().coerceIn(0f, 1f) }
+    val capacity = item.capacity
+    if (capacity != null && capacity > 0.0) {
+        return (item.quantity / capacity).toFloat().coerceIn(0f, 1f)
+    }
     if (item.minQuantity > 0.0) {
-        val denominator = maxOf(item.minQuantity * 2.0, item.quantity, 1.0)
+        val denominator = maxOf(item.minQuantity * 2.0, item.quantity)
         return (item.quantity / denominator).toFloat().coerceIn(0f, 1f)
     }
     return if (item.quantity > 0.0) 1f else 0f

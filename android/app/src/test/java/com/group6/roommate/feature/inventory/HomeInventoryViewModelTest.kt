@@ -208,8 +208,14 @@ class HomeInventoryViewModelTest {
         val withRatio = InventoryItem("i1", "Giấy", "cuộn", 2.0, 3.0, 10.0, true, fillRatio = 0.2, createdAt = "t")
         assertEquals(0.2f, consumableFillFraction(withRatio), 0.0001f)
 
+        val fallbackCapacity = InventoryItem("i5", "Dầu ăn", "lít", 0.5, 0.2, 2.0, false, fillRatio = null, createdAt = "t")
+        assertEquals(0.25f, consumableFillFraction(fallbackCapacity), 0.0001f)
+
         val fallbackMin = InventoryItem("i2", "Nước", "bình", 3.0, 3.0, null, false, fillRatio = null, createdAt = "t")
         assertEquals(0.5f, consumableFillFraction(fallbackMin), 0.0001f)
+
+        val fallbackSmallMin = InventoryItem("i6", "Gia vị", "kg", 0.25, 0.25, null, false, fillRatio = null, createdAt = "t")
+        assertEquals(0.5f, consumableFillFraction(fallbackSmallMin), 0.0001f)
 
         val fallbackZeroMinPositive = InventoryItem("i3", "Muối", "gói", 1.0, 0.0, null, false, fillRatio = null, createdAt = "t")
         assertEquals(1f, consumableFillFraction(fallbackZeroMinPositive), 0.0001f)
