@@ -26,7 +26,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.group6.roommate.R
 import com.group6.roommate.ui.theme.RoomMateTheme
@@ -56,7 +56,7 @@ internal fun InventoryScreen(
     initialTab: Int = 0,
     model: InventoryViewModel = hiltViewModel(),
 ) {
-    val state by model.state.collectAsState()
+    val state by model.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val snackbar = remember { SnackbarHostState() }
@@ -94,6 +94,21 @@ internal fun InventoryScreen(
     val conditionTarget = conditionTargetId?.let { id -> state.assets.find { it.id == id } }
     val borrowingAsset = borrowingAssetId?.let { id -> state.assets.find { it.id == id } }
     val deletingAsset = deletingAssetId?.let { id -> state.assets.find { it.id == id } }
+
+    LaunchedEffect(state.loading, editingConsumableId, editingConsumable) {
+        if (!state.loading && editingConsumableId != null && editingConsumable == null) {
+            model.clearSheetError()
+            showConsumableForm = false
+            editingConsumableId = null
+        }
+    }
+    LaunchedEffect(state.loading, state.assetsLoading, editingAssetId, editingAsset) {
+        if (!state.loading && !state.assetsLoading && editingAssetId != null && editingAsset == null) {
+            model.clearSheetError()
+            showAssetForm = false
+            editingAssetId = null
+        }
+    }
 
     Scaffold(
         containerColor = scheme.background,
@@ -223,7 +238,7 @@ internal fun InventoryScreen(
         }
     }
 
-    if (showConsumableForm) {
+    if (showConsumableForm && (editingConsumableId == null || editingConsumable != null)) {
         ConsumableFormSheet(
             editing = editingConsumable,
             busy = state.busy,
@@ -292,7 +307,7 @@ internal fun InventoryScreen(
         )
     }
 
-    if (showAssetForm) {
+    if (showAssetForm && (editingAssetId == null || editingAsset != null)) {
         AssetFormSheet(
             editing = editingAsset,
             members = state.members,

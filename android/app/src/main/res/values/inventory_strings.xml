@@ -20,7 +20,6 @@
     <string name="inventory_stock_with_capacity">%1$s / %2$s %3$s · Tối thiểu %4$s</string>
     <string name="inventory_stock_no_capacity">%1$s %2$s · Tối thiểu %3$s</string>
     <string name="inventory_stock_short_capacity">%1$s/%2$s %3$s</string>
-    <string name="inventory_stock_short">%1$s %2$s</string>
     <string name="inventory_stock_remaining">Còn %1$s %2$s</string>
     <string name="inventory_stock_percent">Còn khoảng %1$s%%</string>
 

@@ -111,6 +111,14 @@ class InventoryViewModelTest {
         assertEquals(-5.0, errBody["delta"]!!.jsonPrimitive.double, 0.0)
         assertEquals("dùng thử", errBody["note"]!!.jsonPrimitive.content)
 
+        // 409 restock overflow maps to InvalidInput instead of InsufficientStock
+        model.clearSheetError()
+        fakeApi.overrideMovementError = 409 to "Stock quantity exceeds maximum limit"
+        model.recordMovement("i1", MovementMode.RESTOCK, 999_999_999.0, null) { closed = true }
+        val overflowState = model.await { !it.busy && it.sheetError != null }
+        assertFalse(closed)
+        assertEquals(InventoryNotice.InvalidInput, overflowState.sheetError)
+
         // Success with shoppingItemCreated emits LowStockAdded notice
         fakeApi.overrideMovementError = null
         fakeApi.movementShoppingItemCreated = true
@@ -238,8 +246,13 @@ class InventoryViewModelTest {
         assertFalse(closed)
         assertEquals(InventoryNotice.CannotBorrowOwn, ownErr.sheetError)
 
-        // 409 on approveLoan -> AlreadyLoaned notice
-        fakeApi.overrideLoanError = 409 to "Asset is already loaned out"
+        // 409 "no longer pending" on approveLoan -> Conflict notice (not AlreadyLoaned)
+        fakeApi.overrideLoanError = 409 to "Loan request is no longer pending"
+        model.approveLoan("l1")
+        assertEquals(InventoryNotice.Conflict, withTimeout(5_000) { model.notices.first() })
+
+        // 409 "already on loan" on approveLoan -> AlreadyLoaned notice
+        fakeApi.overrideLoanError = 409 to "Asset is already on loan"
         model.approveLoan("l1")
         assertEquals(InventoryNotice.AlreadyLoaned, withTimeout(5_000) { model.notices.first() })
 

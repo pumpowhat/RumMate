@@ -165,7 +165,7 @@ internal fun ConsumableFormSheet(
             )
             RmTextField(
                 value = unit,
-                onValueChange = { if (!busy && it.length <= 40) unit = it },
+                onValueChange = { if (!busy && it.length <= 30) unit = it },
                 label = stringResource(R.string.inventory_field_unit),
                 placeholder = stringResource(R.string.inventory_field_unit_hint),
                 containerColor = scheme.surface,

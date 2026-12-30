@@ -840,7 +840,13 @@ internal class InventoryViewModel(
                     403 -> InventoryNotice.Forbidden
                     404 -> InventoryNotice.NotFound
                     409 -> when (context) {
-                        ErrorContext.RecordMovement -> InventoryNotice.InsufficientStock
+                        ErrorContext.RecordMovement -> if (
+                            msg.contains("exceeds", ignoreCase = true) || msg.contains("maximum", ignoreCase = true)
+                        ) {
+                            InventoryNotice.InvalidInput
+                        } else {
+                            InventoryNotice.InsufficientStock
+                        }
                         ErrorContext.DeleteAsset -> InventoryNotice.AssetOnLoan
                         ErrorContext.UpdateAsset -> if (
                             msg.contains("owner", ignoreCase = true) || msg.contains("loan", ignoreCase = true)
@@ -860,7 +866,11 @@ internal class InventoryViewModel(
                         ErrorContext.ApproveLoan -> when {
                             msg.contains("active", ignoreCase = true) && msg.contains("borrower", ignoreCase = true) ->
                                 InventoryNotice.BorrowerInactive
-                            msg.contains("loan", ignoreCase = true) || msg.contains("borrowed", ignoreCase = true) ->
+                            msg.contains("no longer pending", ignoreCase = true) ->
+                                InventoryNotice.Conflict
+                            msg.contains("already", ignoreCase = true) ||
+                                msg.contains("on loan", ignoreCase = true) ||
+                                msg.contains("borrowed", ignoreCase = true) ->
                                 InventoryNotice.AlreadyLoaned
                             else -> InventoryNotice.Conflict
                         }
