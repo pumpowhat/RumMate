@@ -35,6 +35,16 @@ internal data class ShoppingMember(
 )
 
 @Serializable
+internal data class ShoppingInventoryInfo(
+    val itemId: String,
+    val unit: String,
+    val quantity: Double,
+    val minQuantity: Double,
+    val capacity: Double? = null,
+    val archived: Boolean = false,
+)
+
+@Serializable
 internal data class ShoppingItem(
     val id: String,
     val name: String,
@@ -46,6 +56,7 @@ internal data class ShoppingItem(
     val boughtAt: String? = null,
     val price: Long? = null,
     val expenseId: String? = null,
+    val inventory: ShoppingInventoryInfo? = null,
     val createdAt: String,
     val canDelete: Boolean = false,
     val canCreateExpense: Boolean = false,
@@ -65,7 +76,10 @@ internal data class ShoppingListPage(
 internal data class CreateShoppingItemInput(val name: String)
 
 @Serializable
-internal data class MarkBoughtInput(val price: Long)
+internal data class MarkBoughtInput(
+    val price: Long,
+    val quantity: Double? = null,
+)
 
 @Serializable
 internal data class ShoppingExpenseInput(
@@ -167,8 +181,8 @@ internal class ShoppingRepository @Inject constructor(
     suspend fun unclaim(roomId: String, id: String) =
         call { api.unclaim(roomId, id) }
 
-    suspend fun markBought(roomId: String, id: String, price: Long) =
-        call { api.markBought(roomId, id, MarkBoughtInput(price)) }
+    suspend fun markBought(roomId: String, id: String, price: Long, quantity: Double? = null) =
+        call { api.markBought(roomId, id, MarkBoughtInput(price, quantity)) }
 
     suspend fun createExpense(roomId: String, id: String, input: ShoppingExpenseInput) =
         call { api.createExpense(roomId, id, input) }

@@ -27,6 +27,12 @@
     <string name="shopping_create_expense">Tạo khoản chi</string>
     <string name="shopping_view_expense">Xem khoản chi</string>
     <string name="shopping_auto_added">Tự động thêm</string>
+    <string name="shopping_low_stock_with_capacity">Tự động thêm · Còn %1$s/%2$s %3$s</string>
+    <string name="shopping_low_stock_no_capacity">Tự động thêm · Còn %1$s %2$s</string>
+    <string name="shopping_quantity_label">Số lượng</string>
+    <string name="shopping_quantity_label_unit">Số lượng (%1$s)</string>
+    <string name="shopping_quantity_hint">Ví dụ: 6</string>
+    <string name="shopping_refill_hint">Gợi ý mua thêm %1$s %2$s để đầy kho</string>
     <string name="shopping_added_by">%1$s thêm</string>
     <string name="shopping_claimed_by">%1$s đã nhận</string>
     <string name="shopping_bought_by">%1$s đã mua</string>
