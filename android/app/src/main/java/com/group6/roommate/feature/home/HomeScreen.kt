@@ -111,6 +111,11 @@ internal fun HomeScreen(
             snackbar.showSnackbar(context.getString(notice.message))
         }
     }
+    LaunchedEffect(inventoryModel) {
+        inventoryModel.notices.collect { notice ->
+            snackbar.showSnackbar(context.getString(notice.message))
+        }
+    }
 
     Box(Modifier.fillMaxSize()) {
         PullToRefreshBox(

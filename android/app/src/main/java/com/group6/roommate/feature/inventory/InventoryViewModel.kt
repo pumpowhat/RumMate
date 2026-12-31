@@ -153,6 +153,7 @@ internal class InventoryViewModel(
     private var loadJob: Job? = null
     private var consumablesJob: Job? = null
     private var assetsJob: Job? = null
+    private var loansJob: Job? = null
     private var historyJob: Job? = null
 
     fun open(room: String, initialTab: Int = 0) {
@@ -405,7 +406,7 @@ internal class InventoryViewModel(
                 assetsFailed = false,
             )
         }
-        reloadAssetsAndLoans(includeLoans = false, showAssetsSpinner = true)
+        reloadAssets(showSpinner = true)
     }
 
     fun createAsset(
@@ -448,7 +449,7 @@ internal class InventoryViewModel(
                 is ApiResult.Success -> {
                     mutable.update { it.copy(busy = false) }
                     onDone()
-                    reloadAssetsAndLoans(includeLoans = true, showAssetsSpinner = false)
+                    reloadAssetsAndLoans()
                 }
                 else -> mutable.update {
                     it.copy(busy = false, sheetError = noticeFor(result, ErrorContext.Default))
@@ -503,7 +504,7 @@ internal class InventoryViewModel(
                 is ApiResult.Success -> {
                     mutable.update { it.copy(busy = false, busyId = null) }
                     onDone()
-                    reloadAssetsAndLoans(includeLoans = true, showAssetsSpinner = false)
+                    reloadAssetsAndLoans()
                 }
                 else -> {
                     val notice = noticeFor(result, ErrorContext.UpdateAsset)
@@ -511,7 +512,7 @@ internal class InventoryViewModel(
                         mutable.update { it.copy(busy = false, busyId = null) }
                         onDone()
                         _notices.send(notice)
-                        reloadAssetsAndLoans(includeLoans = true, showAssetsSpinner = false)
+                        reloadAssetsAndLoans()
                     } else {
                         mutable.update { it.copy(busy = false, busyId = null, sheetError = notice) }
                     }
@@ -529,14 +530,14 @@ internal class InventoryViewModel(
                 is ApiResult.Success -> {
                     mutable.update { it.copy(busy = false, busyId = null) }
                     onDone()
-                    reloadAssetsAndLoans(includeLoans = true, showAssetsSpinner = false)
+                    reloadAssetsAndLoans()
                 }
                 else -> {
                     mutable.update { it.copy(busy = false, busyId = null) }
                     onDone()
                     _notices.send(noticeFor(result, ErrorContext.DeleteAsset))
                     if (result is ApiResult.HttpError && result.statusCode in setOf(404, 409)) {
-                        reloadAssetsAndLoans(includeLoans = true, showAssetsSpinner = false)
+                        reloadAssetsAndLoans()
                     }
                 }
             }
@@ -552,7 +553,7 @@ internal class InventoryViewModel(
                 is ApiResult.Success -> {
                     mutable.update { it.copy(busy = false, busyId = null) }
                     onDone()
-                    reloadAssetsAndLoans(includeLoans = false, showAssetsSpinner = false)
+                    reloadAssets(showSpinner = false)
                 }
                 else -> {
                     val notice = noticeFor(result, ErrorContext.Default)
@@ -560,7 +561,7 @@ internal class InventoryViewModel(
                         mutable.update { it.copy(busy = false, busyId = null) }
                         onDone()
                         _notices.send(notice)
-                        reloadAssetsAndLoans(includeLoans = true, showAssetsSpinner = false)
+                        reloadAssetsAndLoans()
                     } else {
                         mutable.update { it.copy(busy = false, busyId = null, sheetError = notice) }
                     }
@@ -578,7 +579,7 @@ internal class InventoryViewModel(
                 is ApiResult.Success -> {
                     mutable.update { it.copy(busy = false, busyId = null) }
                     onDone()
-                    reloadAssetsAndLoans(includeLoans = true, showAssetsSpinner = false)
+                    reloadAssetsAndLoans()
                 }
                 else -> {
                     val notice = noticeFor(result, ErrorContext.RequestLoan)
@@ -586,7 +587,7 @@ internal class InventoryViewModel(
                         mutable.update { it.copy(busy = false, busyId = null) }
                         onDone()
                         _notices.send(notice)
-                        reloadAssetsAndLoans(includeLoans = true, showAssetsSpinner = false)
+                        reloadAssetsAndLoans()
                     } else {
                         mutable.update { it.copy(busy = false, busyId = null, sheetError = notice) }
                     }
@@ -628,7 +629,7 @@ internal class InventoryViewModel(
                         mutable.value.historyItem?.id?.takeIf { it == event.itemId }?.let(::reloadHistory)
                     }
                     is ChatEvent.AssetChanged -> {
-                        reloadAssetsAndLoans(includeLoans = true, showAssetsSpinner = false)
+                        reloadAssetsAndLoans()
                     }
                     is ChatEvent.Disconnected -> forbidden = event.forbidden
                     else -> Unit
@@ -652,13 +653,13 @@ internal class InventoryViewModel(
             when (val result = call(room)) {
                 is ApiResult.Success -> {
                     mutable.update { it.copy(busy = false, busyId = null) }
-                    reloadAssetsAndLoans(includeLoans = true, showAssetsSpinner = false)
+                    reloadAssetsAndLoans()
                 }
                 else -> {
                     mutable.update { it.copy(busy = false, busyId = null) }
                     _notices.send(noticeFor(result, context))
                     if (result is ApiResult.HttpError && result.statusCode in setOf(403, 404, 409, 422)) {
-                        reloadAssetsAndLoans(includeLoans = true, showAssetsSpinner = false)
+                        reloadAssetsAndLoans()
                     }
                 }
             }
@@ -681,6 +682,7 @@ internal class InventoryViewModel(
         loadJob?.cancel()
         consumablesJob?.cancel()
         assetsJob?.cancel()
+        loansJob?.cancel()
         loadJob = viewModelScope.launch {
             val (invResult, assetsResult, loansResult, membersResult) = coroutineScope {
                 val inv = async { inventory.listInventory(room) }
@@ -689,6 +691,7 @@ internal class InventoryViewModel(
                 val members = async { rooms.members(room) }
                 LoadBundle(inv.await(), assets.await(), loans.await(), members.await())
             }
+            val pulled = mutable.value.refreshing
 
             mutable.update { current ->
                 val invBody = (invResult as? ApiResult.Success)?.value
@@ -740,6 +743,10 @@ internal class InventoryViewModel(
                     loadFailed = nextConsumablesFailed || nextAssetsFailed,
                 )
             }
+            // Old data stays on screen, so a failed pull-to-refresh has to say so.
+            if (pulled && listOf(invResult, assetsResult, loansResult).any { it !is ApiResult.Success }) {
+                _notices.send(InventoryNotice.LoadFailed)
+            }
         }
     }
 
@@ -765,29 +772,41 @@ internal class InventoryViewModel(
         }
     }
 
-    private fun reloadAssetsAndLoans(includeLoans: Boolean, showAssetsSpinner: Boolean) {
+    private fun reloadAssetsAndLoans() {
+        reloadAssets(showSpinner = false)
+        reloadLoans()
+    }
+
+    private fun reloadAssets(showSpinner: Boolean) {
         val room = roomId ?: return
         val filter = mutable.value.assetFilter
         assetsJob?.cancel()
         assetsJob = viewModelScope.launch {
-            val (assetsResult, loansResult) = coroutineScope {
-                val assets = async { inventory.listAssets(room, filter.owner, filter.condition) }
-                val loans = if (includeLoans) async { inventory.listLoans(room) } else null
-                assets.await() to loans?.await()
-            }
+            val body = (inventory.listAssets(room, filter.owner, filter.condition) as? ApiResult.Success)?.value
             mutable.update { current ->
-                val assetsBody = (assetsResult as? ApiResult.Success)?.value
-                val loansBody = (loansResult as? ApiResult.Success)?.value
-                val nextAssets = assetsBody?.items ?: current.assets
-                val nextAssetsFailed = assetsBody == null && (showAssetsSpinner || nextAssets.isEmpty())
+                val nextAssets = body?.items ?: current.assets
                 current.copy(
                     assets = nextAssets,
-                    loans = loansBody ?: current.loans,
-                    canManage = assetsBody?.canManage ?: loansBody?.canManage ?: current.canManage,
-                    myMemberId = listOfNotNull(assetsBody?.myMemberId, loansBody?.myMemberId)
-                        .firstOrNull { it.isNotEmpty() } ?: current.myMemberId,
+                    canManage = body?.canManage ?: current.canManage,
+                    myMemberId = body?.myMemberId?.ifEmpty { null } ?: current.myMemberId,
                     assetsLoading = false,
-                    assetsFailed = nextAssetsFailed,
+                    assetsFailed = body == null && (showSpinner || nextAssets.isEmpty()),
+                )
+            }
+        }
+    }
+
+    /** Separate from [reloadAssets] so changing the filter never cancels a loan refresh. */
+    private fun reloadLoans() {
+        val room = roomId ?: return
+        loansJob?.cancel()
+        loansJob = viewModelScope.launch {
+            val body = (inventory.listLoans(room) as? ApiResult.Success)?.value ?: return@launch
+            mutable.update { current ->
+                current.copy(
+                    loans = body,
+                    canManage = body.canManage,
+                    myMemberId = body.myMemberId.ifEmpty { current.myMemberId },
                 )
             }
         }
@@ -808,7 +827,15 @@ internal class InventoryViewModel(
                         historyFailed = false,
                     )
                 }
-                else -> Unit
+                else -> mutable.update { current ->
+                    if (current.historyItem?.id != itemId) return@update current
+                    // This reload replaced any load in flight, so its spinners end here too.
+                    current.copy(
+                        historyLoading = false,
+                        historyLoadingMore = false,
+                        historyFailed = current.movements.isEmpty(),
+                    )
+                }
             }
         }
     }

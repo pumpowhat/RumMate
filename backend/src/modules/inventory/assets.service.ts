@@ -65,6 +65,17 @@ const ownerUser = alias(users, 'asset_owner_user');
 const borrowerMember = alias(roomMembers, 'asset_borrower');
 const borrowerUser = alias(users, 'asset_borrower_user');
 
+/** A pending request that an asset change closed without anyone deciding it. */
+interface DeclinedRequest {
+  loanId: string;
+  borrowerMemberId: string;
+}
+
+const declinedRequest = {
+  loanId: assetLoans.id,
+  borrowerMemberId: assetLoans.borrowerMemberId,
+};
+
 function isUniqueViolation(error: unknown): boolean {
   return (
     error instanceof DrizzleQueryError &&
@@ -233,11 +244,12 @@ export class AssetsService {
         ? (dto.photoFileId?.toLowerCase() ?? null)
         : undefined;
 
-    const asset = await this.write(
+    const { asset, declined } = await this.write(
       actor,
       async (tx, current) => {
         const existing = await this.lockActiveAsset(tx, current.roomId, id);
         const patch: Partial<typeof assets.$inferInsert> = {};
+        let declined: DeclinedRequest[] = [];
 
         if (dto.name !== undefined) {
           patch.name = dto.name;
@@ -257,7 +269,7 @@ export class AssetsService {
           }
           if (nextOwnerId !== null) {
             await this.checkActiveMember(tx, current.roomId, nextOwnerId);
-            await tx
+            declined = await tx
               .update(assetLoans)
               .set({
                 status: 'DECLINED',
@@ -271,7 +283,8 @@ export class AssetsService {
                   eq(assetLoans.borrowerMemberId, nextOwnerId),
                   eq(assetLoans.status, 'PENDING'),
                 ),
-              );
+              )
+              .returning(declinedRequest);
           }
           patch.ownerMemberId = nextOwnerId;
         }
@@ -287,7 +300,10 @@ export class AssetsService {
           await tx.update(assets).set(patch).where(eq(assets.id, existing.id));
         }
 
-        return this.loadAssetDto(tx, current, existing.id);
+        return {
+          asset: await this.loadAssetDto(tx, current, existing.id),
+          declined,
+        };
       },
       true,
     );
@@ -296,11 +312,17 @@ export class AssetsService {
       roomId: actor.roomId,
       assetId: asset.id,
     });
+    await this.notifyAutoDeclined(
+      actor,
+      asset.id,
+      declined,
+      `Bạn đã là chủ của ${asset.name} nên yêu cầu mượn được đóng lại`,
+    );
     return asset;
   }
 
   async remove(actor: RoomMembership, id: string): Promise<void> {
-    await this.write(
+    const { name, declined } = await this.write(
       actor,
       async (tx, current) => {
         const existing = await this.lockActiveAsset(tx, current.roomId, id);
@@ -310,7 +332,7 @@ export class AssetsService {
           );
         }
 
-        await tx
+        const declinedRows = await tx
           .update(assetLoans)
           .set({
             status: 'DECLINED',
@@ -323,12 +345,14 @@ export class AssetsService {
               eq(assetLoans.assetId, existing.id),
               eq(assetLoans.status, 'PENDING'),
             ),
-          );
+          )
+          .returning(declinedRequest);
 
         await tx
           .update(assets)
           .set({ archivedAt: sql`clock_timestamp()` })
           .where(eq(assets.id, existing.id));
+        return { name: existing.name, declined: declinedRows };
       },
       true,
     );
@@ -337,6 +361,12 @@ export class AssetsService {
       roomId: actor.roomId,
       assetId: id,
     });
+    await this.notifyAutoDeclined(
+      actor,
+      id,
+      declined,
+      `${name} đã được xoá khỏi phòng nên yêu cầu mượn bị từ chối`,
+    );
   }
 
   async updateCondition(
@@ -1020,6 +1050,26 @@ export class AssetsService {
         raw.avatarUrl,
       ),
     };
+  }
+
+  private async notifyAutoDeclined(
+    actor: RoomMembership,
+    assetId: string,
+    declined: DeclinedRequest[],
+    body: string,
+  ) {
+    await Promise.all(
+      declined.map(({ loanId, borrowerMemberId }) =>
+        this.notifications.notifyMembers([borrowerMemberId], {
+          roomId: actor.roomId,
+          type: 'asset.loan_declined',
+          title: 'Yêu cầu mượn đã đóng',
+          body,
+          data: { assetId, loanId },
+          actorUserId: actor.userId,
+        }),
+      ),
+    );
   }
 
   private async notifyAssetDeciders(
