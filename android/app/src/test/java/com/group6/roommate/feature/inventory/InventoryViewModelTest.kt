@@ -207,7 +207,7 @@ class InventoryViewModelTest {
         model.await { !it.loading }
 
         val gate = CountDownLatch(1)
-        fakeApi.inventoryGate = gate
+        fakeApi.held = Regex("/inventory$") to gate
         try {
             model.refresh()
             model.setAssetFilter(AssetFilter.SHARED)
@@ -221,6 +221,68 @@ class InventoryViewModelTest {
         val settled = model.await { !it.refreshing }
         assertEquals(AssetFilter.SHARED, settled.assetFilter)
         assertEquals(listOf("a1"), settled.assets.map { it.id })
+    }
+
+    @Test
+    fun changingFilterDoesNotCancelLoanReload() = runBlocking<Unit> {
+        val model = viewModel(this)
+        model.open("r1")
+        model.await { !it.loading }
+
+        val gate = CountDownLatch(1)
+        fakeApi.held = Regex("/asset-loans$") to gate
+        try {
+            model.approveLoan("l1")
+            model.await { !it.busy }
+            model.setAssetFilter(AssetFilter.SHARED)
+            model.await { !it.assetsLoading }
+            assertEquals(1, model.state.value.loans.pendingApproval.size)
+        } finally {
+            gate.countDown()
+        }
+        model.await { it.loans.pendingApproval.isEmpty() }
+    }
+
+    @Test
+    fun failedPullToRefreshKeepsDataAndSendsNotice() = runBlocking<Unit> {
+        val model = viewModel(this)
+        model.open("r1")
+        model.await { !it.loading }
+
+        fakeApi.failAll = true
+        model.refresh()
+        assertEquals(InventoryNotice.LoadFailed, withTimeout(5_000) { model.notices.first() })
+        assertFalse(model.state.value.refreshing)
+        assertEquals(2, model.state.value.consumables.size)
+    }
+
+    @Test
+    fun failedHistoryReloadStopsLoadMoreSpinner() = runBlocking<Unit> {
+        val events = Channel<ChatEvent>(Channel.UNLIMITED)
+        val tokens = TokenStore(InMemoryPreferences()).apply { save("access-1", "refresh-1") }
+        val model = viewModel(this, tokens = tokens, eventSource = { _, _ -> events.receiveAsFlow() })
+        model.open("r1")
+        model.openHistory(model.await { !it.loading }.consumables.first())
+        model.await { !it.historyLoading && it.movements.size == 1 }
+        val listenJob = launch { model.listen("r1") }
+
+        val gate = CountDownLatch(1)
+        fakeApi.held = Regex("cursor=c2") to gate
+        fakeApi.failFirstHistoryPage = true
+        try {
+            model.loadMoreHistory()
+            assertTrue(model.state.value.historyLoadingMore)
+            events.send(ChatEvent.InventoryChanged("r1", "i1"))
+            val stopped = model.await { !it.historyLoadingMore }
+            assertEquals(1, stopped.movements.size)
+            assertFalse(stopped.historyFailed)
+        } finally {
+            gate.countDown()
+        }
+
+        events.send(ChatEvent.Disconnected(forbidden = true))
+        events.close()
+        withTimeout(5_000) { listenJob.join() }
     }
 
     @Test
@@ -393,8 +455,9 @@ class InventoryViewModelTest {
         @Volatile var overridePatchAssetError: Pair<Int, String>? = null
         @Volatile var overrideLoanError: Pair<Int, String>? = null
         @Volatile var lastBody: String? = null
-        /** Holds back `GET /inventory` until released. */
-        @Volatile var inventoryGate: CountDownLatch? = null
+        @Volatile var failFirstHistoryPage = false
+        /** Holds back GETs whose path and query match until the latch is released. */
+        @Volatile var held: Pair<Regex, CountDownLatch>? = null
         val requests = CopyOnWriteArrayList<String>()
 
         override fun dispatch(request: RecordedRequest): MockResponse {
@@ -407,8 +470,8 @@ class InventoryViewModelTest {
             if (failAll) return MockResponse().setResponseCode(500)
 
             val path = url.encodedPath
-            if (request.method == "GET" && path.endsWith("/inventory")) {
-                inventoryGate?.await(5, TimeUnit.SECONDS)
+            held?.let { (pattern, latch) ->
+                if (request.method == "GET" && pattern.containsMatchIn(pathWithQuery)) latch.await(5, TimeUnit.SECONDS)
             }
             return when {
                 request.method == "GET" && path.endsWith("/inventory") -> MockResponse().setBody(
@@ -443,6 +506,7 @@ class InventoryViewModelTest {
                 }
                 request.method == "GET" && path.endsWith("/movements") -> {
                     val cursor = url.queryParameter("cursor")
+                    if (cursor == null && failFirstHistoryPage) return MockResponse().setResponseCode(500)
                     if (cursor == null) {
                         MockResponse().setBody(
                             """

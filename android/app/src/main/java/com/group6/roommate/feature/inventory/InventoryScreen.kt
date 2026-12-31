@@ -19,8 +19,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -81,7 +83,13 @@ internal fun InventoryScreen(
     }
     LaunchedEffect(model) {
         model.notices.collect { notice ->
-            snackbar.showSnackbar(context.getString(notice.message))
+            val canRetry = notice == InventoryNotice.LoadFailed
+            val result = snackbar.showSnackbar(
+                message = context.getString(notice.message),
+                actionLabel = if (canRetry) context.getString(R.string.inventory_retry) else null,
+                duration = if (canRetry) SnackbarDuration.Long else SnackbarDuration.Short,
+            )
+            if (canRetry && result == SnackbarResult.ActionPerformed) model.refresh()
         }
     }
 

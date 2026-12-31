@@ -13,12 +13,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -110,6 +112,9 @@ internal class HomeInventoryViewModel(
     private val mutable = MutableStateFlow(HomeInventoryState())
     val state: StateFlow<HomeInventoryState> = mutable.asStateFlow()
 
+    private val _notices = Channel<InventoryNotice>(Channel.BUFFERED)
+    val notices = _notices.receiveAsFlow()
+
     private var roomId: String? = null
     private var loadJob: Job? = null
 
@@ -173,6 +178,7 @@ internal class HomeInventoryViewModel(
                 val loans = async { inventory.listLoans(room) }
                 Triple(inv.await(), assets.await(), loans.await())
             }
+            val pulled = mutable.value.refreshing
 
             mutable.update { current ->
                 val invBody = (invResult as? ApiResult.Success)?.value
@@ -203,6 +209,9 @@ internal class HomeInventoryViewModel(
                     assetsFailed = nextAssetsFailed,
                     loadFailed = nextConsumablesFailed || nextAssetsFailed,
                 )
+            }
+            if (pulled && listOf(invResult, assetsResult, loansResult).any { it !is ApiResult.Success }) {
+                _notices.send(InventoryNotice.LoadFailed)
             }
         }
     }

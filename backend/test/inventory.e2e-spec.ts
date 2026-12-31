@@ -1104,6 +1104,16 @@ describe('Inventory, assets, and loans (PostgreSQL e2e)', () => {
       .from(assetLoans)
       .where(eq(assetLoans.id, pendingId));
     expect(declinedRow.status).toBe('DECLINED');
+    const autoDeclineNotices = async (loanId: string) =>
+      (
+        await db
+          .select()
+          .from(notifications)
+          .where(eq(notifications.type, 'asset.loan_declined'))
+      )
+        .filter((n) => (n.payload as Record<string, string>).loanId === loanId)
+        .map((n) => n.userId);
+    expect(await autoDeclineNotices(pendingId)).toEqual([memberUserId]);
 
     // Deleting an asset that only has a PENDING loan succeeds (204) and auto-declines it.
     const pendingAsset = await createAsset({
@@ -1124,6 +1134,9 @@ describe('Inventory, assets, and loans (PostgreSQL e2e)', () => {
       .from(assetLoans)
       .where(eq(assetLoans.id, (pendingOnlyLoan as AssetLoanDto).id));
     expect(autoDeclined.status).toBe('DECLINED');
+    expect(
+      await autoDeclineNotices((pendingOnlyLoan as AssetLoanDto).id),
+    ).toEqual([memberUserId]);
 
     // Owner change & DELETE rejected with 409 while BORROWED or RETURN_PENDING.
     const activeAsset = await createAsset({

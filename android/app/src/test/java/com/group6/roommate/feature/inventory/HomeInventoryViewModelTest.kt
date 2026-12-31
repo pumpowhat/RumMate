@@ -180,6 +180,19 @@ class HomeInventoryViewModelTest {
     }
 
     @Test
+    fun failedPullToRefreshKeepsDataAndSendsNotice() = runBlocking<Unit> {
+        val model = viewModel(this)
+        model.open("r1")
+        model.await { !it.loading }
+
+        fakeApi.failAll = true
+        model.refresh()
+        assertEquals(InventoryNotice.LoadFailed, withTimeout(5_000) { model.notices.first() })
+        assertFalse(model.state.value.refreshing)
+        assertEquals(2, model.state.value.consumables.size)
+    }
+
+    @Test
     fun listenReloadsOnInventoryAndAssetChangedEvents() = runBlocking<Unit> {
         val events = Channel<ChatEvent>(Channel.UNLIMITED)
         val tokens = TokenStore(InMemoryPreferences()).apply { save("access-1", "refresh-1") }

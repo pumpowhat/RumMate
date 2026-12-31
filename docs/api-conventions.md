@@ -384,4 +384,4 @@ Writes in `InventoryModule` lock `rooms` `FOR SHARE` and the acting `room_member
 
 ### Realtime events and notifications
 
-Events are emitted after commit on `/chat`: `inventory:changed` (`{ roomId, itemId }`), `asset:changed` (`{ roomId, assetId, loanId? }`), and `shopping:changed` (`{ roomId, itemId }`) when a low-stock shopping item is created or bought. Notifications all belong to the `home` tab category and exclude the actor: `inventory.low_stock`, `asset.loan_requested`, `asset.loan_approved`, `asset.loan_declined`, `asset.return_requested`, and `asset.return_confirmed`.
+Events are emitted after commit on `/chat`: `inventory:changed` (`{ roomId, itemId }`), `asset:changed` (`{ roomId, assetId, loanId? }`), and `shopping:changed` (`{ roomId, itemId }`) when a low-stock shopping item is created or bought. Notifications all belong to the `home` tab category and exclude the actor: `inventory.low_stock`, `asset.loan_requested`, `asset.loan_approved`, `asset.loan_declined`, `asset.return_requested`, and `asset.return_confirmed`. A request auto-declined by deleting the asset or changing its owner also sends `asset.loan_declined` to the borrower.
