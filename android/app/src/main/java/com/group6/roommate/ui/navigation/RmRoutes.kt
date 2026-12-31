@@ -65,7 +65,8 @@ internal object RmRoutes {
 
     @Serializable data object Chores : Feature
     @Serializable data class ChoreDetail(val choreId: String) : Feature
-    @Serializable data object ChoreSwap : Feature
+    /** [choreId] starts a request about that chore, mine or somebody else's. */
+    @Serializable data class ChoreSwap(val choreId: String? = null) : Feature
 
     @Serializable data object Home : Feature
     @Serializable data class BoardAndPolls(val initialTab: Int = 0) : Feature

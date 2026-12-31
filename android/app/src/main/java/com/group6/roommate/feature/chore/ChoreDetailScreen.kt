@@ -69,6 +69,7 @@ internal fun ChoreDetailScreen(
     roomId: String,
     choreId: String,
     onDeleted: () -> Unit,
+    onSwap: () -> Unit,
     model: ChoreDetailViewModel = hiltViewModel(),
 ) {
     val state by model.state.collectAsStateWithLifecycle()
@@ -171,6 +172,18 @@ internal fun ChoreDetailScreen(
                                         showSubmitSheet = true
                                     },
                                     modifier = Modifier.fillMaxWidth(),
+                                    enabled = !state.busy,
+                                )
+                            }
+                        }
+
+                        if (detail.canSwap(now)) {
+                            item(key = "chore-swap") {
+                                RmButton(
+                                    text = stringResource(R.string.chore_swap_ask),
+                                    onClick = onSwap,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    variant = RmButtonVariant.Secondary,
                                     enabled = !state.busy,
                                 )
                             }
