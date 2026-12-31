@@ -119,6 +119,16 @@ export class TokenPairDto {
   refreshToken!: string;
 }
 
+export class VerificationRequiredDto {
+  @ApiProperty({ enum: [true] })
+  emailVerificationRequired!: true;
+
+  @ApiProperty({
+    description: 'False if a code was sent recently; that one still works',
+  })
+  codeSent!: boolean;
+}
+
 export class MeDto {
   @ApiProperty({ type: String, format: 'uuid' })
   id!: string;

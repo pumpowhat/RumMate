@@ -102,6 +102,11 @@ export class AccountEmailsService {
     });
   }
 
+  /** Without SMTP nobody could enter a code, so none is asked for. */
+  get enabled() {
+    return this.mailer.enabled;
+  }
+
   /** Welcomes a new account with its first code. Never fails the sign-up. */
   sendFirstVerification(userId: string): void {
     if (!this.mailer.enabled) return;
@@ -112,16 +117,22 @@ export class AccountEmailsService {
   }
 
   async resendVerification(userId: string): Promise<void> {
-    this.requireMailer();
-    const mail = await this.prepareVerification(userId);
-    if (!mail) {
+    if (!(await this.sendVerification(userId))) {
       throw new HttpException(
         'A code was sent recently. Try again later',
         HttpStatus.TOO_MANY_REQUESTS,
       );
     }
+  }
+
+  /** Sends a new code, or returns false if the account asked too often. */
+  async sendVerification(userId: string): Promise<boolean> {
+    this.requireMailer();
+    const mail = await this.prepareVerification(userId);
+    if (!mail) return false;
     try {
       await this.mailer.send(mail);
+      return true;
     } catch (error) {
       this.logger.error(error);
       throw new ServiceUnavailableException('Email could not be sent');
@@ -279,7 +290,7 @@ function verificationMail(
 
 Mã xác minh email của bạn là: ${formatAccountCode(code)}
 
-Mở RumMate, chạm vào ảnh đại diện, chọn "Xác minh email" rồi nhập mã trong vòng 24 giờ.
+Nhập mã này trong ứng dụng RumMate trong vòng 24 giờ. Đừng đưa mã cho bất kỳ ai.
 
 Nếu bạn không tạo tài khoản RumMate, hãy bỏ qua email này.
 

@@ -52,7 +52,7 @@ internal fun ForgotPasswordScreen(onBack: () -> Unit, model: ForgotPasswordViewM
             NavBackButton(onBack, enabled = !state.busy)
             when {
                 state.changed -> {
-                    Heading(R.string.auth_forgot_title, stringResource(R.string.auth_reset_sign_in))
+                    AuthHeading(R.string.auth_forgot_title, stringResource(R.string.auth_reset_sign_in))
                     RmButton(stringResource(R.string.nav_login), onBack, Modifier.fillMaxWidth())
                 }
                 state.sent -> ResetStep(state, model)
@@ -69,7 +69,7 @@ private fun EmailStep(state: ForgotPasswordState, model: ForgotPasswordViewModel
         focus.clearFocus()
         model.sendCode()
     }
-    Heading(R.string.auth_forgot_title, stringResource(R.string.auth_forgot_subtitle))
+    AuthHeading(R.string.auth_forgot_title, stringResource(R.string.auth_forgot_subtitle))
     Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surface) {
         RmTextField(
             state.email, model::setEmail, stringResource(R.string.auth_email),
@@ -97,7 +97,7 @@ private fun ResetStep(state: ForgotPasswordState, model: ForgotPasswordViewModel
         model.reset()
     }
     val enabled = !state.busy
-    Heading(R.string.auth_reset_title, stringResource(R.string.auth_reset_subtitle, state.email.trim()))
+    AuthHeading(R.string.auth_reset_title, stringResource(R.string.auth_reset_subtitle, state.email.trim()))
     Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.fillMaxWidth()) {
             CodeField(state.code, model::setCode, state.errors[ResetField.Code], enabled)
@@ -134,7 +134,7 @@ private fun ResetStep(state: ForgotPasswordState, model: ForgotPasswordViewModel
 }
 
 @Composable
-private fun Heading(title: Int, subtitle: String) {
+internal fun AuthHeading(title: Int, subtitle: String) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(stringResource(title), style = MaterialTheme.typography.displaySmall)
         Text(subtitle, color = RoomMateTheme.colors.textSecondary, style = MaterialTheme.typography.bodyMedium)

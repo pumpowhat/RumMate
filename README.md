@@ -582,6 +582,7 @@ erDiagram
         enum system_role "USER | ADMIN"
         enum status "ACTIVE | LOCKED"
         timestamptz email_verified_at
+        boolean email_verification_required
         text bank_bin "optional, F17"
         text bank_account_number "optional, F17"
         text bank_account_name "optional, F17"
@@ -715,7 +716,7 @@ erDiagram
 
 | Table | Nulls, defaults and foreign keys | Constraints, indexes and transactions |
 | --- | --- | --- |
-| `USER` | `password_hash`, `google_sub`, `avatar_url`, `email_verified_at` and the three `bank_*` columns are nullable. Defaults are `system_role = USER`, `status = ACTIVE` and `created_at = now()`. | Store a nonblank, trimmed, lowercase email with a unique key. Require a nonblank display name and at least one login method. A present `google_sub` is nonblank and unique. The bank account (F17 VietQR) is all set or all null: a 6-digit NAPAS `bank_bin`, a 4–19 character alphanumeric `bank_account_number` and a nonblank `bank_account_name`. |
+| `USER` | `password_hash`, `google_sub`, `avatar_url`, `email_verified_at` and the three `bank_*` columns are nullable. Defaults are `system_role = USER`, `status = ACTIVE`, `email_verification_required = false` and `created_at = now()`. | Store a nonblank, trimmed, lowercase email with a unique key. Require a nonblank display name and at least one login method. A present `google_sub` is nonblank and unique. The bank account (F17 VietQR) is all set or all null: a 6-digit NAPAS `bank_bin`, a 4–19 character alphanumeric `bank_account_number` and a nonblank `bank_account_name`. |
 | `REFRESH_TOKEN` | `replaced_token_id`, `revoked_at` and `revoke_reason` are nullable. `issued_at` defaults to `now()`. `user_id` references `USER` with `CASCADE`. The optional predecessor FK targets the unique `(user_id, family_id, id)` and uses deferred `NO ACTION` so a whole family can be deleted together. | Unique `token_hash`, unique `replaced_token_id`, and partial unique `(user_id, family_id)` where `revoked_at IS NULL`. A root has no predecessor and is unique per `(user_id, family_id)`. Require `expires_at > issued_at` and set the revocation reason and time together, with `revoked_at >= issued_at`. Index `(user_id, family_id, issued_at)` for revocation and `(expires_at)` for cleanup. |
 | `DEVICE_TOKEN` | `user_id` references `USER` with `CASCADE`. `created_at` and `last_seen_at` default to `now()`. | `fcm_token` is globally unique and nonblank. Registration upserts by token and updates `last_seen_at`, so an installation that switches accounts only receives pushes for its current user. Index `(user_id)` for delivery. |
 | `ACCOUNT_ACTION_TOKEN` | `consumed_at` is nullable and `created_at` defaults to `now()`. `user_id` references `USER` with `CASCADE`. | The token hash is unique. `expires_at > created_at`. Consume once in the same transaction as verifying the current email or resetting the password. Match the purpose and current email against the issued token. Index `(user_id, purpose, created_at DESC)` for invalidating previous codes and `(expires_at)` for cleanup. |
@@ -726,6 +727,8 @@ erDiagram
 | `PERMISSION_LOG` | `created_at` defaults to `now()`. Both actor and subject are same-room `ROOM_MEMBER` FKs. | `before` and `after` are distinct, canonical sets of allowed permission keys. Update `ROOM_MEMBER.permissions` and append the audit row in the same transaction. Index `(room_id, member_id, created_at DESC)` for a member's history. |
 
 F1 uses the verified Google subject as the provider identity and links by email only after the server verifies the provider's email claim and the account-linking requirements. Store hashes for refresh and account action tokens. To rotate, lock the user row, check that the user is active, and verify the presented token hash. Revoke the current token with `ROTATED` and insert its successor in the same family in one transaction. If the presented token was already rotated, revoke the family's remaining live token before returning the authentication failure. Keep rotated token hashes at least as long as the family has a usable token. Logout revokes a family. Account lock and password reset revoke all user families under the same lock.
+
+An account that signs up while the server has SMTP gets `email_verification_required = true` and no session until it enters the emailed code. If the mailbox belongs to someone else, its owner can take the account over with a password reset.
 
 Verification and reset emails carry an eight-character code that the user types into the app, because mail clients drop links with the app's own scheme. The server stores only an HMAC of the code, keyed with `JWT_ACCESS_SECRET`. A reset code works for 15 minutes and a verification code for 24 hours; a newer code replaces it. Each account gets at most one code a minute and five an hour per purpose.
 
@@ -1920,7 +1923,7 @@ To reach the local backend, debug builds use `http://10.0.2.2:3000` from the emu
 
 To test Google sign-in, set `rummateGoogleWebClientId` in `~/.gradle/gradle.properties` and set `GOOGLE_CLIENT_ID` in the backend environment to the same Web OAuth client ID. Build again after setting the Android property. Without the configuration, the app shows that Google sign-in is unavailable and still supports email and password.
 
-To test forgotten passwords and email verification (F1), set `SMTP_URL`. For local work, run `docker run --rm -p 1025:1025 -p 8025:8025 axllent/mailpit`, set `SMTP_URL=smtp://localhost:1025` and read the emails at `http://localhost:8025`. To send real email through Gmail, create an app password and set `SMTP_URL=smtps://you%40gmail.com:<app password>@smtp.gmail.com:465`. Without it, the app says that email is unavailable and everything else works.
+To test forgotten passwords and email verification (F1), set `SMTP_URL`. For local work, run `docker run --rm -p 1025:1025 -p 8025:8025 axllent/mailpit`, set `SMTP_URL=smtp://localhost:1025` and read the emails at `http://localhost:8025`. To send real email through Gmail, create an app password and set `SMTP_URL=smtps://you%40gmail.com:<app password>@smtp.gmail.com:465`. Without it, the app says that email is unavailable, sign-up asks for no code, and everything else works. With it, every new account needs a mailbox you can read, so use Mailpit for made-up addresses.
 
 To test receipt OCR (F13), create a key in [Google AI Studio](https://aistudio.google.com/apikey) and set `GEMINI_API_KEY` and `GEMINI_MODEL`. Never commit the key. Without it, every receipt falls back to the manual expense form.
 
@@ -1935,7 +1938,7 @@ JWT_ACCESS_TTL=15m
 JWT_REFRESH_TTL=30d
 # Web OAuth client ID for tokens sent by Android. Empty disables Google sign-in.
 GOOGLE_CLIENT_ID=
-# Sends the codes for forgotten passwords and email verification. Empty turns both off.
+# Sends the codes for sign-up and forgotten passwords. Empty turns both off.
 SMTP_URL=
 # Sender, e.g. RumMate <you@gmail.com>. Empty uses the SMTP user.
 MAIL_FROM=

@@ -14,7 +14,13 @@ import type { Database, Transaction } from '../../database/database.types.js';
 import { users } from '../../database/schema/identity.js';
 import { requireActiveUser } from '../users/users.service.js';
 import { AccountEmailsService } from './account-emails.service.js';
-import { normalizeEmail, type LoginDto, type RegisterDto } from './auth.dto.js';
+import {
+  normalizeEmail,
+  type LoginDto,
+  type RegisterDto,
+  type TokenPairDto,
+  type VerificationRequiredDto,
+} from './auth.dto.js';
 import {
   GoogleTokenVerifier,
   type GoogleIdentity,
@@ -35,22 +41,37 @@ export class AuthService {
     @Inject(AccountEmailsService) private readonly emails: AccountEmailsService,
   ) {}
 
-  async register({ email, password, displayName }: RegisterDto) {
+  /** Signs in at once only when the server cannot email a code. */
+  async register({
+    email,
+    password,
+    displayName,
+  }: RegisterDto): Promise<TokenPairDto | VerificationRequiredDto> {
+    const emailVerificationRequired = this.emails.enabled;
     const passwordHash = await hash(password, { type: argon2id });
     const { userId, tokens } = await this.db.transaction(async (tx) => {
       const [user] = await tx
         .insert(users)
-        .values({ email, displayName, passwordHash })
+        .values({ email, displayName, passwordHash, emailVerificationRequired })
         .onConflictDoNothing({ target: users.email })
         .returning({ id: users.id, systemRole: users.systemRole });
       if (!user) throw new ConflictException('Email is already registered');
-      return { userId: user.id, tokens: await this.sessions.issue(tx, user) };
+      return {
+        userId: user.id,
+        tokens: emailVerificationRequired
+          ? undefined
+          : await this.sessions.issue(tx, user),
+      };
     });
     this.emails.sendFirstVerification(userId);
-    return tokens;
+    return tokens ?? { emailVerificationRequired: true, codeSent: true };
   }
 
-  async login({ email, password }: LoginDto) {
+  /** An account that never entered its sign-up code gets a new one instead. */
+  async login({
+    email,
+    password,
+  }: LoginDto): Promise<TokenPairDto | VerificationRequiredDto> {
     const [candidate] = await this.db
       .select({ id: users.id, passwordHash: users.passwordHash })
       .from(users)
@@ -63,7 +84,7 @@ export class AuthService {
       throw new UnauthorizedException('Invalid email or password');
     }
 
-    return this.db.transaction(async (tx) => {
+    const tokens = await this.db.transaction(async (tx) => {
       const [user] = await tx
         .select()
         .from(users)
@@ -76,8 +97,19 @@ export class AuthService {
       ) {
         throw new UnauthorizedException('Invalid email or password');
       }
-      return this.sessions.issue(tx, requireActiveUser(user));
+      requireActiveUser(user);
+      const needsCode =
+        user.emailVerificationRequired &&
+        !user.emailVerifiedAt &&
+        this.emails.enabled;
+      return needsCode ? undefined : this.sessions.issue(tx, user);
     });
+    return (
+      tokens ?? {
+        emailVerificationRequired: true,
+        codeSent: await this.emails.sendVerification(candidate.id),
+      }
+    );
   }
 
   async loginWithGoogle(idToken: string) {

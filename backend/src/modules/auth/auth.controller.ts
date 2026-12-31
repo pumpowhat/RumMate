@@ -7,8 +7,10 @@ import {
   Inject,
   Patch,
   Post,
+  Res,
 } from '@nestjs/common';
 import {
+  ApiAcceptedResponse,
   ApiBadRequestResponse,
   ApiBearerAuth,
   ApiConflictResponse,
@@ -22,6 +24,7 @@ import {
   ApiUnauthorizedResponse,
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
+import type { Response } from 'express';
 import {
   CurrentUser,
   Public,
@@ -41,8 +44,19 @@ import {
   ResetPasswordDto,
   TokenPairDto,
   UpdateMeDto,
+  VerificationRequiredDto,
 } from './auth.dto.js';
 import { SessionService } from './session.service.js';
+
+/** 202 tells the app to ask for the emailed code instead of signing in. */
+function withStatus(
+  result: TokenPairDto | VerificationRequiredDto,
+  response: Response,
+) {
+  if ('emailVerificationRequired' in result)
+    response.status(HttpStatus.ACCEPTED);
+  return result;
+}
 
 @ApiTags('Auth')
 @ApiBadRequestResponse({ description: 'Request validation failed' })
@@ -57,18 +71,33 @@ export class AuthController {
 
   @Post('register')
   @ApiCreatedResponse({ type: TokenPairDto })
+  @ApiAcceptedResponse({
+    type: VerificationRequiredDto,
+    description: 'Account created. Verify the email, then sign in',
+  })
   @ApiConflictResponse({ description: 'Email is already registered' })
-  register(@Body() body: RegisterDto) {
-    return this.auth.register(body);
+  async register(
+    @Body() body: RegisterDto,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    return withStatus(await this.auth.register(body), response);
   }
 
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @ApiOkResponse({ type: TokenPairDto })
   @ApiUnauthorizedResponse({ description: 'Invalid email or password' })
+  @ApiAcceptedResponse({
+    type: VerificationRequiredDto,
+    description: 'Right password, but verify the email first',
+  })
   @ApiForbiddenResponse({ description: 'Account is locked' })
-  login(@Body() body: LoginDto) {
-    return this.auth.login(body);
+  @ApiServiceUnavailableResponse({ description: 'The code could not be sent' })
+  async login(
+    @Body() body: LoginDto,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    return withStatus(await this.auth.login(body), response);
   }
 
   @Post('google')

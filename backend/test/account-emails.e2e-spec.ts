@@ -58,17 +58,33 @@ describe('Account emails (PostgreSQL e2e)', () => {
     return /[A-Z0-9]{4}-[A-Z0-9]{4}/.exec(mails.at(-1)!.text)![0];
   }
 
-  /** A signed-in account whose welcome email has arrived. */
+  const register = (email: string) =>
+    auth('register', { email, password, displayName: 'Nhật' });
+
+  /** An account that signed up with email and has not entered its code. */
+  async function signUpWithCode(name: string) {
+    const email = `${prefix}-${name}@example.com`;
+    await register(email).expect(202, {
+      emailVerificationRequired: true,
+      codeSent: true,
+    });
+    const [{ id }] = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.email, email));
+    return { email, id, code: await mailedCode(email, 1) };
+  }
+
+  /** A signed-in account from before sign-up asked for a code. */
   async function signUp(name: string) {
     const email = `${prefix}-${name}@example.com`;
-    const { body } = await auth('register', {
-      email,
-      password,
-      displayName: 'Nhật',
-    }).expect(201);
+    mailer.enabled = false;
+    const { body } = await register(email).expect(201);
+    mailer.enabled = true;
     const session = body as TokenPairDto;
-    const code = await mailedCode(email, 1);
     const { id } = await me(session.accessToken);
+    await resend(session.accessToken).expect(204);
+    const code = await mailedCode(email, 1);
     return { email, session, code, id };
   }
 
@@ -114,7 +130,58 @@ describe('Account emails (PostgreSQL e2e)', () => {
     }
   });
 
-  it('verifies the email with the code sent at sign-up', async () => {
+  it('lets a new account in only after its emailed code', async () => {
+    const { email, id, code } = await signUpWithCode('new');
+    const login = (secret = password) =>
+      auth('login', { email, password: secret });
+    const sessions = () =>
+      db.select().from(refreshTokens).where(eq(refreshTokens.userId, id));
+
+    // The first code still works, so signing in at once sends no other.
+    await login().expect(202, {
+      emailVerificationRequired: true,
+      codeSent: false,
+    });
+    await login('wrong-password-1').expect(401);
+    await register(email).expect(409);
+
+    await age(id, 2 * MINUTE);
+    await login().expect(202, {
+      emailVerificationRequired: true,
+      codeSent: true,
+    });
+    const next = await mailedCode(email, 2);
+    expect(await sessions()).toHaveLength(0);
+
+    await auth('verify-email', { email, code }).expect(422);
+    await auth('verify-email', { email, code: next }).expect(204);
+    const { body } = await login().expect(200);
+    expect((await me((body as TokenPairDto).accessToken)).emailVerified).toBe(
+      true,
+    );
+  });
+
+  it('lets the owner of the mailbox take over an unverified sign-up', async () => {
+    const { email } = await signUpWithCode('taken');
+    await auth('forgot-password', { email }).expect(204);
+    const code = await mailedCode(email, 2);
+    await auth('reset-password', { email, code, password: newPassword }).expect(
+      204,
+    );
+    await auth('login', { email, password }).expect(401);
+    await auth('login', { email, password: newPassword }).expect(200);
+  });
+
+  it('locks nobody out when the server stops sending email', async () => {
+    const { email, id } = await signUpWithCode('smtp-off');
+    await age(id, 2 * MINUTE);
+    mailer.send.mockRejectedValueOnce(new Error('SMTP is down (test)'));
+    await auth('login', { email, password }).expect(503);
+    mailer.enabled = false;
+    await auth('login', { email, password }).expect(200);
+  });
+
+  it('verifies an older account from its profile', async () => {
     const { email, session, code } = await signUp('verify');
     expect((await me(session.accessToken)).emailVerified).toBe(false);
 
@@ -259,11 +326,7 @@ describe('Account emails (PostgreSQL e2e)', () => {
   it('says so when the server cannot send email, but still signs people up', async () => {
     mailer.enabled = false;
     const email = `${prefix}-nosmtp@example.com`;
-    const { body } = await auth('register', {
-      email,
-      password,
-      displayName: 'Nhật',
-    }).expect(201);
+    const { body } = await register(email).expect(201);
     await auth('forgot-password', { email }).expect(503);
     await resend((body as TokenPairDto).accessToken).expect(503);
     expect(outbox.filter((mail) => mail.to === email)).toHaveLength(0);

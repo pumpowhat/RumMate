@@ -116,7 +116,7 @@ internal class ForgotPasswordViewModel @Inject constructor(
             val result = auth.resetPassword(current.email, current.code, current.password)
             when {
                 result is ApiResult.Success ->
-                    if (auth.login(current.email, current.password) !is ApiResult.Success) {
+                    if (auth.login(current.email, current.password) != ApiResult.Success(SignIn.Done)) {
                         saved[KEY_SENT] = false
                         mutable.update { it.copy(busy = false, changed = true) }
                     }

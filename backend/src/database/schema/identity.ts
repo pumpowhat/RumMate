@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import {
   type AnyPgColumn,
+  boolean,
   check,
   index,
   snakeCase,
@@ -36,6 +37,9 @@ export const users = snakeCase.table(
     systemRole: systemRole().notNull().default('USER'),
     status: userStatus().notNull().default('ACTIVE'),
     emailVerifiedAt: timestamptz(),
+    // F1: signed up while the server could send email, so the account gets no
+    // session until the email is verified. Older accounts stay false.
+    emailVerificationRequired: boolean().notNull().default(false),
     // F17: where roommates transfer money to this user (VietQR). All three are
     // set together, or none.
     bankBin: text(),

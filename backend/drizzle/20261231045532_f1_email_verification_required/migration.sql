@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "email_verification_required" boolean DEFAULT false NOT NULL;

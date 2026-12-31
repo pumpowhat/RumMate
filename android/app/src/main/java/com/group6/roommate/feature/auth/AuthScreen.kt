@@ -36,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -104,6 +105,9 @@ internal fun AuthScreen(
     var errors by remember { mutableStateOf(emptyMap<AuthField, Int>()) }
     var message by remember { mutableStateOf<Int?>(null) }
     var retry by remember { mutableStateOf<AuthAction?>(null) }
+    // The account that must enter its emailed code. Saved, because Android may stop the app
+    // while the user reads the email.
+    var unverified by rememberSaveable { mutableStateOf<String?>(null) }
 
     fun edit(vararg fields: AuthField) {
         errors = errors - fields.toSet()
@@ -155,7 +159,10 @@ internal fun AuthScreen(
                     auth.login(email, password)
                 }
                 when (result) {
-                    is ApiResult.Success -> signedIn = true
+                    is ApiResult.Success -> {
+                        signedIn = result.value == SignIn.Done
+                        if (!signedIn) unverified = email.trim()
+                    }
                     is ApiResult.NetworkError -> {
                         message = R.string.auth_network_error
                         retry = action
@@ -170,6 +177,7 @@ internal fun AuthScreen(
                         if (errors.isEmpty()) message = when {
                             result.statusCode == 403 -> R.string.auth_account_locked
                             action == AuthAction.Google && result.statusCode == 503 -> R.string.auth_google_unavailable
+                            result.statusCode == 503 -> R.string.auth_mail_unavailable
                             action == AuthAction.Google && result.statusCode == 409 -> R.string.auth_google_conflict
                             action == AuthAction.Email && !register && result.statusCode == 401 -> R.string.auth_bad_credentials
                             else -> R.string.auth_request_failed
@@ -201,6 +209,18 @@ internal fun AuthScreen(
                 if (!signedIn) busy = null
             }
         }
+    }
+
+    unverified?.let { address ->
+        SignUpCodeScreen(
+            address, password,
+            onBack = { unverified = null },
+            onSignIn = {
+                unverified = null
+                if (register) onSwitch()
+            },
+        )
+        return
     }
 
     val title = if (register) R.string.nav_register else R.string.nav_login

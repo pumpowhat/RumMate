@@ -51,5 +51,9 @@
     <string name="auth_code_resend_in">Gửi lại mã sau %1$d giây</string>
     <string name="auth_code_too_often">Bạn vừa yêu cầu mã. Hãy đợi một lúc rồi thử lại.</string>
     <string name="auth_mail_unavailable">Máy chủ chưa gửi được email. Hãy thử lại sau.</string>
+    <string name="auth_code_sent">Đã gửi mã mới</string>
+    <string name="auth_verify_email">Xác minh email</string>
+    <string name="auth_verify_subtitle">Nhập mã đã gửi tới %1$s để vào RumMate. Mã dùng được 24 giờ. Nhớ xem cả mục Spam.</string>
+    <string name="auth_verify_sign_in">Đã xác minh email. Hãy đăng nhập để vào RumMate.</string>
     <string name="auth_try_demo">Dùng phòng mẫu</string>
 </resources>
