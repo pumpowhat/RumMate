@@ -34,7 +34,7 @@ Android app for managing shared expenses and daily life among roommates (student
 
 ## Android course scope
 
-The Android app is graded against the CSC13009 course (core lessons plus at least one extended topic); the backend is not. `docs/android-tech.md` lists the allowed shared stack, what not to use, the extended topics applied, and the techniques for every feature F1–F25.
+The Android app is graded against the CSC13009 course (core lessons plus at least one extended topic); the backend is not. `docs/android-tech.md` lists the allowed shared stack, what not to use, the extended topics applied, and the techniques for every feature F1–F26.
 
 - Before writing an Android task, issue or screen, read that feature's row in `docs/android-tech.md` and put its techniques in the issue. Do not ask the user to restate them.
 - Never add ML Kit, CameraX, a use-case/domain layer, LiveData/RxJava, XML views/Fragments, Paging 3, WorkManager or Firebase Auth/Database/Storage.
@@ -62,4 +62,4 @@ The Android app is graded against the CSC13009 course (core lessons plus at leas
 
 ## Reference
 
-Feature list (25 features in 6 groups) lives in `docs/proposal.md`; the system design (architecture, ERD, flows, API) is in `README.md`.
+Feature list (26 features in 6 groups) lives in `docs/proposal.md`; the system design (architecture, ERD, flows, API) is in `README.md`.

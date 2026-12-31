@@ -99,6 +99,6 @@ cd android && ./gradlew assembleDebug testDebugUnitTest lintDebug
 
 ## 7. Issues
 
-- Each feature from `docs/proposal.md` (F1–F25) or larger task gets an issue, created from the **Feature / task** template.
+- Each feature from `docs/proposal.md` (F1–F26) or larger task gets an issue, created from the **Feature / task** template.
 - Bugs use the **Bug report** template.
 - Link the PR with `Closes #<issue>` so the issue closes when the PR is merged.

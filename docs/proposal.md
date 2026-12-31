@@ -53,7 +53,7 @@
 
   * **Giao tiếp và cộng tác:** chat nhóm, thông báo, biểu quyết, sự kiện, báo cáo sự cố.
 
-  * **Tài chính chung:** khoản chi và cách chia, nhận diện hóa đơn tự động, khoản thu định kỳ, điện nước, công nợ, thanh toán, quỹ chung, báo cáo.
+  * **Tài chính chung:** khoản chi và cách chia, nhận diện hóa đơn tự động, khoản thu định kỳ, điện nước, công nợ, thanh toán, quỹ chung, tiền cọc phòng, báo cáo.
 
   * **Việc nhà và lịch trực:** phân công, luân phiên tự động, xác nhận hoàn thành.
 
@@ -149,7 +149,7 @@
 
     * **Dữ liệu:** lưu sự cố, ảnh, người xử lý và lịch sử trạng thái.
 
-    **Nhóm 3 – Quản lý tài chính chung (Feature 12–19)**
+    **Nhóm 3 – Quản lý tài chính chung (Feature 12–19, 26)**
 
 12) **Feature 12: Ghi nhận và phân bổ khoản chi chung.** Ghi một khoản chi và chọn cách chia ngay trên cùng màn hình.
 
@@ -198,6 +198,12 @@
     * **Thao tác:** Xem theo tháng, danh mục, thành viên bằng biểu đồ; so sánh giữa các kỳ; xuất báo cáo ra file PDF/CSV.
 
     * **Dữ liệu:** truy vấn tổng hợp từ khoản chi, khoản thu và thanh toán.
+
+    **Feature 26: Quản lý tiền cọc phòng** (bổ sung sau, thuộc nhóm 3). Theo dõi ai đã góp bao nhiêu tiền cọc và nhắc nhận lại cọc khi rời phòng.
+
+    * **Thao tác:** Chủ phòng đặt mức cọc mặc định cho người mới, chỉnh mức cọc của từng người hoặc miễn cọc, đánh dấu đã nộp với người đã đóng từ trước. Khi một thành viên được duyệt vào phòng (Feature 3), hệ thống tự tạo yêu cầu nộp cọc và gửi thông báo; người đó chuyển khoản cho chủ phòng bằng VietQR, gửi ảnh minh chứng, chủ phòng xác nhận hoặc từ chối kèm lý do. Khi rời phòng (Feature 6), người đã nộp cọc được hỏi đã nhận lại cọc từ chủ nhà chưa; đây là lời nhắc, không chặn việc rời phòng.
+
+    * **Dữ liệu:** lưu mức cọc mặc định của phòng, số tiền, minh chứng và trạng thái cọc của từng thành viên (chưa nộp/chờ xác nhận/đã nộp), câu trả lời về việc nhận lại cọc trong yêu cầu rời phòng. Tiền cọc nằm riêng, không tính vào khoản chi, công nợ và báo cáo tài chính.
 
     **Nhóm 4 – Việc nhà và lịch trực (Feature 20–22)**
 

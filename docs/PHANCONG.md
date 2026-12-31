@@ -30,7 +30,7 @@ Thời gian: **23/11/2026 – 15/1/2027**. Task, ngày bắt đầu/kết thúc 
 
 | Thành viên | Feature có màn hình Android | Số | Việc không có màn hình |
 | --- | --- | --- | --- |
-| Nghĩa | F5, F6, F12, F14, F16, F17, F18, F25 | 8 | RUM-8; tổng hợp RUM-9, RUM-13 |
+| Nghĩa | F5, F6, F12, F14, F16, F17, F18, F25, F26 | 9 | RUM-8; tổng hợp RUM-9, RUM-13 |
 | Nhật | F1, F7, F9, F10, F11, F13, F19, F24 | 8 | Tổng hợp RUM-14 (RUM-10 là code Android nền tảng) |
 | Khang | F2, F3, F4, F8, F15, F20, F21, F22, F23 | 9 | RUM-11; tổng hợp RUM-12 |
 

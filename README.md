@@ -102,7 +102,7 @@ flowchart LR
 
 ## 3. Features
 
-The 25 features are organised into 6 groups. Supporting features that are not counted (profile and settings, dark mode, search and filter, push notifications) are available everywhere.
+The 26 features are organised into 6 groups. Supporting features that are not counted (profile and settings, dark mode, search and filter, push notifications) are available everywhere.
 
 ### Group 1 – Accounts, rooms and members
 
@@ -137,6 +137,7 @@ The 25 features are organised into 6 groups. Supporting features that are not co
 | F17 | Payment confirmation | Payer transfers with the receiver's **VietQR** (bank, amount and message prefilled), uploads proof, receiver confirms/rejects with a reason, balances update |
 | F18 | Shared fund | Contribute, spend with a reason, balance, history, monthly contribution target |
 | F19 | Financial reports | Charts by month, category and member, period comparison, PDF/CSV export |
+| F26 | Room deposit | The owner sets a default deposit and each member's amount. A new member is asked for it on approval, pays the owner by **VietQR** with proof, and the owner confirms. Leaving members are reminded to collect it from the landlord. Kept apart from expenses, debts and reports |
 
 ### Group 4 – Chores and duty roster
 
@@ -179,6 +180,8 @@ flowchart LR
     F17["F17 Payments"] --> F16
     F16 --> F19["F19 Reports"]
     F18["F18 Fund"] --> F19
+    F3["F3 Invites"] -->|"approved member"| F26["F26 Deposit"]
+    F26 -->|"paid deposit"| F6
     F21 --> F20["F20 Chores"] --> F22["F22 Completion"]
     F16 -->|"outstanding debt"| F6["F6 Leave room"]
     F24 -->|"items held"| F6
