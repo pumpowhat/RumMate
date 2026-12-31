@@ -192,7 +192,7 @@ internal fun ChoresScreen(roomId: String, open: (RmRoutes.Feature) -> Unit) {
                         }
                     }
                     item(key = "chore-swap-card") {
-                        ChoreSwapCard { open(RmRoutes.ChoreSwap) }
+                        ChoreSwapCard { open(RmRoutes.ChoreSwap()) }
                     }
                     state.stats?.let { stats ->
                         item(key = "chore-stats-card") {
@@ -255,7 +255,7 @@ internal fun ChoresScreen(roomId: String, open: (RmRoutes.Feature) -> Unit) {
 
 @Composable
 internal fun ChoresDemo(open: (RmRoutes.Feature) -> Unit) {
-    RoomPageColumn { FeatureLinks(open, R.string.nav_chore_swap to RmRoutes.ChoreSwap) }
+    RoomPageColumn { FeatureLinks(open, R.string.nav_chore_swap to RmRoutes.ChoreSwap()) }
 }
 
 @Composable
@@ -663,7 +663,7 @@ private fun Centered(content: @Composable () -> Unit) {
 }
 
 private val dueFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm · dd/MM/yyyy")
-private fun formatDue(value: String): String = Instant.parse(value).atZone(ZoneId.systemDefault()).format(dueFormat)
+internal fun formatDue(value: String): String = Instant.parse(value).atZone(ZoneId.systemDefault()).format(dueFormat)
 
 @StringRes
 internal fun ChorePriority.label(): Int = when (this) {

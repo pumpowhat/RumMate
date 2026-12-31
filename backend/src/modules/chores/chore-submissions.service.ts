@@ -25,6 +25,8 @@ import {
 import { ChatGateway } from '../chat/chat.gateway.js';
 import { FileUrlSigner } from '../files/file-url-signer.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { cancelChoreSwaps } from './chore-swap-requests.js';
+import { ChoreSwapsService } from './chore-swaps.service.js';
 import type { ChoreAssigneeDto } from './chores.dto.js';
 import type {
   ChoreDetailDto,
@@ -70,6 +72,7 @@ export class ChoreSubmissionsService {
     @Inject(NotificationsService)
     private readonly notifications: NotificationsService,
     @Inject(FileUrlSigner) private readonly fileUrls: FileUrlSigner,
+    @Inject(ChoreSwapsService) private readonly swaps: ChoreSwapsService,
   ) {}
 
   async getDetail(
@@ -176,6 +179,7 @@ export class ChoreSubmissionsService {
       autoApprove,
       reviewerIds,
       submitterName,
+      cancelled,
     } = await this.db.transaction(async (tx) => {
       const current = await this.lockActiveMember(tx, actor);
       const chore = await this.lockChore(tx, actor.roomId, choreId);
@@ -212,6 +216,7 @@ export class ChoreSubmissionsService {
         .update(chores)
         .set({ status: targetStatus })
         .where(eq(chores.id, chore.id));
+      const cancelled = await cancelChoreSwaps(tx, [chore.id]);
 
       let notifyIds: string[] = [];
       let name = '';
@@ -247,6 +252,7 @@ export class ChoreSubmissionsService {
         autoApprove: auto,
         reviewerIds: notifyIds,
         submitterName: name,
+        cancelled,
       };
     });
 
@@ -261,6 +267,7 @@ export class ChoreSubmissionsService {
         actorUserId: actor.userId,
       });
     }
+    await this.swaps.announceCancelled(cancelled, actor.userId);
 
     return this.getSubmissionById(this.db, submissionId, nextStatus);
   }

@@ -8,7 +8,18 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, asc, eq, isNull, lte, or, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  eq,
+  gt,
+  isNull,
+  lte,
+  ne,
+  notExists,
+  or,
+  sql,
+} from 'drizzle-orm';
 import {
   Permission,
   type RoomMembership,
@@ -18,9 +29,13 @@ import type { Database, Transaction } from '../../database/database.types.js';
 import { chores } from '../../database/schema/household.js';
 import { users } from '../../database/schema/identity.js';
 import { roomMembers, rooms } from '../../database/schema/rooms.js';
+import { absences } from '../../database/schema/stays.js';
 import { ChatGateway } from '../chat/chat.gateway.js';
 import { FileUrlSigner } from '../files/file-url-signer.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { cancelChoreSwaps, type CancelledSwap } from './chore-swap-requests.js';
+import { ChoreSwapsService } from './chore-swaps.service.js';
+import type { SwapOptionsDto } from './chore-swaps.dto.js';
 import type {
   ChoreDto,
   ChorePageDto,
@@ -50,6 +65,8 @@ const visible = (roomId: string) =>
 /** Rotation chores further ahead than this are only in the roster (F21). */
 const ROTATION_DAYS_LISTED = 7;
 
+const SWAP_OPTIONS = 100;
+
 @Injectable()
 export class ChoresService {
   constructor(
@@ -58,6 +75,7 @@ export class ChoresService {
     @Inject(NotificationsService)
     private readonly notifications: NotificationsService,
     @Inject(FileUrlSigner) private readonly fileUrls: FileUrlSigner,
+    @Inject(ChoreSwapsService) private readonly swaps: ChoreSwapsService,
   ) {}
 
   async list(
@@ -98,6 +116,41 @@ export class ChoresService {
           : null,
       myMemberId: member.id,
       canAssign: canAssign(member),
+    };
+  }
+
+  /** Open chores the member can put in a swap request, soonest first. */
+  async swapOptions(member: RoomMembership): Promise<SwapOptionsDto> {
+    const open = and(
+      visible(member.roomId),
+      eq(chores.status, 'TODO'),
+      gt(chores.dueAt, new Date()),
+    );
+    const away = this.db
+      .select({ id: absences.id })
+      .from(absences)
+      .where(
+        and(
+          eq(absences.memberId, member.id),
+          eq(absences.status, 'APPROVED'),
+          sql`(${chores.dueAt} at time zone 'Asia/Ho_Chi_Minh')::date between ${absences.startDate} and ${absences.endDate}`,
+        ),
+      );
+    const [mine, others] = await Promise.all([
+      this.selectChores(this.db)
+        .where(and(open, eq(chores.assigneeMemberId, member.id)))
+        .orderBy(asc(chores.dueAt), asc(chores.id))
+        .limit(SWAP_OPTIONS),
+      this.selectChores(this.db)
+        .where(
+          and(open, ne(chores.assigneeMemberId, member.id), notExists(away)),
+        )
+        .orderBy(asc(chores.dueAt), asc(chores.id))
+        .limit(SWAP_OPTIONS),
+    ]);
+    return {
+      mine: mine.map((row) => toChore(row, this.fileUrls)),
+      others: others.map((row) => toChore(row, this.fileUrls)),
     };
   }
 
@@ -159,10 +212,14 @@ export class ChoresService {
       if (changed) {
         await tx.update(chores).set(update).where(eq(chores.id, current.id));
       }
+      const moved = dueAt && dueAt.getTime() !== current.dueAt.getTime();
+      const cancelled: CancelledSwap[] =
+        reassigned || moved ? await cancelChoreSwaps(tx, [current.id]) : [];
       return {
         chore: await this.getChore(tx, member.roomId, current.id),
         changed,
         reassigned,
+        cancelled,
       };
     });
     if (result.changed) {
@@ -172,6 +229,7 @@ export class ChoresService {
       });
     }
     if (result.reassigned) await this.notifyAssignee(member, result.chore);
+    await this.swaps.announceCancelled(result.cancelled, member.userId);
     return result.chore;
   }
 
@@ -196,16 +254,18 @@ export class ChoresService {
   }
 
   async remove(member: RoomMembership, id: string) {
-    const choreId = await this.db.transaction(async (tx) => {
+    const { choreId, cancelled } = await this.db.transaction(async (tx) => {
       await this.checkWriter(tx, member);
       const current = await this.lockChore(tx, member.roomId, id);
       await tx
         .update(chores)
         .set({ deletedAt: sql`clock_timestamp()` })
         .where(eq(chores.id, current.id));
-      return current.id;
+      const cancelled = await cancelChoreSwaps(tx, [current.id]);
+      return { choreId: current.id, cancelled };
     });
     this.events.publish('chore:changed', { roomId: member.roomId, choreId });
+    await this.swaps.announceCancelled(cancelled, member.userId);
   }
 
   private selectChores(db: Database | Transaction) {
@@ -242,6 +302,7 @@ export class ChoresService {
         id: chores.id,
         status: chores.status,
         rotationId: chores.rotationId,
+        dueAt: chores.dueAt,
         assigneeMemberId: chores.assigneeMemberId,
       })
       .from(chores)

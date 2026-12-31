@@ -4,11 +4,13 @@ import {
   choreRotationMembers,
   choreRotations,
   choreSubmissions,
+  choreSwapRequests,
   chores,
 } from '../../database/schema/household.js';
 import { roomMembers } from '../../database/schema/rooms.js';
 import { absences } from '../../database/schema/stays.js';
 import { currentLocalDate } from '../stays/stay-days.js';
+import { swapsOf } from './chore-swap-requests.js';
 import {
   addDays,
   computeDueAt,
@@ -129,6 +131,7 @@ export async function createTurns(
 /**
  * Removes the turns that are still ahead and not started; past ones stay, and
  * so does a turn sent back for a redo, with its submission history (F22).
+ * Swap requests for a removed turn go with it.
  */
 export async function clearTurns(
   tx: Transaction,
@@ -136,8 +139,9 @@ export async function clearTurns(
   now: Date,
   from = currentLocalDate(now),
 ) {
-  await tx
-    .delete(chores)
+  const turns = await tx
+    .select({ id: chores.id })
+    .from(chores)
     .where(
       and(
         eq(chores.rotationId, rotationId),
@@ -152,7 +156,13 @@ export async function clearTurns(
             .where(eq(choreSubmissions.choreId, chores.id)),
         ),
       ),
-    );
+    )
+    .orderBy(asc(chores.id))
+    .for('update');
+  if (turns.length === 0) return;
+  const ids = turns.map((turn) => turn.id);
+  await tx.delete(choreSwapRequests).where(swapsOf(ids));
+  await tx.delete(chores).where(inArray(chores.id, ids));
 }
 
 /** Replaces the upcoming turns after the rule or its members changed. */

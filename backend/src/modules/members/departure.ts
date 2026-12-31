@@ -12,6 +12,7 @@ import {
   payments,
   roomMembers,
 } from '../../database/schema/index.js';
+import { leaveChoreSwaps } from '../chores/chore-swap-requests.js';
 import { leaveRotations } from '../chores/rotation-turns.js';
 import { leaveDeposit } from '../deposits/deposit-requests.js';
 import { leaveEvents } from '../events/leave-events.js';
@@ -123,6 +124,7 @@ export async function departMember(
     .set({ status, leftAt: now })
     .where(eq(roomMembers.id, memberId));
 
+  await leaveChoreSwaps(tx, memberId);
   await leaveRotations(tx, memberId);
   // Upcoming turns went to the others. What is left has no queue to follow
   // (manual chores and turns that are already due), so the owner reassigns it.
