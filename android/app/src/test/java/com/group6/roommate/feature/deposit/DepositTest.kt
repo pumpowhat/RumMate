@@ -127,6 +127,14 @@ class DepositTest {
     }
 
     @Test
+    fun theDoneLineGoesOnceTheOwnerAnswered() {
+        val sent = DepositState(page = page(binh(DepositStatus.Pending)), done = UiText(R.string.deposit_done_sent, listOf("An")))
+        // The reload that follows the member's own action changes nothing.
+        assertEquals(sent.done, sent.withPage(page(binh(DepositStatus.Pending))).done)
+        assertNull(sent.withPage(page(binh(DepositStatus.Unpaid))).done)
+    }
+
+    @Test
     fun aPaidDepositNeedsAnAmount() {
         val sheet = binh(null, amount = 0).toSheet()
         assertEquals("", sheet.amount)

@@ -223,7 +223,7 @@ internal class DepositViewModel @Inject constructor(
             val result = call(room)
             if (result is ApiResult.Success) {
                 job?.cancel()
-                mutable.update { it.copy(busy = false, sheet = null, done = done).withPage(result.value) }
+                mutable.update { it.copy(busy = false, sheet = null).withPage(result.value).copy(done = done) }
                 return@launch
             }
             mutable.update { it.copy(busy = false) }

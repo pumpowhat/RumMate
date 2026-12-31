@@ -56,7 +56,8 @@ internal data class DepositState(
 
 /**
  * Puts a fresh [page] on screen. An open sheet follows it: it closes when what it was about is over,
- * and keeps what the user typed otherwise.
+ * and keeps what the user typed otherwise. The "done" line goes once a deposit moves on: "waiting for
+ * the owner" is wrong as soon as they answered.
  */
 internal fun DepositState.withPage(page: RoomDeposits): DepositState {
     val sheet = when (val open = sheet) {
@@ -70,8 +71,16 @@ internal fun DepositState.withPage(page: RoomDeposits): DepositState {
         is DepositSheet.Pay -> open.takeIf { page.canPay && page.ownerMemberId == open.owner.memberId }
         null -> null
     }
-    return copy(page = page, error = null, sheet = sheet, sheetError = if (sheet == null) null else sheetError)
+    return copy(
+        page = page,
+        error = null,
+        done = done.takeIf { this.page?.statuses == page.statuses },
+        sheet = sheet,
+        sheetError = if (sheet == null) null else sheetError,
+    )
 }
+
+private val RoomDeposits.statuses get() = members.associate { it.memberId to it.status }
 
 internal fun MemberDeposit.toSheet() =
     DepositSheet.Member(this, amount = if (amount > 0) amount.toString() else "", paid = status == DepositStatus.Paid)
