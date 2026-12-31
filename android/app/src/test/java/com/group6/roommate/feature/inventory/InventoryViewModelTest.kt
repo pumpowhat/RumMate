@@ -11,6 +11,8 @@ import com.group6.roommate.feature.chat.ChatRepository
 import com.group6.roommate.feature.room.RoomDirectoryCache
 import com.group6.roommate.feature.room.RoomsRepository
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
@@ -199,6 +201,29 @@ class InventoryViewModelTest {
     }
 
     @Test
+    fun slowReloadDoesNotOverwriteAssetsOfNewlySelectedFilter() = runBlocking<Unit> {
+        val model = viewModel(this)
+        model.open("r1")
+        model.await { !it.loading }
+
+        val gate = CountDownLatch(1)
+        fakeApi.inventoryGate = gate
+        try {
+            model.refresh()
+            model.setAssetFilter(AssetFilter.SHARED)
+            val filtered = model.await { !it.assetsLoading }
+            assertTrue(filtered.refreshing)
+            assertEquals(listOf("a1"), filtered.assets.map { it.id })
+        } finally {
+            gate.countDown()
+        }
+
+        val settled = model.await { !it.refreshing }
+        assertEquals(AssetFilter.SHARED, settled.assetFilter)
+        assertEquals(listOf("a1"), settled.assets.map { it.id })
+    }
+
+    @Test
     fun deleteAssetMaps409ToAssetOnLoanAndUpdateAssetHandlesOwnerConflict() = runBlocking<Unit> {
         val model = viewModel(this)
         model.open("r1")
@@ -368,6 +393,8 @@ class InventoryViewModelTest {
         @Volatile var overridePatchAssetError: Pair<Int, String>? = null
         @Volatile var overrideLoanError: Pair<Int, String>? = null
         @Volatile var lastBody: String? = null
+        /** Holds back `GET /inventory` until released. */
+        @Volatile var inventoryGate: CountDownLatch? = null
         val requests = CopyOnWriteArrayList<String>()
 
         override fun dispatch(request: RecordedRequest): MockResponse {
@@ -380,6 +407,9 @@ class InventoryViewModelTest {
             if (failAll) return MockResponse().setResponseCode(500)
 
             val path = url.encodedPath
+            if (request.method == "GET" && path.endsWith("/inventory")) {
+                inventoryGate?.await(5, TimeUnit.SECONDS)
+            }
             return when {
                 request.method == "GET" && path.endsWith("/inventory") -> MockResponse().setBody(
                     """
@@ -433,6 +463,18 @@ class InventoryViewModelTest {
                         )
                     }
                 }
+                request.method == "GET" && path.endsWith("/assets") && url.queryParameter("owner") == "shared" ->
+                    MockResponse().setBody(
+                        """
+                        {
+                          "items": [
+                            {"id":"a1","name":"Nồi cơm điện","location":"kệ bếp","condition":"GOOD","owner":null,"canEdit":$canManage,"canBorrow":true,"createdAt":"2026-12-26T10:00:00.000Z"}
+                          ],
+                          "canManage": $canManage,
+                          "myMemberId": "m1"
+                        }
+                        """.trimIndent(),
+                    )
                 request.method == "GET" && path.endsWith("/assets") -> MockResponse().setBody(
                     """
                     {

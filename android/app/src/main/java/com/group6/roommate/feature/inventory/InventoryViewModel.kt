@@ -698,7 +698,9 @@ internal class InventoryViewModel(
 
                 val nextConsumables = invBody?.items ?: current.consumables
                 val nextLowStock = invBody?.lowStockCount ?: current.lowStockCount
-                val nextAssets = assetsBody?.items ?: current.assets
+                // The filter may have changed while this was loading; its own reload owns the asset list then.
+                val sameFilter = current.assetFilter == filter
+                val nextAssets = assetsBody?.items?.takeIf { sameFilter } ?: current.assets
                 val nextLoans = loansBody ?: current.loans
                 val nextMembers = membersBody ?: current.members
                 val nextCanManage = invBody?.canManage
@@ -712,7 +714,11 @@ internal class InventoryViewModel(
                 ).firstOrNull { it.isNotEmpty() } ?: current.myMemberId
 
                 val nextConsumablesFailed = invBody == null && nextConsumables.isEmpty()
-                val nextAssetsFailed = assetsBody == null && nextAssets.isEmpty()
+                val nextAssetsFailed = if (sameFilter) {
+                    assetsBody == null && nextAssets.isEmpty()
+                } else {
+                    current.assetsFailed
+                }
                 val updatedHistoryItem = current.historyItem?.let { open ->
                     nextConsumables.find { it.id == open.id } ?: open
                 }
@@ -728,7 +734,7 @@ internal class InventoryViewModel(
                     historyItem = updatedHistoryItem,
                     loading = false,
                     refreshing = false,
-                    assetsLoading = false,
+                    assetsLoading = current.assetsLoading && !sameFilter,
                     consumablesFailed = nextConsumablesFailed,
                     assetsFailed = nextAssetsFailed,
                     loadFailed = nextConsumablesFailed || nextAssetsFailed,
