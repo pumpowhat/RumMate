@@ -68,6 +68,11 @@ export class RoomResponseDto {
   @ApiProperty({ enum: ['EQUAL', 'DAYS'] })
   defaultSplitMode!: 'EQUAL' | 'DAYS';
 
+  @ApiProperty({
+    description: 'VND asked from each new member (F26), 0 for none',
+  })
+  defaultDeposit!: number;
+
   @ApiProperty({ enum: roomStatus.enumValues, enumName: 'RoomStatus' })
   status!: (typeof roomStatus.enumValues)[number];
 

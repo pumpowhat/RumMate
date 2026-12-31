@@ -36,6 +36,12 @@ internal fun LeavePreview.successorFor(pickedId: String?): Successor? =
 internal val LeavePreview.canSubmit: Boolean
     get() = blockers.isEmpty() && pendingRequest == null && (!needsSuccessor || successors.isNotEmpty())
 
+/**
+ * Someone who paid a deposit has to say whether the landlord gave it back. Both answers let them
+ * leave: the question is only there so nobody forgets their money.
+ */
+internal fun LeavePreview.awaitsDepositAnswer(returned: Boolean?): Boolean = paidDeposit > 0 && returned == null
+
 @get:StringRes
 internal val LeaveBlocker.label: Int
     get() = when (this) {

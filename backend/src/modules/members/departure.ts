@@ -13,6 +13,7 @@ import {
   roomMembers,
 } from '../../database/schema/index.js';
 import { leaveRotations } from '../chores/rotation-turns.js';
+import { leaveDeposit } from '../deposits/deposit-requests.js';
 import { leaveEvents } from '../events/leave-events.js';
 import { leaveIssues, type UnassignedIssue } from '../issues/leave-issues.js';
 import { leaveCharges } from '../recurring-charges/leave-charges.js';
@@ -137,6 +138,7 @@ export async function departMember(
       ),
     );
   await leaveShopping(tx, roomId, memberId);
+  await leaveDeposit(tx, memberId);
   // They take their own things along.
   await tx
     .update(assets)

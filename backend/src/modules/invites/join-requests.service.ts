@@ -23,6 +23,9 @@ import {
   roomMembers,
   rooms,
 } from '../../database/schema/rooms.js';
+import { ChatGateway } from '../chat/chat.gateway.js';
+import { requestDefaultDeposit } from '../deposits/deposit-requests.js';
+import { formatVnd } from '../notifications/format.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import {
   hasInviteUses,
@@ -52,6 +55,7 @@ export class JoinRequestsService {
     @InjectDrizzle() private readonly db: Database,
     @Inject(NotificationsService)
     private readonly notifications: NotificationsService,
+    @Inject(ChatGateway) private readonly events: ChatGateway,
   ) {}
 
   async submit(
@@ -185,7 +189,7 @@ export class JoinRequestsService {
     id: string,
     decision: ReviewDecision,
   ) {
-    const resolved = await this.db.transaction(async (tx) => {
+    const { resolved, deposit } = await this.db.transaction(async (tx) => {
       const room = await lockRoom(tx, actor.roomId);
       if (room?.status !== 'ACTIVE') throw new ForbiddenException();
       await requireApprover(tx, actor);
@@ -201,6 +205,7 @@ export class JoinRequestsService {
         throw new ConflictException('Join request is no longer pending');
       }
 
+      let deposit = 0;
       if (decision.status === 'APPROVED') {
         await requireNonMember(tx, room.id, pending.userId);
         await requireRoomCapacity(tx, room.id, room.maxMembers);
@@ -211,6 +216,7 @@ export class JoinRequestsService {
         await tx
           .insert(memberBalances)
           .values({ roomId: room.id, memberId: member.id, net: 0 });
+        deposit = await requestDefaultDeposit(tx, room, member.id);
       }
       const [resolved] = await tx
         .update(joinRequests)
@@ -223,8 +229,11 @@ export class JoinRequestsService {
         decision.status === 'APPROVED' ? 'approved' : 'rejected',
         actor.userId,
       );
-      return resolved;
+      return { resolved, deposit };
     });
+    // The deposit list has one row per member, so it changes even without a default.
+    if (decision.status === 'APPROVED')
+      this.events.publish('deposit:changed', { roomId: resolved.roomId });
     const [room] = await this.db
       .select({ name: rooms.name })
       .from(rooms)
@@ -245,6 +254,14 @@ export class JoinRequestsService {
             body: `Phòng ${roomName}: ${decision.rejectReason}`,
           }),
     });
+    if (deposit > 0) {
+      await this.notifications.notifyUsers([resolved.userId], {
+        roomId: resolved.roomId,
+        type: 'deposit.requested',
+        title: 'Nộp tiền cọc phòng',
+        body: `Phòng ${roomName} cần bạn nộp ${formatVnd(deposit)} tiền cọc. Chuyển cho chủ phòng rồi gửi ảnh minh chứng.`,
+      });
+    }
     return resolved;
   }
 

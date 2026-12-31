@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_deposit">Tiền cọc</string>
+
+    <string name="deposit_default">Mức cọc cho người mới</string>
+    <string name="deposit_default_none">Chưa đặt</string>
+    <string name="deposit_default_note">Người được duyệt vào phòng từ bây giờ sẽ tự nhận yêu cầu nộp số tiền này. Để trống nếu không cần cọc. Người đang ở trong phòng không bị ảnh hưởng.</string>
+    <string name="deposit_edit">Sửa</string>
+    <string name="deposit_mine">Tiền cọc của bạn</string>
+    <string name="deposit_pay">Nộp tiền cọc</string>
+    <string name="deposit_waiting">Đã gửi ảnh chuyển khoản. Đang chờ chủ phòng xác nhận.</string>
+    <string name="deposit_withdraw">Rút lại ảnh đã gửi</string>
+    <string name="deposit_paid_hint">Khi rời phòng, bạn sẽ được nhắc nhận lại khoản này từ chủ nhà.</string>
+    <string name="deposit_rejected">Chủ phòng chưa xác nhận: %1$s</string>
+
+    <string name="deposit_members">CỌC CỦA TỪNG NGƯỜI</string>
+    <string name="deposit_you">%1$s (bạn)</string>
+    <string name="deposit_none">Không cần cọc</string>
+    <string name="deposit_paid_on">%1$s · nộp %2$s</string>
+    <string name="deposit_owner_hint">Chạm vào từng người để đặt số tiền hoặc xác nhận. Tiền cọc không tính vào khoản chi và công nợ.</string>
+    <string name="deposit_hint">Chủ phòng đặt mức cọc của từng người. Tiền cọc không tính vào khoản chi và công nợ.</string>
+
+    <!-- Sheets -->
+    <string name="deposit_member_title">Tiền cọc của %1$s</string>
+    <string name="deposit_amount">Số tiền cọc</string>
+    <string name="deposit_already_paid">Đã nộp rồi</string>
+    <string name="deposit_member_note">Để trống số tiền nếu người này không cần cọc. Nếu chưa nộp, họ sẽ nhận thông báo để chuyển cho bạn.</string>
+    <string name="deposit_own_note">Bạn là chủ phòng nên tự ghi khoản cọc của mình. Để trống số tiền nếu bạn không đóng cọc.</string>
+    <string name="deposit_save">Lưu</string>
+    <string name="deposit_proof">Ảnh chuyển khoản tiền cọc</string>
+    <string name="deposit_proof_failed">Không tải được ảnh. Hãy đóng rồi mở lại.</string>
+    <string name="deposit_confirm">Xác nhận đã nhận tiền</string>
+    <string name="deposit_reject">Từ chối</string>
+    <string name="deposit_reject_title">Từ chối khoản cọc của %1$s?</string>
+    <string name="deposit_reject_reason">Lý do</string>
+    <string name="deposit_reject_required">Nhập lý do từ chối.</string>
+    <string name="deposit_back">Quay lại</string>
+    <string name="deposit_pay_note">Chuyển đúng số tiền này cho chủ phòng %1$s rồi đính kèm ảnh chuyển khoản.</string>
+    <string name="deposit_send">Gửi cho chủ phòng</string>
+
+    <!-- Results -->
+    <string name="deposit_done_default">Đã lưu mức cọc cho người mới.</string>
+    <string name="deposit_done_member">Đã lưu tiền cọc của %1$s.</string>
+    <string name="deposit_done_confirmed">Đã xác nhận tiền cọc của %1$s.</string>
+    <string name="deposit_done_rejected">Đã từ chối. %1$s sẽ nhận được lý do.</string>
+    <string name="deposit_done_sent">Đã gửi. Chờ %1$s xác nhận.</string>
+    <string name="deposit_done_withdrawn">Đã rút lại ảnh. Bạn có thể gửi ảnh khác.</string>
+    <string name="deposit_retry">Thử lại</string>
+    <string name="deposit_error_network">Không có kết nối. Kiểm tra mạng rồi thử lại.</string>
+    <string name="deposit_error_forbidden">Chỉ chủ phòng mới làm được việc này.</string>
+    <string name="deposit_error_not_found">Không tìm thấy khoản cọc này.</string>
+    <string name="deposit_error_changed">Khoản cọc này vừa thay đổi. Đóng lại rồi xem thông tin mới.</string>
+    <string name="deposit_error_upload">Không tải được ảnh lên. Hãy chọn lại ảnh.</string>
+    <string name="deposit_error_generic">Có lỗi xảy ra. Vui lòng thử lại.</string>
+</resources>

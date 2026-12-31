@@ -59,6 +59,7 @@ interface ChatEvents {
     loanId?: string;
   }) => void;
   'fund:changed': (change: { roomId: string }) => void;
+  'deposit:changed': (change: { roomId: string }) => void;
   'payment:status': (change: {
     roomId: string;
     paymentId: string;

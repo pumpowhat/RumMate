@@ -70,6 +70,7 @@ import com.group6.roommate.feature.event.EventsTab
 import com.group6.roommate.feature.expense.ExpenseDetailScreen
 import com.group6.roommate.feature.expense.ExpenseFormScreen
 import com.group6.roommate.feature.expense.ExpensesScreen
+import com.group6.roommate.feature.deposit.DepositScreen
 import com.group6.roommate.feature.fund.RecurringAndFundScreen
 import com.group6.roommate.feature.home.HomeScreen
 import com.group6.roommate.feature.inventory.InventoryScreen
@@ -483,6 +484,9 @@ private fun RoomTabsHost(
                     }
                     roomPage<RmRoutes.StayCalendar>(R.string.nav_stay_calendar, theme, back) {
                         StayCalendarScreen(room.roomId, isOwner = canManage.value)
+                    }
+                    roomPage<RmRoutes.Deposit>(R.string.nav_deposit, theme, back) {
+                        if (room.roomId != DEMO_ROOM_ID) DepositScreen(room.roomId)
                     }
                     roomPage<RmRoutes.LeaveRoom>(R.string.nav_leave_room, theme, back) {
                         if (room.roomId != DEMO_ROOM_ID) LeaveRoomScreen(room.roomId, open, onLeft)

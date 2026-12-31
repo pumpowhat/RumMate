@@ -5,4 +5,7 @@
     <string name="status_done">Đã xong</string>
     <string name="status_overdue">Trễ hạn</string>
     <string name="status_confirmed">Đã xác nhận</string>
+    <string name="status_deposit_unpaid">Chưa nộp</string>
+    <string name="status_deposit_pending">Chờ xác nhận</string>
+    <string name="status_deposit_paid">Đã nộp</string>
 </resources>

@@ -80,6 +80,7 @@ internal fun LeaveRoomScreen(
             Checklist(preview, open)
             if (pending == null) {
                 if (preview.needsSuccessor) SuccessorPicker(preview, state.pickedId, model::pick)
+                if (preview.paidDeposit > 0) DepositQuestion(preview.paidDeposit, state.depositReturned, model::answerDeposit)
                 if (preview.willArchive) SecondaryText(stringResource(R.string.leave_archive_hint), Modifier.padding(horizontal = 4.dp))
                 RmTextField(
                     state.note,
@@ -92,15 +93,24 @@ internal fun LeaveRoomScreen(
                     singleLine = false,
                     maxLines = 4,
                 )
+                val asksDeposit = preview.awaitsDepositAnswer(state.depositReturned)
                 RmButton(
-                    stringResource(if (preview.canSubmit) R.string.leave_submit else R.string.leave_submit_blocked),
+                    stringResource(
+                        when {
+                            !preview.canSubmit -> R.string.leave_submit_blocked
+                            asksDeposit -> R.string.leave_submit_deposit
+                            else -> R.string.leave_submit
+                        },
+                    ),
                     { model.ask(LeaveConfirm.Submit) },
                     Modifier.fillMaxWidth(),
-                    enabled = preview.canSubmit,
+                    enabled = preview.canSubmit && !asksDeposit,
                     loading = state.busy,
                 )
             }
-            state.confirm?.let { ConfirmDialog(it, preview, state.pickedId, model::confirm, model::dismiss) }
+            state.confirm?.let {
+                ConfirmDialog(it, preview, state.pickedId, state.depositReturned, model::confirm, model::dismiss)
+            }
         }
     }
 }
@@ -136,6 +146,9 @@ private fun PendingCard(request: LeaveRequest, busy: Boolean, ask: (LeaveConfirm
                     else -> stringResource(R.string.leave_sent_reviewer, reviewer.displayName)
                 },
             )
+            if (request.paidDeposit > 0 && request.depositReturned != true) {
+                SecondaryText(stringResource(R.string.leave_deposit_reminder, formatVnd(request.paidDeposit)))
+            }
             Blockers(request.blockers)
             if (request.canReview) {
                 RmButton(
@@ -347,11 +360,36 @@ private fun SuccessorPicker(preview: LeavePreview, pickedId: String?, onPick: (S
     }
 }
 
+/** F26: a reminder, not a check. Either answer lets the member go. */
+@Composable
+private fun DepositQuestion(amount: Long, returned: Boolean?, onAnswer: (Boolean) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ExpenseSectionLabel(R.string.leave_deposit)
+        SecondaryText(stringResource(R.string.leave_deposit_question, formatVnd(amount)), Modifier.padding(horizontal = 4.dp))
+        RmListGroup(Modifier.selectableGroup()) {
+            listOf(true to R.string.leave_deposit_returned, false to R.string.leave_deposit_waiting)
+                .forEachIndexed { index, (answer, label) ->
+                    RmListRow(
+                        title = stringResource(label),
+                        modifier = Modifier.selectable(
+                            selected = returned == answer,
+                            role = Role.RadioButton,
+                            onClick = { onAnswer(answer) },
+                        ),
+                        trailing = { RadioButton(selected = returned == answer, onClick = null) },
+                        showDivider = index == 0,
+                    )
+                }
+        }
+    }
+}
+
 @Composable
 private fun ConfirmDialog(
     confirm: LeaveConfirm,
     preview: LeavePreview,
     pickedId: String?,
+    depositReturned: Boolean?,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -380,7 +418,14 @@ private fun ConfirmDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
-        text = { Text(text) },
+        text = {
+            val reminder = if (confirm == LeaveConfirm.Submit && preview.paidDeposit > 0 && depositReturned == false) {
+                "\n\n" + stringResource(R.string.leave_deposit_reminder, formatVnd(preview.paidDeposit))
+            } else {
+                ""
+            }
+            Text(text + reminder)
+        },
         confirmButton = { RmButton(action, onConfirm, variant = RmButtonVariant.Destructive) },
         dismissButton = { RmButton(stringResource(R.string.leave_back), onDismiss, variant = RmButtonVariant.Link) },
     )

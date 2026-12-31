@@ -117,6 +117,7 @@ internal fun notificationRoute(type: String, data: Map<String, String>): RmRoute
         "chore", "shopping" -> RmRoutes.Chores
         "absence" -> RmRoutes.StayCalendar
         "leave" -> if (type == "leave.requested" || type == "leave.cancelled") RmRoutes.LeaveRequests else RmRoutes.LeaveRoom
+        "deposit" -> RmRoutes.Deposit
         "join", "member", "room" -> RmRoutes.Room
         "charge" -> RmRoutes.RecurringAndFund()
         "fund" -> RmRoutes.RecurringAndFund(fund = true)

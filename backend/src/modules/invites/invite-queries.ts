@@ -87,6 +87,7 @@ export async function lockRoom(tx: Transaction, roomId: string) {
       id: rooms.id,
       status: rooms.status,
       maxMembers: rooms.maxMembers,
+      defaultDeposit: rooms.defaultDeposit,
     })
     .from(rooms)
     .where(eq(rooms.id, roomId))

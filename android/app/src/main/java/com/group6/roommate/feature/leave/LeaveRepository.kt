@@ -52,6 +52,10 @@ internal data class LeaveRequest(
     val note: String? = null,
     /** An estimate while pending. */
     val fundRefund: Long = 0,
+    /** What the landlord holds for them (F26); 0 when they paid no deposit. */
+    val paidDeposit: Long = 0,
+    /** Whether they already got it back; null when they did not say. */
+    val depositReturned: Boolean? = null,
     /** The last member is leaving. */
     val willArchive: Boolean = false,
     val blockers: List<LeaveBlocker> = emptyList(),
@@ -96,6 +100,8 @@ internal data class LeavePreview(
     val openChores: Int = 0,
     val pausedCharges: List<String> = emptyList(),
     val fundRefund: Long = 0,
+    /** What the landlord holds for the caller (F26); 0 when they paid no deposit. */
+    val paidDeposit: Long = 0,
     /** Longest-staying first. */
     val successors: List<Successor> = emptyList(),
     val blockers: List<LeaveBlocker> = emptyList(),
@@ -104,7 +110,11 @@ internal data class LeavePreview(
 )
 
 @Serializable
-internal data class NewLeaveRequest(val successorMemberId: String? = null, val note: String? = null)
+internal data class NewLeaveRequest(
+    val successorMemberId: String? = null,
+    val note: String? = null,
+    val depositReturned: Boolean? = null,
+)
 
 @Serializable
 internal data class LeaveRejection(val rejectReason: String)
@@ -172,7 +182,8 @@ internal class LeaveRepository @Inject constructor(
                         retry = 1_000L
                         emit(Unit)
                     }
-                    is ChatEvent.RequestChanged, is ChatEvent.PaymentChanged, is ChatEvent.FundChanged -> emit(Unit)
+                    is ChatEvent.RequestChanged, is ChatEvent.PaymentChanged, is ChatEvent.FundChanged,
+                    is ChatEvent.DepositChanged -> emit(Unit)
                     is ChatEvent.Disconnected -> forbidden = event.forbidden
                     else -> Unit
                 }

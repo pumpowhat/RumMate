@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  boolean,
   check,
   date,
   foreignKey,
@@ -88,6 +89,9 @@ export const leaveRequests = snakeCase.table(
     note: text(),
     status: leaveStatus().notNull().default('PENDING'),
     fundRefund: money().notNull().default(0),
+    // The member's answer to "did you get your deposit back?" (F26). Null when
+    // they had no paid deposit or did not answer. It never blocks the request.
+    depositReturned: boolean(),
     requestedAt: timestamptz().notNull().defaultNow(),
     reviewedByMemberId: uuid(),
     resolvedAt: timestamptz(),

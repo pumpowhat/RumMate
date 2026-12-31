@@ -38,6 +38,8 @@ export class MembersService implements RoomMembershipReader {
     (event: { roomId: string; eventId: string }) => void
   > = [];
 
+  private readonly departureListeners: Array<(roomId: string) => void> = [];
+
   constructor(
     @InjectDrizzle() private readonly db: Database,
     @Inject(FileUrlSigner) private readonly fileUrls: FileUrlSigner,
@@ -50,6 +52,11 @@ export class MembersService implements RoomMembershipReader {
     listener: (event: { roomId: string; eventId: string }) => void,
   ) {
     this.eventChangeListeners.push(listener);
+  }
+
+  /** Lets the deposits module publish `deposit:changed` when a member leaves or is removed. */
+  onDeparture(listener: (roomId: string) => void) {
+    this.departureListeners.push(listener);
   }
 
   async findActiveMember(
@@ -147,6 +154,7 @@ export class MembersService implements RoomMembershipReader {
     ownerMemberId: string,
     { eventIds, pausedCharges, unassignedIssues, movedReview }: Departure,
   ): Promise<void> {
+    for (const listener of this.departureListeners) listener(roomId);
     for (const eventId of eventIds) {
       for (const listener of this.eventChangeListeners) {
         listener({ roomId, eventId });

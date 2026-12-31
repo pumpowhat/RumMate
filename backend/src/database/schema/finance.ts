@@ -26,6 +26,7 @@ import {
 import {
   chargeCycle,
   chargeStatus,
+  depositStatus,
   expenseCategory,
   expenseSource,
   fundTxnKind,
@@ -39,7 +40,7 @@ import { roomMembers, rooms } from './rooms.js';
 import { leaveRequests } from './stays.js';
 
 /**
- * README §6.2 (F12, F14, F16–F18). Owner: Nghĩa.
+ * README §6.2 (F12, F14, F16–F18, F26). Owner: Nghĩa.
  *
  * Rules that need more than one row are constraint triggers in the custom
  * constraints migration: an expense's splits add up to its amount, with
@@ -477,6 +478,62 @@ export const settlements = snakeCase.table(
     check(
       'settlements_json_arrays',
       sql`jsonb_typeof(${t.balances}) = 'array' and jsonb_typeof(${t.transfers}) = 'array'`,
+    ),
+  ],
+);
+
+/**
+ * F26: what each member put down for the room, one row per membership. The
+ * landlord holds the money, so it never touches `expenses` or
+ * `member_balances`. No row means nothing is asked from the member.
+ */
+export const roomDeposits = snakeCase.table(
+  'room_deposits',
+  {
+    memberId: uuid().primaryKey(),
+    roomId: uuid()
+      .notNull()
+      .references(() => rooms.id),
+    amount: money().notNull(),
+    status: depositStatus().notNull().default('UNPAID'),
+    // Kept once paid. A paid deposit without proof was recorded by the owner.
+    proofFileId: uuid(),
+    submittedAt: timestamptz(),
+    // Why the owner refused the last proof, until the member sends another.
+    rejectReason: text(),
+    confirmedByMemberId: uuid(),
+    paidAt: timestamptz(),
+    ...timestamps,
+  },
+  (t) => [
+    foreignKey({
+      name: 'room_deposits_member_fk',
+      columns: [t.roomId, t.memberId],
+      foreignColumns: [roomMembers.roomId, roomMembers.id],
+    }),
+    foreignKey({
+      name: 'room_deposits_proof_fk',
+      columns: [t.roomId, t.proofFileId],
+      foreignColumns: [files.roomId, files.id],
+    }),
+    foreignKey({
+      name: 'room_deposits_confirmer_fk',
+      columns: [t.roomId, t.confirmedByMemberId],
+      foreignColumns: [roomMembers.roomId, roomMembers.id],
+    }),
+    index('room_deposits_room_idx').on(t.roomId, t.status),
+    check('room_deposits_amount_positive', sql`${t.amount} > 0`),
+    check(
+      'room_deposits_pending_proof',
+      sql`${t.status} <> 'PENDING' or (${t.proofFileId} is not null and ${t.submittedAt} is not null)`,
+    ),
+    check(
+      'room_deposits_paid',
+      sql`(${is(t.status, 'PAID')}) = (${t.paidAt} is not null) and (${t.paidAt} is null) = (${t.confirmedByMemberId} is null)`,
+    ),
+    check(
+      'room_deposits_reject_reason',
+      sql`${t.rejectReason} is null or (${is(t.status, 'UNPAID')} and ${nonBlank(t.rejectReason)})`,
     ),
   ],
 );

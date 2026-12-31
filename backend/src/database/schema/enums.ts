@@ -96,6 +96,13 @@ export const paymentStatus = pgEnum('payment_status', [
   'REJECTED',
   'CANCELLED',
 ]);
+/** `CANCELLED`: the member left before the deposit was confirmed. */
+export const depositStatus = pgEnum('deposit_status', [
+  'UNPAID',
+  'PENDING',
+  'PAID',
+  'CANCELLED',
+]);
 export const paymentRejectReason = pgEnum('payment_reject_reason', [
   'NOT_RECEIVED',
   'WRONG_AMOUNT',
