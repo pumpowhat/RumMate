@@ -4,6 +4,7 @@ import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
+import { io } from 'socket.io-client';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { configureApp } from '../src/app.setup.js';
@@ -136,7 +137,7 @@ describe('Room deposit (PostgreSQL e2e)', () => {
     }).compile();
     app = testing.createNestApplication();
     configureApp(app);
-    await app.init();
+    await app.listen(0, '127.0.0.1');
     db = app.get<Database>(getDrizzleToken());
     jwt = app.get(JwtService);
   });
@@ -391,6 +392,47 @@ describe('Room deposit (PostgreSQL e2e)', () => {
       .where(eq(leaveRequests.id, leave.id));
     expect(kept.depositReturned).toBe(false);
     expect((await ok('get', 'deposits', an)).members).toHaveLength(1);
+  });
+
+  it('refreshes an open deposit screen when members come and go', async () => {
+    const socket = io(`${await app.getUrl()}/chat`, {
+      auth: { token: token(an) },
+      autoConnect: false,
+      forceNew: true,
+      reconnection: false,
+    });
+    const nextChange = () =>
+      new Promise<unknown>((resolve, reject) => {
+        const timer = setTimeout(
+          () => reject(new Error('Missing deposit:changed')),
+          2000,
+        );
+        socket.once('deposit:changed', (payload: unknown) => {
+          clearTimeout(timer);
+          resolve(payload);
+        });
+      });
+    try {
+      await new Promise<void>((resolve, reject) => {
+        socket.once('connect', resolve).once('connect_error', reject).connect();
+      });
+      await expect(
+        socket.timeout(2000).emitWithAck('room:join', { roomId }),
+      ).resolves.toEqual({ ok: true });
+
+      const joined = nextChange();
+      const chiId = await chiJoins();
+      await expect(joined).resolves.toEqual({ roomId });
+
+      const removed = nextChange();
+      await http()
+        .delete(`/api/v1/rooms/${roomId}/members/${chiId}`)
+        .auth(token(an), { type: 'bearer' })
+        .expect(204);
+      await expect(removed).resolves.toEqual({ roomId });
+    } finally {
+      socket.disconnect();
+    }
   });
 
   it('drops an unpaid deposit when the member leaves', async () => {

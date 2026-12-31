@@ -23,6 +23,7 @@ import {
   roomMembers,
   rooms,
 } from '../../database/schema/rooms.js';
+import { ChatGateway } from '../chat/chat.gateway.js';
 import { requestDefaultDeposit } from '../deposits/deposit-requests.js';
 import { formatVnd } from '../notifications/format.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
@@ -54,6 +55,7 @@ export class JoinRequestsService {
     @InjectDrizzle() private readonly db: Database,
     @Inject(NotificationsService)
     private readonly notifications: NotificationsService,
+    @Inject(ChatGateway) private readonly events: ChatGateway,
   ) {}
 
   async submit(
@@ -229,6 +231,9 @@ export class JoinRequestsService {
       );
       return { resolved, deposit };
     });
+    // The deposit list has one row per member, so it changes even without a default.
+    if (decision.status === 'APPROVED')
+      this.events.publish('deposit:changed', { roomId: resolved.roomId });
     const [room] = await this.db
       .select({ name: rooms.name })
       .from(rooms)

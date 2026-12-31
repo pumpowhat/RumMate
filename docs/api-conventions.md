@@ -212,7 +212,7 @@ What each member put down for the room. The landlord holds the money, so a depos
 | `POST /rooms/:roomId/deposits/:memberId/confirm` | Owner. `PENDING` → `PAID`. |
 | `POST /rooms/:roomId/deposits/:memberId/reject` | Owner. Needs a non-blank `reason`. `PENDING` → `UNPAID` with `rejectReason`. |
 
-Approving a join request creates the default deposit in the same transaction. After an ownership transfer the new owner reviews what is still open. When a member leaves, an unpaid or pending deposit is cancelled and a paid one stays on record. Each change emits `deposit:changed` with `{ roomId }`. Members get `deposit.requested`, `deposit.confirmed` and `deposit.rejected`; the owner gets `deposit.submitted`.
+Approving a join request creates the default deposit in the same transaction. After an ownership transfer the new owner reviews what is still open. When a member leaves, an unpaid or pending deposit is cancelled and a paid one stays on record. Each change, and each member who joins or leaves, emits `deposit:changed` with `{ roomId }`. Members get `deposit.requested`, `deposit.confirmed` and `deposit.rejected`; the owner gets `deposit.submitted`.
 
 ## Utilities (F15)
 

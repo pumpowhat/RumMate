@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ChatModule } from '../chat/chat.module.js';
 import { MembersModule } from '../members/members.module.js';
 import {
   InviteCodesController,
@@ -9,7 +10,7 @@ import { InvitesService } from './invites.service.js';
 import { JoinRequestsService } from './join-requests.service.js';
 
 @Module({
-  imports: [MembersModule],
+  imports: [ChatModule, MembersModule],
   controllers: [
     RoomInvitesController,
     InviteCodesController,

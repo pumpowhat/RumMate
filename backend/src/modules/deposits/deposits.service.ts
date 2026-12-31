@@ -21,6 +21,7 @@ import {
 import { ChatGateway } from '../chat/chat.gateway.js';
 import { FileUrlSigner } from '../files/file-url-signer.js';
 import { formatVnd } from '../notifications/format.js';
+import { MembersService } from '../members/members.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { lockOwnedRoom } from '../rooms/room-lock.js';
 import type {
@@ -50,7 +51,12 @@ export class DepositsService {
     @Inject(NotificationsService)
     private readonly notifications: NotificationsService,
     @Inject(FileUrlSigner) private readonly fileUrls: FileUrlSigner,
-  ) {}
+    @Inject(MembersService) members: MembersService,
+  ) {
+    members.onDeparture((roomId) =>
+      this.events.publish('deposit:changed', { roomId }),
+    );
+  }
 
   async list(member: RoomMembership): Promise<RoomDepositsDto> {
     const rows = await this.db
