@@ -92,6 +92,7 @@ describe('F1 authentication (e2e)', () => {
     expect(profile).toEqual({
       id: expect.any(String),
       email: address,
+      emailVerified: false,
       displayName,
       avatarUrl: null,
       systemRole: 'USER',
@@ -280,7 +281,7 @@ describe('F1 authentication (e2e)', () => {
       .expect(200);
     await me((linked.body as TokenPairDto).accessToken)
       .expect(200)
-      .expect(profile.body);
+      .expect({ ...(profile.body as object), emailVerified: true });
   });
 
   it.each([

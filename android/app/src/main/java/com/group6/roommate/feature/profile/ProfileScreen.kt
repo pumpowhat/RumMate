@@ -68,6 +68,7 @@ internal fun ProfileScreen(
     val profile by model.profile.collectAsStateWithLifecycle()
     val state by model.state.collectAsStateWithLifecycle()
     var confirmLogout by rememberSaveable { mutableStateOf(false) }
+    var verifying by rememberSaveable { mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
         ProfileHeader(
@@ -76,6 +77,18 @@ internal fun ProfileScreen(
             onEditProfile = onEditProfile,
             onRetry = { model.load(force = true) },
         )
+
+        if (profile?.emailVerified == false) {
+            RmListGroup {
+                LinkRow(
+                    R.string.profile_verify_email,
+                    R.string.profile_verify_email_hint,
+                    R.drawable.ic_alert,
+                    RoomMateTheme.colors.warning,
+                    onClick = { verifying = true },
+                )
+            }
+        }
 
         Section(stringResource(R.string.profile_section_appearance)) {
             val modes = listOf(ThemeMode.System, ThemeMode.Light, ThemeMode.Dark)
@@ -134,6 +147,8 @@ internal fun ProfileScreen(
             enabled = !state.loggingOut,
         )
     }
+
+    profile?.takeIf { verifying }?.let { VerifyEmailSheet(it.email, onClose = { verifying = false }) }
 
     if (confirmLogout) {
         AlertDialog(

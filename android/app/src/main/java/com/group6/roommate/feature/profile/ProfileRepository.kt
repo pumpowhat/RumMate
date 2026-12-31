@@ -32,6 +32,13 @@ private interface ProfileApi {
     @PATCH("me")
     suspend fun updateMe(@Body body: UpdateProfileInput): Response<Profile>
 
+    @POST("me/email-verification")
+    suspend fun sendVerification(): Response<Unit>
+
+    @SkipSession
+    @POST("auth/verify-email")
+    suspend fun verifyEmail(@Body body: VerifyEmailInput): Response<Unit>
+
     @Multipart
     @POST("files")
     suspend fun uploadAvatar(@Part file: MultipartBody.Part): Response<UploadedAvatarFile>
@@ -44,6 +51,9 @@ private interface ProfileApi {
 
 @Serializable
 private data class LogoutInput(val refreshToken: String)
+
+@Serializable
+private data class VerifyEmailInput(val email: String, val code: String)
 
 @Serializable
 internal data class UpdateProfileInput(
@@ -62,6 +72,8 @@ internal data class UploadedAvatarFile(
 internal data class Profile(
     val id: String,
     val email: String,
+    /** Older servers do not say; then the app does not ask for a code. */
+    val emailVerified: Boolean = true,
     val displayName: String,
     val avatarUrl: String? = null,
     val systemRole: String = "USER",
@@ -121,6 +133,17 @@ internal class ProfileRepository @Inject constructor(
             _profile.value = result.value
             load(force = true)
         }
+        return result
+    }
+
+    /** Emails a new code to the signed-in user. */
+    suspend fun sendVerification(): ApiResult<Unit?> = apiCall { api.sendVerification() }
+
+    /** Uses the code from the email, then refreshes `GET /me`. */
+    suspend fun verifyEmail(code: String): ApiResult<Unit?> {
+        val email = _profile.value?.email ?: return ApiResult.NetworkError(IOException("Profile is not loaded"))
+        val result = apiCall { api.verifyEmail(VerifyEmailInput(email, code)) }
+        if (result is ApiResult.Success) load(force = true)
         return result
     }
 

@@ -59,6 +59,29 @@ export class EnvironmentVariables {
   @Matches(/^\S*$/, { message: 'GOOGLE_CLIENT_ID must not contain whitespace' })
   GOOGLE_CLIENT_ID?: string;
 
+  /** `smtps://user:password@host:465`. Empty turns account emails off. */
+  @Transform(({ value }: { value: unknown }) =>
+    value === '' ? undefined : value,
+  )
+  @IsOptional()
+  @IsUrl(
+    {
+      protocols: ['smtp', 'smtps'],
+      require_protocol: true,
+      require_tld: false,
+    },
+    { message: 'SMTP_URL must be an smtp:// or smtps:// URL' },
+  )
+  SMTP_URL?: string;
+
+  /** The sender of account emails; by default the SMTP user. */
+  @Transform(({ value }: { value: unknown }) =>
+    value === '' ? undefined : value,
+  )
+  @IsOptional()
+  @IsString()
+  MAIL_FROM?: string;
+
   @IsOptional()
   @IsString()
   GEMINI_API_KEY?: string;

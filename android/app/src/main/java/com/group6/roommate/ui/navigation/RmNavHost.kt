@@ -59,6 +59,7 @@ import com.group6.roommate.core.preferences.ThemeMode
 import com.group6.roommate.feature.admin.AdminScreen
 import com.group6.roommate.feature.auth.AuthRepository
 import com.group6.roommate.feature.auth.AuthScreen
+import com.group6.roommate.feature.auth.ForgotPasswordScreen
 import com.group6.roommate.feature.invite.JoinRoomForm
 import com.group6.roommate.feature.notification.NotificationRoomLink
 import com.group6.roommate.feature.payment.BankAccountScreen
@@ -163,12 +164,19 @@ private fun RoomNavigation(
                 )
             }
             composable<RmRoutes.Login> {
-                AuthScreen(auth.get(), register = false, onBack = { nav.popBackStack() }) {
+                AuthScreen(
+                    auth.get(), register = false,
+                    onBack = { nav.popBackStack() },
+                    onForgot = { nav.navigate(RmRoutes.ForgotPassword(it)) { launchSingleTop = true } },
+                ) {
                     nav.navigate(RmRoutes.Register) {
                         popUpTo<RmRoutes.Welcome>()
                         launchSingleTop = true
                     }
                 }
+            }
+            composable<RmRoutes.ForgotPassword> {
+                ForgotPasswordScreen(onBack = { nav.popBackStack() })
             }
             composable<RmRoutes.Register> {
                 AuthScreen(auth.get(), register = true, onBack = { nav.popBackStack() }) {

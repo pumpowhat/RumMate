@@ -12,7 +12,7 @@ import type { TokenPairDto } from './auth.dto.js';
 
 type UserIdentity = Pick<typeof users.$inferSelect, 'id' | 'systemRole'>;
 type SessionToken = typeof refreshTokens.$inferSelect;
-type RevocationReason = 'ROTATED' | 'REUSE' | 'LOGOUT';
+type RevocationReason = 'ROTATED' | 'REUSE' | 'LOGOUT' | 'PASSWORD_RESET';
 
 const durationUnits = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 };
 
@@ -94,6 +94,16 @@ export class SessionService {
       const token = await this.findToken(tx, tokenHash);
       if (token) await this.revokeFamily(tx, token, 'LOGOUT');
     });
+  }
+
+  /** Signs the user out everywhere. The caller holds the lock on the user. */
+  async revokeAll(tx: Transaction, userId: string, reason: 'PASSWORD_RESET') {
+    await tx
+      .update(refreshTokens)
+      .set(this.revocation(reason))
+      .where(
+        and(eq(refreshTokens.userId, userId), isNull(refreshTokens.revokedAt)),
+      );
   }
 
   private async findToken(tx: Transaction, tokenHash: string) {

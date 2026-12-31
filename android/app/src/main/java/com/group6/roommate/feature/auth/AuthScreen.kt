@@ -36,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,8 +79,20 @@ private enum class AuthField { Name, Email, Password, Confirmation }
 private val passwordPattern = Regex("(?s)^(?=.*\\p{L})(?=.*\\p{Nd}).*$")
 private val emailPattern = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
 
+internal fun isEmail(text: String) = text.trim().let { it.length <= 254 && emailPattern.matches(it) }
+
+/** The server's rules for a password somebody chooses. */
+internal fun isNewPassword(text: String) =
+    Character.codePointCount(text, 0, text.length) in 8..1024 && passwordPattern.matches(text)
+
 @Composable
-internal fun AuthScreen(auth: AuthRepository, register: Boolean, onBack: () -> Unit, onSwitch: () -> Unit) {
+internal fun AuthScreen(
+    auth: AuthRepository,
+    register: Boolean,
+    onBack: () -> Unit,
+    onForgot: (email: String) -> Unit = {},
+    onSwitch: () -> Unit,
+) {
     val context = LocalContext.current
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
@@ -92,6 +105,9 @@ internal fun AuthScreen(auth: AuthRepository, register: Boolean, onBack: () -> U
     var errors by remember { mutableStateOf(emptyMap<AuthField, Int>()) }
     var message by remember { mutableStateOf<Int?>(null) }
     var retry by remember { mutableStateOf<AuthAction?>(null) }
+    // The account that must enter its emailed code. Saved, because Android may stop the app
+    // while the user reads the email.
+    var unverified by rememberSaveable { mutableStateOf<String?>(null) }
 
     fun edit(vararg fields: AuthField) {
         errors = errors - fields.toSet()
@@ -109,14 +125,12 @@ internal fun AuthScreen(auth: AuthRepository, register: Boolean, onBack: () -> U
                 put(AuthField.Name, R.string.auth_name_invalid)
             }
             if (email.isBlank()) put(AuthField.Email, R.string.auth_email_required)
-            else if (register && (email.trim().length > 254 || !emailPattern.matches(email.trim()))) {
+            else if (register && !isEmail(email)) {
                 put(AuthField.Email, R.string.auth_email_invalid)
             }
-            val length = Character.codePointCount(password, 0, password.length)
             when {
                 password.isEmpty() -> put(AuthField.Password, R.string.auth_password_required)
-                register && (length !in 8..1024 || !passwordPattern.matches(password)) ->
-                    put(AuthField.Password, R.string.auth_password_invalid)
+                register && !isNewPassword(password) -> put(AuthField.Password, R.string.auth_password_invalid)
             }
             if (register && password != confirmation) put(AuthField.Confirmation, R.string.auth_confirmation_invalid)
         } else emptyMap()
@@ -145,7 +159,10 @@ internal fun AuthScreen(auth: AuthRepository, register: Boolean, onBack: () -> U
                     auth.login(email, password)
                 }
                 when (result) {
-                    is ApiResult.Success -> signedIn = true
+                    is ApiResult.Success -> {
+                        signedIn = result.value == SignIn.Done
+                        if (!signedIn) unverified = email.trim()
+                    }
                     is ApiResult.NetworkError -> {
                         message = R.string.auth_network_error
                         retry = action
@@ -160,6 +177,7 @@ internal fun AuthScreen(auth: AuthRepository, register: Boolean, onBack: () -> U
                         if (errors.isEmpty()) message = when {
                             result.statusCode == 403 -> R.string.auth_account_locked
                             action == AuthAction.Google && result.statusCode == 503 -> R.string.auth_google_unavailable
+                            result.statusCode == 503 -> R.string.auth_mail_unavailable
                             action == AuthAction.Google && result.statusCode == 409 -> R.string.auth_google_conflict
                             action == AuthAction.Email && !register && result.statusCode == 401 -> R.string.auth_bad_credentials
                             else -> R.string.auth_request_failed
@@ -191,6 +209,18 @@ internal fun AuthScreen(auth: AuthRepository, register: Boolean, onBack: () -> U
                 if (!signedIn) busy = null
             }
         }
+    }
+
+    unverified?.let { address ->
+        SignUpCodeScreen(
+            address, password,
+            onBack = { unverified = null },
+            onSignIn = {
+                unverified = null
+                if (register) onSwitch()
+            },
+        )
+        return
     }
 
     val title = if (register) R.string.nav_register else R.string.nav_login
@@ -278,17 +308,14 @@ internal fun AuthScreen(auth: AuthRepository, register: Boolean, onBack: () -> U
                 if (!register) {
                     RmButton(
                         stringResource(R.string.auth_forgot_password),
-                        {
-                            retry = null
-                            message = R.string.auth_forgot_unavailable
-                        },
+                        { onForgot(email.trim()) },
                         Modifier.align(Alignment.End), variant = RmButtonVariant.Link, enabled = enabled,
                     )
                 }
                 message?.let { status ->
                     Text(
                         stringResource(status), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                        color = if (status == R.string.auth_forgot_unavailable) secondary else colors.error,
+                        color = colors.error,
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
@@ -359,7 +386,7 @@ internal fun AuthScreen(auth: AuthRepository, register: Boolean, onBack: () -> U
 }
 
 @Composable
-private fun AuthFieldDivider() = HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = RoomMateTheme.colors.separator)
+internal fun AuthFieldDivider() = HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = RoomMateTheme.colors.separator)
 
 private fun ApiResult.HttpError.validationErrors(): Map<AuthField, Int> =
     (error?.details as? JsonArray).orEmpty().mapNotNull { detail ->

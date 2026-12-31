@@ -7,6 +7,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -57,6 +59,9 @@ class MainActivity : ComponentActivity() {
                     isAppearanceLightNavigationBars = !darkTheme
                 }
             }
+            // Keeps the keyboard insets observed. When a screen is replaced while the keyboard is
+            // closing, nothing else may be listening, and the next screen keeps the empty space.
+            WindowInsets.ime
             RoomMateTheme(darkTheme = darkTheme) {
                 RmNavHost(
                     mode, darkTheme, signedIn, rooms, auth,

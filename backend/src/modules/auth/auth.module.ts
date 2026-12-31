@@ -8,10 +8,12 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../../common/guards/roles.guard.js';
 import type { EnvironmentVariables } from '../../config/env.validation.js';
 import { UsersService } from '../users/users.service.js';
+import { AccountEmailsService } from './account-emails.service.js';
 import { AuthController, MeController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { GoogleTokenVerifier } from './google-token-verifier.js';
 import { JwtStrategy } from './jwt.strategy.js';
+import { MAILER, SmtpMailer } from './mailer.js';
 import { SessionService } from './session.service.js';
 
 @Module({
@@ -32,6 +34,8 @@ import { SessionService } from './session.service.js';
   controllers: [AuthController, MeController],
   providers: [
     AuthService,
+    AccountEmailsService,
+    { provide: MAILER, useClass: SmtpMailer },
     SessionService,
     UsersService,
     GoogleTokenVerifier,
