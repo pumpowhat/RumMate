@@ -112,6 +112,7 @@ describe('UsersService', () => {
     expect(profile).toEqual({
       id: baseUser.id,
       email: baseUser.email,
+      emailVerified: true,
       displayName: 'Nhật',
       avatarUrl: 'https://lh3.googleusercontent.com/a/original',
       systemRole: 'USER',

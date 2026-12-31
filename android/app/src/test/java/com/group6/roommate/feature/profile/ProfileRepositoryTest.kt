@@ -65,6 +65,24 @@ class ProfileRepositoryTest {
     }
 
     @Test
+    fun verifyingTheEmailReloadsTheProfile() = runBlocking<Unit> {
+        tokens.save("access", "refresh")
+        val me = """{"id":"u1","email":"an@example.com","emailVerified":false,"displayName":"An","systemRole":"USER"}"""
+        server.enqueue(MockResponse().setBody(me))
+        repository.load()
+        assertEquals(false, repository.profile.value?.emailVerified)
+
+        server.enqueue(MockResponse().setResponseCode(204))
+        server.enqueue(MockResponse().setBody(me.replace("false", "true")))
+        assertTrue(repository.verifyEmail("ABCDEFGH") is ApiResult.Success)
+        server.takeRequest(5, TimeUnit.SECONDS)
+        val sent = checkNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+        assertEquals("/api/v1/auth/verify-email", sent.path)
+        assertEquals("""{"email":"an@example.com","code":"ABCDEFGH"}""", sent.body.readUtf8())
+        assertEquals(true, repository.profile.value?.emailVerified)
+    }
+
+    @Test
     fun aNewSessionDropsThePreviousUsersProfile() = runBlocking<Unit> {
         tokens.save("access-a", "refresh-a")
         respondMe("An")

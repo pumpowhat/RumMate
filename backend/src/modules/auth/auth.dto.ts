@@ -1,4 +1,5 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { applyDecorators } from '@nestjs/common';
+import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
   IsEmail,
@@ -10,6 +11,7 @@ import {
   NotContains,
   ValidateIf,
 } from 'class-validator';
+import { normalizeAccountCode } from './account-codes.js';
 
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
@@ -36,20 +38,26 @@ export class LoginDto {
   password!: string;
 }
 
+/** The rules for a password somebody chooses, at sign-up and on a reset. */
+const NewPassword = () =>
+  applyDecorators(
+    ApiProperty({
+      type: String,
+      format: 'password',
+      writeOnly: true,
+      minLength: 8,
+      maxLength: 1024,
+    }),
+    IsString(),
+    MinLength(8),
+    MaxLength(1024),
+    Matches(/^(?=[\s\S]*\p{L})(?=[\s\S]*\p{Nd})/u, {
+      message: 'password must contain at least one letter and one digit',
+    }),
+  );
+
 export class RegisterDto extends LoginDto {
-  @ApiProperty({
-    type: String,
-    format: 'password',
-    writeOnly: true,
-    minLength: 8,
-    maxLength: 1024,
-  })
-  @IsString()
-  @MinLength(8)
-  @MaxLength(1024)
-  @Matches(/^(?=[\s\S]*\p{L})(?=[\s\S]*\p{Nd})/u, {
-    message: 'password must contain at least one letter and one digit',
-  })
+  @NewPassword()
   declare password: string;
 
   @ApiProperty({ type: String, minLength: 1, maxLength: 100 })
@@ -63,6 +71,28 @@ export class RegisterDto extends LoginDto {
     message: 'displayName contains an invalid character',
   })
   displayName!: string;
+}
+
+export class ForgotPasswordDto extends PickType(LoginDto, ['email']) {}
+
+export class AccountCodeDto extends ForgotPasswordDto {
+  @ApiProperty({
+    type: String,
+    example: 'ABCD-EFGH',
+    description: 'From the email. Case, spaces and dashes do not matter',
+  })
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? normalizeAccountCode(value) : value,
+  )
+  @IsString()
+  @MinLength(1)
+  @MaxLength(32)
+  code!: string;
+}
+
+export class ResetPasswordDto extends AccountCodeDto {
+  @NewPassword()
+  password!: string;
 }
 
 export class GoogleLoginDto {
@@ -95,6 +125,9 @@ export class MeDto {
 
   @ApiProperty({ type: String, format: 'email' })
   email!: string;
+
+  @ApiProperty({ description: 'The user has entered a code sent to email' })
+  emailVerified!: boolean;
 
   @ApiProperty({ type: String })
   displayName!: string;

@@ -7,6 +7,8 @@ internal object RmRoutes {
     @Serializable data object Welcome
     @Serializable data object Login
     @Serializable data object Register
+    /** [email] is what the user had typed on the sign-in screen. */
+    @Serializable data class ForgotPassword(val email: String = "")
     @Serializable data object RoomPicker
     /** [code] is filled when the screen opens from an invite QR (`roommate://join?code=…`). */
     @Serializable data class JoinRoom(val code: String? = null)

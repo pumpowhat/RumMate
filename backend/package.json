@@ -44,6 +44,7 @@
     "drizzle-orm": "1.0.0-rc.6",
     "firebase-admin": "^14.7.0",
     "google-auth-library": "^11.3.4",
+    "nodemailer": "^11.4.1",
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",
     "pg": "8.23.1",

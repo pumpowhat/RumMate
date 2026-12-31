@@ -19,7 +19,6 @@
     <string name="auth_show_password">Hiện</string>
     <string name="auth_hide_password">Ẩn</string>
     <string name="auth_forgot_password">Quên mật khẩu?</string>
-    <string name="auth_forgot_unavailable">Tính năng sẽ có sớm</string>
     <string name="auth_or">hoặc</string>
     <string name="auth_continue_google">Tiếp tục với Google</string>
     <string name="auth_google_unavailable">Đăng nhập Google chưa sẵn sàng</string>
@@ -36,5 +35,21 @@
     <string name="auth_network_error">Không thể hoàn tất kết nối. Kiểm tra mạng rồi thử lại.</string>
     <string name="auth_request_failed">Xác thực thất bại. Vui lòng thử lại.</string>
     <string name="auth_retry">Thử lại</string>
+    <string name="auth_forgot_title">Quên mật khẩu</string>
+    <string name="auth_forgot_subtitle">Nhập email đã đăng ký. RumMate sẽ gửi mã để bạn đặt mật khẩu mới.</string>
+    <string name="auth_forgot_send">Gửi mã</string>
+    <string name="auth_reset_title">Đặt mật khẩu mới</string>
+    <string name="auth_reset_subtitle">Nếu %1$s đã có tài khoản, mã sẽ tới trong ít phút. Mã dùng được 15 phút. Nhớ xem cả mục Spam.</string>
+    <string name="auth_reset_password">Mật khẩu mới</string>
+    <string name="auth_reset_submit">Đổi mật khẩu</string>
+    <string name="auth_reset_other_email">Dùng email khác</string>
+    <string name="auth_reset_sign_in">Đã đổi mật khẩu. Hãy đăng nhập lại.</string>
+    <string name="auth_code">Mã trong email</string>
+    <string name="auth_code_invalid">Mã gồm 8 chữ và số.</string>
+    <string name="auth_code_rejected">Mã không đúng hoặc đã hết hạn.</string>
+    <string name="auth_code_resend">Gửi lại mã</string>
+    <string name="auth_code_resend_in">Gửi lại mã sau %1$d giây</string>
+    <string name="auth_code_too_often">Bạn vừa yêu cầu mã. Hãy đợi một lúc rồi thử lại.</string>
+    <string name="auth_mail_unavailable">Máy chủ chưa gửi được email. Hãy thử lại sau.</string>
     <string name="auth_try_demo">Dùng phòng mẫu</string>
 </resources>

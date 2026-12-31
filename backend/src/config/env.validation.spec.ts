@@ -67,6 +67,21 @@ describe('validateEnv', () => {
     ).toBe('');
   });
 
+  it('starts without SMTP but rejects a URL that is not SMTP', () => {
+    expect(validateEnv({ ...required }).SMTP_URL).toBeUndefined();
+    const empty = validateEnv({ ...required, SMTP_URL: '', MAIL_FROM: '' });
+    expect(empty.SMTP_URL).toBeUndefined();
+    expect(empty.MAIL_FROM).toBeUndefined();
+    for (const SMTP_URL of [
+      'smtps://an%40gmail.com:abcdefghijklmnop@smtp.gmail.com:465',
+      'smtp://localhost:1025',
+    ])
+      expect(validateEnv({ ...required, SMTP_URL }).SMTP_URL).toBe(SMTP_URL);
+    expect(() =>
+      validateEnv({ ...required, SMTP_URL: 'https://mail.example.com' }),
+    ).toThrow(/SMTP_URL/);
+  });
+
   it('allows omitted or empty Gemini config so the server starts without OCR', () => {
     const omitted = validateEnv({ ...required });
     expect(omitted.GEMINI_API_KEY).toBeUndefined();
@@ -113,8 +128,8 @@ describe('validateEnv', () => {
       validateEnv({ ...required, FILE_URL_SECRET: 'custom-file-secret' })
         .FILE_URL_SECRET,
     ).toBe('custom-file-secret');
-    expect(() =>
-      validateEnv({ ...required, FILE_URL_SECRET: '   ' }),
-    ).toThrow(/FILE_URL_SECRET/);
+    expect(() => validateEnv({ ...required, FILE_URL_SECRET: '   ' })).toThrow(
+      /FILE_URL_SECRET/,
+    );
   });
 });

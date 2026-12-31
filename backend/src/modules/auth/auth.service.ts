@@ -13,6 +13,7 @@ import { DatabaseError } from 'pg';
 import type { Database, Transaction } from '../../database/database.types.js';
 import { users } from '../../database/schema/identity.js';
 import { requireActiveUser } from '../users/users.service.js';
+import { AccountEmailsService } from './account-emails.service.js';
 import { normalizeEmail, type LoginDto, type RegisterDto } from './auth.dto.js';
 import {
   GoogleTokenVerifier,
@@ -31,19 +32,22 @@ export class AuthService {
     @InjectDrizzle() private readonly db: Database,
     @Inject(SessionService) private readonly sessions: SessionService,
     @Inject(GoogleTokenVerifier) private readonly google: GoogleTokenVerifier,
+    @Inject(AccountEmailsService) private readonly emails: AccountEmailsService,
   ) {}
 
   async register({ email, password, displayName }: RegisterDto) {
     const passwordHash = await hash(password, { type: argon2id });
-    return this.db.transaction(async (tx) => {
+    const { userId, tokens } = await this.db.transaction(async (tx) => {
       const [user] = await tx
         .insert(users)
         .values({ email, displayName, passwordHash })
         .onConflictDoNothing({ target: users.email })
         .returning({ id: users.id, systemRole: users.systemRole });
       if (!user) throw new ConflictException('Email is already registered');
-      return this.sessions.issue(tx, user);
+      return { userId: user.id, tokens: await this.sessions.issue(tx, user) };
     });
+    this.emails.sendFirstVerification(userId);
+    return tokens;
   }
 
   async login({ email, password }: LoginDto) {

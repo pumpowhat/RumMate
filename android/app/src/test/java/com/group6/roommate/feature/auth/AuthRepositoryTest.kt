@@ -65,6 +65,18 @@ class AuthRepositoryTest {
     }
 
     @Test
+    fun aForgottenPasswordIsResetWithTheEmailedCode() = runBlocking<Unit> {
+        server.enqueue(MockResponse().setResponseCode(204))
+        assertTrue(auth.forgotPassword(" user@example.com ") is ApiResult.Success)
+        assertRequest("forgot-password", """{"email":"user@example.com"}""")
+
+        server.enqueue(MockResponse().setResponseCode(204))
+        assertTrue(auth.resetPassword("user@example.com", "ABCDEFGH", "password1") is ApiResult.Success)
+        assertRequest("reset-password", """{"email":"user@example.com","code":"ABCDEFGH","password":"password1"}""")
+        assertFalse(tokens.isSignedIn.first())
+    }
+
+    @Test
     fun rejectedLoginDoesNotRefreshOrReplaceTheExistingSession() = runBlocking<Unit> {
         tokens.save("old-access", "old-refresh")
         errorResponse(401)

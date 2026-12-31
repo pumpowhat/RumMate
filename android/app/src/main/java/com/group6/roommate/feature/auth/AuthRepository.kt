@@ -25,6 +25,14 @@ private interface AuthApi {
     @SkipSession
     @POST("auth/google")
     suspend fun google(@Body input: GoogleInput): Response<RefreshResponse>
+
+    @SkipSession
+    @POST("auth/forgot-password")
+    suspend fun forgotPassword(@Body input: ForgotPasswordInput): Response<Unit>
+
+    @SkipSession
+    @POST("auth/reset-password")
+    suspend fun resetPassword(@Body input: ResetPasswordInput): Response<Unit>
 }
 
 @Serializable
@@ -35,6 +43,12 @@ private data class RegisterInput(val email: String, val password: String, val di
 
 @Serializable
 private data class GoogleInput(val idToken: String)
+
+@Serializable
+private data class ForgotPasswordInput(val email: String)
+
+@Serializable
+private data class ResetPasswordInput(val email: String, val code: String, val password: String)
 
 internal class AuthRepository @Inject constructor(
     retrofit: Retrofit,
@@ -50,6 +64,14 @@ internal class AuthRepository @Inject constructor(
         saveSession { api.register(RegisterInput(email.trim(), password, displayName.trim())) }
 
     suspend fun google(idToken: String): ApiResult<Unit> = saveSession { api.google(GoogleInput(idToken)) }
+
+    /** Succeeds whether or not the email has an account, so nobody can find out who uses the app. */
+    suspend fun forgotPassword(email: String): ApiResult<Unit?> =
+        apiCall { api.forgotPassword(ForgotPasswordInput(email.trim())) }
+
+    /** Signs out every device; the caller signs in again with the new password. */
+    suspend fun resetPassword(email: String, code: String, password: String): ApiResult<Unit?> =
+        apiCall { api.resetPassword(ResetPasswordInput(email.trim(), code, password)) }
 
     private suspend fun saveSession(call: suspend () -> Response<RefreshResponse>): ApiResult<Unit> =
         when (val result = apiCall(call)) {

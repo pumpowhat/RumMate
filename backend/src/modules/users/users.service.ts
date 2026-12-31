@@ -27,6 +27,7 @@ export function requireActiveUser<
 const profileColumns = {
   id: users.id,
   email: users.email,
+  emailVerifiedAt: users.emailVerifiedAt,
   displayName: users.displayName,
   avatarUrl: users.avatarUrl,
   avatarFileId: users.avatarFileId,
@@ -120,6 +121,7 @@ export class UsersService {
   private toMeDto(user: {
     id: string;
     email: string;
+    emailVerifiedAt: Date | null;
     displayName: string;
     avatarUrl: string | null;
     avatarFileId: string | null;
@@ -128,6 +130,7 @@ export class UsersService {
     return {
       id: user.id,
       email: user.email,
+      emailVerified: user.emailVerifiedAt !== null,
       displayName: user.displayName,
       avatarUrl: this.fileUrls.resolveAvatarUrl(
         user.avatarFileId,
