@@ -1,0 +1,634 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "43d98c02-92a2-4725-a837-a1ce000d33a8",
+  "prevIds": [
+    "14f1531e-124c-437a-9eda-a42e149f7c1d"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "deposit_status"
+      ],
+      "writes": [
+        "s|enum|public.deposit_status",
+        "n|enum|public.deposit_status",
+        "e|enum|public.deposit_status",
+        "n|type|public.deposit_status"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "room_deposits"
+      ],
+      "writes": [
+        "s|tbl|public.room_deposits",
+        "n|tbl|public.room_deposits",
+        "e|tbl|public.room_deposits",
+        "n|rel|public.room_deposits",
+        "n|type|public.room_deposits",
+        "n|rel|public.room_deposits_pkey"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.deposit_status"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "rooms",
+        "default_deposit"
+      ],
+      "writes": [
+        "s|col|public.rooms.default_deposit",
+        "n|col|public.rooms.default_deposit",
+        "e|col|public.rooms.default_deposit"
+      ],
+      "reads": [
+        "n|tbl|public.rooms",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "leave_requests",
+        "deposit_returned"
+      ],
+      "writes": [
+        "s|col|public.leave_requests.deposit_returned",
+        "n|col|public.leave_requests.deposit_returned",
+        "e|col|public.leave_requests.deposit_returned"
+      ],
+      "reads": [
+        "n|tbl|public.leave_requests",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "room_deposits",
+        "room_deposits_room_idx"
+      ],
+      "writes": [
+        "s|idx|public.room_deposits_room_idx",
+        "n|idx|public.room_deposits_room_idx",
+        "e|idx|public.room_deposits_room_idx",
+        "n|rel|public.room_deposits_room_idx"
+      ],
+      "reads": [
+        "n|tbl|public.room_deposits",
+        "n|sch|public",
+        "n|col|public.room_deposits.room_id",
+        "n|col|public.room_deposits.status"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "room_deposits"
+      ],
+      "writes": [
+        "s|fk|public.room_deposits.room_deposits_room_id_rooms_id_fkey",
+        "n|fk|public.room_deposits.room_deposits_room_id_rooms_id_fkey",
+        "e|fk|public.room_deposits.room_deposits_room_id_rooms_id_fkey",
+        "n|con|public.room_deposits.room_deposits_room_id_rooms_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.room_deposits",
+        "n|sch|public",
+        "n|tbl|public.rooms",
+        "n|sch|public",
+        "n|col|public.room_deposits.room_id",
+        "n|col|public.rooms.id",
+        "e|uniqueness|public.rooms.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "room_deposits"
+      ],
+      "writes": [
+        "s|fk|public.room_deposits.room_deposits_member_fk",
+        "n|fk|public.room_deposits.room_deposits_member_fk",
+        "e|fk|public.room_deposits.room_deposits_member_fk",
+        "n|con|public.room_deposits.room_deposits_member_fk"
+      ],
+      "reads": [
+        "n|tbl|public.room_deposits",
+        "n|sch|public",
+        "n|tbl|public.room_members",
+        "n|sch|public",
+        "n|col|public.room_deposits.room_id",
+        "n|col|public.room_deposits.member_id",
+        "n|col|public.room_members.room_id",
+        "n|col|public.room_members.id",
+        "e|uniqueness|public.room_members.id.room_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "room_deposits"
+      ],
+      "writes": [
+        "s|fk|public.room_deposits.room_deposits_proof_fk",
+        "n|fk|public.room_deposits.room_deposits_proof_fk",
+        "e|fk|public.room_deposits.room_deposits_proof_fk",
+        "n|con|public.room_deposits.room_deposits_proof_fk"
+      ],
+      "reads": [
+        "n|tbl|public.room_deposits",
+        "n|sch|public",
+        "n|tbl|public.files",
+        "n|sch|public",
+        "n|col|public.room_deposits.room_id",
+        "n|col|public.room_deposits.proof_file_id",
+        "n|col|public.files.room_id",
+        "n|col|public.files.id",
+        "e|uniqueness|public.files.id.room_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "room_deposits"
+      ],
+      "writes": [
+        "s|fk|public.room_deposits.room_deposits_confirmer_fk",
+        "n|fk|public.room_deposits.room_deposits_confirmer_fk",
+        "e|fk|public.room_deposits.room_deposits_confirmer_fk",
+        "n|con|public.room_deposits.room_deposits_confirmer_fk"
+      ],
+      "reads": [
+        "n|tbl|public.room_deposits",
+        "n|sch|public",
+        "n|tbl|public.room_members",
+        "n|sch|public",
+        "n|col|public.room_deposits.room_id",
+        "n|col|public.room_deposits.confirmed_by_member_id",
+        "n|col|public.room_members.room_id",
+        "n|col|public.room_members.id",
+        "e|uniqueness|public.room_members.id.room_id"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "rooms"
+      ],
+      "writes": [
+        "s|ck|public.rooms.rooms_default_deposit",
+        "n|ck|public.rooms.rooms_default_deposit",
+        "e|ck|public.rooms.rooms_default_deposit",
+        "n|con|public.rooms.rooms_default_deposit"
+      ],
+      "reads": [
+        "n|tbl|public.rooms",
+        "n|sch|public",
+        "n|col|public.rooms.default_deposit"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "room_deposits",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "deposit_status",
+        "values": [
+          "UNPAID",
+          "PENDING",
+          "PAID",
+          "CANCELLED"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rooms",
+        "name": "default_deposit",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "leave_requests",
+        "name": "deposit_returned",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "room_deposits",
+        "name": "member_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "room_deposits",
+        "name": "room_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "room_deposits",
+        "name": "amount",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "room_deposits",
+        "name": "status",
+        "type": "deposit_status",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'UNPAID'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "room_deposits",
+        "name": "proof_file_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "room_deposits",
+        "name": "submitted_at",
+        "type": "timestamp(3) with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "room_deposits",
+        "name": "reject_reason",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "room_deposits",
+        "name": "confirmed_by_member_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "room_deposits",
+        "name": "paid_at",
+        "type": "timestamp(3) with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "room_deposits",
+        "name": "created_at",
+        "type": "timestamp(3) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "room_deposits",
+        "name": "updated_at",
+        "type": "timestamp(3) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "room_deposits",
+        "name": "room_deposits_room_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "room_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "status",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "room_deposits",
+        "name": "room_deposits_room_id_rooms_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "room_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "rooms",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "room_deposits",
+        "name": "room_deposits_member_fk",
+        "nameExplicit": true,
+        "columns": [
+          "room_id",
+          "member_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "room_members",
+        "columnsTo": [
+          "room_id",
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "room_deposits",
+        "name": "room_deposits_proof_fk",
+        "nameExplicit": true,
+        "columns": [
+          "room_id",
+          "proof_file_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "files",
+        "columnsTo": [
+          "room_id",
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "room_deposits",
+        "name": "room_deposits_confirmer_fk",
+        "nameExplicit": true,
+        "columns": [
+          "room_id",
+          "confirmed_by_member_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "room_members",
+        "columnsTo": [
+          "room_id",
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "room_deposits",
+        "name": "room_deposits_pkey",
+        "columns": [
+          "member_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "rooms",
+        "name": "rooms_default_deposit",
+        "value": "\"default_deposit\" >= 0",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "room_deposits",
+        "name": "room_deposits_amount_positive",
+        "value": "\"amount\" > 0",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "room_deposits",
+        "name": "room_deposits_pending_proof",
+        "value": "\"status\" <> 'PENDING' or (\"proof_file_id\" is not null and \"submitted_at\" is not null)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "room_deposits",
+        "name": "room_deposits_paid",
+        "value": "(\"status\" = 'PAID') = (\"paid_at\" is not null) and (\"paid_at\" is null) = (\"confirmed_by_member_id\" is null)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "room_deposits",
+        "name": "room_deposits_reject_reason",
+        "value": "\"reject_reason\" is null or (\"status\" = 'UNPAID' and btrim(coalesce(\"reject_reason\", '')) <> '')",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

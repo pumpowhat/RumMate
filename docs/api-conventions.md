@@ -198,6 +198,22 @@ Every member can read the fund. It is a separate pool of cash: entries never cha
 
 Resolving an entry twice returns `409`. A member with a pending contribution cannot be removed from the room (`409`) until it is resolved. Each change emits `fund:changed` with `{ roomId }` and sends a `fund.*` notification.
 
+## Room deposit (F26)
+
+What each member put down for the room. The landlord holds the money, so a deposit is not an expense: it never changes balances, the fund or the reports. Every member can read the list; only the owner manages it (`403` otherwise). Every route returns the whole updated list.
+
+| Route | Behavior |
+| --- | --- |
+| `GET /rooms/:roomId/deposits` | `defaultAmount`, `myMemberId`, `ownerMemberId`, `canManage` and the active `members`, the owner first. Each has `amount`, `status` (`UNPAID`, `PENDING`, `PAID`, or null when nothing is asked), `proofFileId`, `rejectReason`, `paidAt`, and `canEdit` and `canReview` for the caller. |
+| `PATCH /rooms/:roomId/deposits` | Owner. `{ defaultAmount }` is asked from each member approved from now on; `0` asks for nothing. |
+| `PUT /rooms/:roomId/deposits/:memberId` | Owner. `{ amount, paid? }`. `amount: 0` exempts the member. `paid: true` records a deposit paid outside the app, which the owner can still correct. Returns `409` while a transfer waits for a review, or once a proven transfer was confirmed. |
+| `POST /rooms/:roomId/deposits/me/submit` | `{ amount, proofFileId }`. `UNPAID` → `PENDING`. `409` if it was already sent or paid, or if `amount` is not the current one; `404` if nothing is asked; `422` if the file is not in this room. |
+| `POST /rooms/:roomId/deposits/me/withdraw` | The member takes the proof back. `PENDING` → `UNPAID`. |
+| `POST /rooms/:roomId/deposits/:memberId/confirm` | Owner. `PENDING` → `PAID`. |
+| `POST /rooms/:roomId/deposits/:memberId/reject` | Owner. Needs a non-blank `reason`. `PENDING` → `UNPAID` with `rejectReason`. |
+
+Approving a join request creates the default deposit in the same transaction. After an ownership transfer the new owner reviews what is still open. When a member leaves, an unpaid or pending deposit is cancelled and a paid one stays on record. Each change emits `deposit:changed` with `{ roomId }`. Members get `deposit.requested`, `deposit.confirmed` and `deposit.rejected`; the owner gets `deposit.submitted`.
+
 ## Utilities (F15)
 
 | Route | Behavior |
@@ -320,9 +336,9 @@ Endpoints live under `/api/v1/rooms/:roomId` and require active room membership.
 
 | Method and suffix | Response and access |
 | --- | --- |
-| `GET /leave/preview` | What the caller has to sort out: `net`, `expectedNet` (once every pending payment is confirmed), the suggested `transfers` that involve them, `loans`, `ownAssets`, `openChores`, `pausedCharges`, `fundRefund`, and `successors` (owner only, longest-staying first). `blockers` lists what stops a request: `BALANCE`, `LOANS` or `NO_SUCCESSOR`. `request` is their pending request, or their last one if it was rejected. |
+| `GET /leave/preview` | What the caller has to sort out: `net`, `expectedNet` (once every pending payment is confirmed), the suggested `transfers` that involve them, `loans`, `ownAssets`, `openChores`, `pausedCharges`, `fundRefund`, `paidDeposit` (F26, `0` when none), and `successors` (owner only, longest-staying first). `blockers` lists what stops a request: `BALANCE`, `LOANS` or `NO_SUCCESSOR`. `request` is their pending request, or their last one if it was rejected. |
 | `GET /leave-requests` | The pending requests the caller has to review. Empty for everyone else. |
-| `POST /leave-requests` | `201`. Body `{ successorMemberId?, note? }`. An owner must name an active member with an unlocked account (`422` otherwise), unless they are the last member. Anyone else must not send one (`422`). An open balance, an open loan or an earlier pending request returns `409`. |
+| `POST /leave-requests` | `201`. Body `{ successorMemberId?, note?, depositReturned? }`. `depositReturned` says whether the landlord gave the deposit back: it is stored for the reviewer and the record, never blocks the request, and is ignored without a paid deposit. An owner must name an active member with an unlocked account (`422` otherwise), unless they are the last member. Anyone else must not send one (`422`). An open balance, an open loan or an earlier pending request returns `409`. |
 | `POST /leave-requests/:id/approve` | `200`. The owner, or for the owner's own request the successor (`403` otherwise). If the chosen successor can no longer take over, it is the longest-staying member who can. Returns `409` while `blockers` of the request is not empty. |
 | `POST /leave-requests/:id/reject` | `200`. Same reviewer. Needs a non-blank `rejectReason` (`400`). |
 | `POST /leave-requests/:id/cancel` | `200`. The requester only (`403` otherwise). |

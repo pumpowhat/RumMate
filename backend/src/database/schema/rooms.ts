@@ -11,7 +11,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
-import { id, timestamptz } from '../columns.js';
+import { id, money, timestamptz } from '../columns.js';
 import { is, isIn, nonBlank, resolvedWhenNotPending } from '../helpers.js';
 import {
   inviteStatus,
@@ -43,12 +43,15 @@ export const rooms = snakeCase.table(
     maxMembers: integer().notNull(),
     ownerMemberId: uuid(),
     defaultSplitMode: splitMode().notNull().default('EQUAL'),
+    // Asked from each new member on approval (F26); 0 asks for nothing.
+    defaultDeposit: money().notNull().default(0),
     status: roomStatus().notNull().default('ACTIVE'),
     createdAt: timestamptz().notNull().defaultNow(),
   },
   (t) => [
     check('rooms_name_nonblank', nonBlank(t.name)),
     check('rooms_max_members_positive', sql`${t.maxMembers} > 0`),
+    check('rooms_default_deposit', sql`${t.defaultDeposit} >= 0`),
     // An OCR draft uses the room default, which has no per-member weights.
     check(
       'rooms_default_split_mode',

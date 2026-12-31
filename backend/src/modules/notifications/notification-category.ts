@@ -28,6 +28,7 @@ const byPrefix: Record<string, NotificationCategory> = {
   join: 'room',
   absence: 'room',
   leave: 'room',
+  deposit: 'room',
   member: 'room',
   room: 'room',
 };

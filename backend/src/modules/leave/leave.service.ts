@@ -43,6 +43,7 @@ import {
 import { settleUp, type MemberNet } from '../balances/settle-up.js';
 import { ChatGateway } from '../chat/chat.gateway.js';
 import { ChatService } from '../chat/chat.service.js';
+import { paidDepositOf } from '../deposits/deposit-requests.js';
 import { FileUrlSigner } from '../files/file-url-signer.js';
 import {
   countOpenLoans,
@@ -214,6 +215,7 @@ export class LeaveService {
       openChores,
       pausedCharges: charges.map((charge) => charge.name),
       fundRefund: await this.refundFor(db, roomId, id, others.length === 0),
+      paidDeposit: await paidDepositOf(db, id),
       successors: successors.map((s) => ({
         ...people.get(s.memberId)!,
         joinedAt: s.joinedAt,
@@ -287,6 +289,10 @@ export class LeaveService {
             member.id,
             others.length === 0,
           ),
+          depositReturned:
+            (await paidDepositOf(tx, member.id)) > 0
+              ? (dto.depositReturned ?? null)
+              : null,
           requestedAt: sql`clock_timestamp()`,
         })
         .returning();
@@ -731,6 +737,8 @@ export class LeaveService {
       reviewer: reviewerId ? people.get(reviewerId)! : null,
       note: request.note,
       fundRefund,
+      paidDeposit: await paidDepositOf(this.db, request.memberId),
+      depositReturned: request.depositReturned,
       willArchive,
       blockers,
       requestedAt: request.requestedAt,

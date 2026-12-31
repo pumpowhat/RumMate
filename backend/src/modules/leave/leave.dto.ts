@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
+  IsBoolean,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -32,6 +33,14 @@ export class CreateLeaveRequestDto {
   @IsString()
   @MaxLength(500)
   note?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Whether the landlord already gave the deposit back (F26). Only a reminder: it is stored with the request and never blocks it. Ignored when the caller has no paid deposit.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  depositReturned?: boolean;
 }
 
 export class RejectLeaveRequestDto {
@@ -72,6 +81,17 @@ export class LeaveRequestDto {
       'VND paid back from the shared fund. An estimate while pending: the approval recalculates it.',
   })
   fundRefund!: number;
+  @ApiProperty({
+    description: 'VND of deposit the member paid (F26), 0 when none',
+  })
+  paidDeposit!: number;
+  @ApiProperty({
+    type: Boolean,
+    nullable: true,
+    description:
+      'Whether the member said the landlord gave the deposit back. Null when they did not answer.',
+  })
+  depositReturned!: boolean | null;
   @ApiProperty({ description: 'The last member is leaving' })
   willArchive!: boolean;
   @ApiProperty({
@@ -155,6 +175,11 @@ export class LeavePreviewDto {
     description: 'The caller’s part of the shared fund in VND, if approved now',
   })
   fundRefund!: number;
+  @ApiProperty({
+    description:
+      'VND of deposit the caller paid (F26), 0 when none. Ask whether the landlord gave it back.',
+  })
+  paidDeposit!: number;
   @ApiProperty({
     type: [SuccessorDto],
     description:
