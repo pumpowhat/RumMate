@@ -142,6 +142,14 @@ private fun ReviewCard(
             if (request.fundRefund > 0) {
                 SecondaryText(stringResource(R.string.leave_review_refund, formatVnd(request.fundRefund)))
             }
+            if (request.paidDeposit > 0) {
+                val answer = when (request.depositReturned) {
+                    true -> R.string.leave_review_deposit_returned
+                    false -> R.string.leave_review_deposit_waiting
+                    null -> R.string.leave_review_deposit_unknown
+                }
+                SecondaryText(stringResource(answer, formatVnd(request.paidDeposit)))
+            }
             if (request.blockers.isNotEmpty()) {
                 SecondaryText(stringResource(R.string.leave_review_blocked))
                 Blockers(request.blockers)

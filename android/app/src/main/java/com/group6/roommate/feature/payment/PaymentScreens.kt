@@ -395,8 +395,9 @@ internal fun PayScreen(
     }
 }
 
+/** Where to transfer to: the receiver's VietQR and their account to copy. */
 @Composable
-private fun PayeeCard(payee: PayeeBankAccount, toName: String, qrUrl: String?, amount: Long, loader: ImageLoader) {
+internal fun PayeeCard(payee: PayeeBankAccount, toName: String, qrUrl: String?, amount: Long, loader: ImageLoader) {
     // Typing an amount should not fetch a new QR for every digit.
     var qrShown by remember { mutableStateOf(qrUrl) }
     LaunchedEffect(qrUrl) {

@@ -148,6 +148,7 @@ private fun RoomSettings(
             Triple(R.string.nav_invite, RmRoutes.Invite, R.drawable.ic_room_qr to colors.success),
             Triple(R.string.nav_member_permissions, RmRoutes.MemberPermissions, R.drawable.ic_shield to ButtonBlue),
             Triple(R.string.nav_stay_calendar, RmRoutes.StayCalendar, R.drawable.ic_calendar to colors.accent),
+            Triple(R.string.nav_deposit, RmRoutes.Deposit, R.drawable.ic_coin to colors.warning),
         ).forEach { (label, route, badge) ->
             RmListRow(
                 title = stringResource(label),

@@ -23,6 +23,9 @@ enum class RmStatus(@StringRes internal val label: Int) {
     Confirmed(R.string.status_confirmed),
     IssueNew(R.string.status_issue_new),
     IssueInProgress(R.string.status_issue_in_progress),
+    DepositUnpaid(R.string.status_deposit_unpaid),
+    DepositPending(R.string.status_deposit_pending),
+    DepositPaid(R.string.status_deposit_paid),
 }
 
 @Composable
@@ -31,9 +34,9 @@ fun StatusChip(status: RmStatus, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val foreground = when (status) {
         RmStatus.Owner, RmStatus.IssueNew -> colors.primary
-        RmStatus.Pending, RmStatus.IssueInProgress -> theme.warning
-        RmStatus.Done, RmStatus.Confirmed -> theme.success
-        RmStatus.Overdue -> colors.error
+        RmStatus.Pending, RmStatus.IssueInProgress, RmStatus.DepositPending -> theme.warning
+        RmStatus.Done, RmStatus.Confirmed, RmStatus.DepositPaid -> theme.success
+        RmStatus.Overdue, RmStatus.DepositUnpaid -> colors.error
     }
     val tint = when (status) {
         RmStatus.Overdue -> 0.10f

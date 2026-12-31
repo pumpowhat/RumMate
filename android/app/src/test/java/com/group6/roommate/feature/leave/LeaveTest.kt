@@ -146,6 +146,17 @@ class LeaveTest {
     }
 
     @Test
+    fun asksAboutAPaidDepositButTakesEitherAnswer() {
+        assertFalse(preview().awaitsDepositAnswer(null))
+        val paid = preview().copy(paidDeposit = 1_500_000)
+        assertTrue(paid.awaitsDepositAnswer(null))
+        assertFalse(paid.awaitsDepositAnswer(false))
+        assertFalse(paid.awaitsDepositAnswer(true))
+        // It is no blocker: the request itself can still be sent.
+        assertTrue(paid.canSubmit)
+    }
+
+    @Test
     fun explainsFailures() {
         assertEquals(R.string.leave_error_network, leaveError(ApiResult.NetworkError(IOException())).id)
         assertEquals(R.string.leave_error_conflict, leaveError(ApiResult.HttpError(409, null)).id)

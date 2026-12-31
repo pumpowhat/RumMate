@@ -43,6 +43,12 @@
     <string name="leave_note_hint">Ví dụ: Mình chuyển đi ngày 30/12</string>
     <string name="leave_submit">Gửi yêu cầu rời phòng</string>
     <string name="leave_submit_blocked">Hoàn tất danh sách để gửi</string>
+    <string name="leave_submit_deposit">Trả lời về tiền cọc để gửi</string>
+    <string name="leave_deposit">TIỀN CỌC</string>
+    <string name="leave_deposit_question">Bạn đã nộp %1$s tiền cọc. Chủ nhà đã trả lại cho bạn chưa?</string>
+    <string name="leave_deposit_returned">Đã nhận lại tiền cọc</string>
+    <string name="leave_deposit_waiting">Chưa nhận, vẫn rời phòng</string>
+    <string name="leave_deposit_reminder">Nhớ liên hệ chủ nhà để nhận lại %1$s tiền cọc trước khi chuyển đi.</string>
     <string name="leave_sent">Đã gửi yêu cầu rời phòng</string>
     <string name="leave_sent_reviewer">%1$s sẽ duyệt. Biên bản tất toán được lưu lại cho cả phòng.</string>
     <string name="leave_sent_archive">Bạn là người cuối cùng, nên bạn tự duyệt và phòng sẽ được lưu trữ.</string>
@@ -76,6 +82,9 @@
     <string name="leave_review_title">%1$s muốn rời phòng</string>
     <string name="leave_review_successor">Bạn sẽ trở thành chủ phòng</string>
     <string name="leave_review_refund">Quỹ chung hoàn lại %1$s</string>
+    <string name="leave_review_deposit_returned">Tiền cọc %1$s: đã nhận lại từ chủ nhà</string>
+    <string name="leave_review_deposit_waiting">Tiền cọc %1$s: chưa nhận lại từ chủ nhà</string>
+    <string name="leave_review_deposit_unknown">Tiền cọc %1$s: chưa trả lời đã nhận lại hay chưa</string>
     <string name="leave_review_blocked">Chưa duyệt được vì:</string>
     <string name="leave_review_approved">Đã duyệt. %1$s đã rời phòng.</string>
     <string name="leave_review_rejected">Đã từ chối yêu cầu của %1$s.</string>

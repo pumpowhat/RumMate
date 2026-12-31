@@ -23,6 +23,8 @@ internal data class LeaveState(
     val preview: LeavePreview? = null,
     val pickedId: String? = null,
     val note: String = "",
+    /** The answer to "did you get your deposit back?"; null until picked. */
+    val depositReturned: Boolean? = null,
     val confirm: LeaveConfirm? = null,
     val busy: Boolean = false,
     val error: UiText? = null,
@@ -65,6 +67,8 @@ internal class LeaveViewModel @Inject constructor(private val repository: LeaveR
 
     fun setNote(text: String) = mutable.update { it.copy(note = text.take(LEAVE_NOTE_MAX)) }
 
+    fun answerDeposit(returned: Boolean) = mutable.update { it.copy(depositReturned = returned) }
+
     fun ask(confirm: LeaveConfirm) = mutable.update { it.copy(confirm = confirm, error = null) }
 
     fun dismiss() = mutable.update { it.copy(confirm = null) }
@@ -80,7 +84,11 @@ internal class LeaveViewModel @Inject constructor(private val repository: LeaveR
             val result = when (action) {
                 LeaveConfirm.Submit -> repository.submit(
                     room,
-                    NewLeaveRequest(preview.successorFor(before.pickedId)?.memberId, before.note.trim().ifEmpty { null }),
+                    NewLeaveRequest(
+                        preview.successorFor(before.pickedId)?.memberId,
+                        before.note.trim().ifEmpty { null },
+                        before.depositReturned.takeIf { preview.paidDeposit > 0 },
+                    ),
                 )
                 LeaveConfirm.Cancel -> repository.cancel(room, preview.pendingRequest?.id.orEmpty())
                 LeaveConfirm.Archive -> repository.approve(room, preview.pendingRequest?.id.orEmpty())
