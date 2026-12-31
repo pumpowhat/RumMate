@@ -168,6 +168,21 @@ list on this event and on reconnect.
 - Every day at `00:10` a job creates the turns that come into range (README §7.8), and at `07:00` assignees are reminded of turns due in the next 24 hours (`chore.due`). Saving a rotation tells each member their next turn (`chore.assigned`); the owner hears about turns nobody can take (`chore.unassigned`).
 - `POST /rooms/:roomId/absences` also returns `choreConflicts: [{ id, title, dueAt }]`, the member's unfinished chores due while they are away, and sends them a `chore.absence` notification. The chores stay theirs until they swap them.
 
+### Chore swaps
+
+A member offers one of their chores for one of another member's. Only the recipient answers, and accepting exchanges both assignees in one transaction. A chore can be swapped while it is `TODO`, assigned and before its deadline, whether it is a manual chore or a rotation turn.
+
+| Route | Behavior |
+| --- | --- |
+| `GET /rooms/:roomId/chore-swaps` | `{ items, myMemberId }`: the caller's last 50 requests, sent and received, open ones first. Each has `status`, `message`, `requester`, `recipient`, the `offered` and `requested` chore, `expiresAt`, and `canReview` and `canCancel` for the caller. |
+| `GET /rooms/:roomId/chore-swaps/options` | `{ mine, others }`: the open chores the caller can offer and ask for. Chores due while the caller is away are left out of `others`. |
+| `POST /rooms/:roomId/chore-swaps` | `{ offeredChoreId, requestedChoreId, message? }`. `403` if the offered chore is not the caller's, `404` for an unknown chore, `409` if a chore is submitted, overdue or unassigned, or if the pair already has an open request, `422` if both chores are the caller's or someone would get a chore due while they are away. |
+| `POST /rooms/:roomId/chore-swaps/:id/approve` | Recipient. Checks everything again, exchanges the chores and cancels the other open requests for them. |
+| `POST /rooms/:roomId/chore-swaps/:id/reject` | Recipient. |
+| `POST /rooms/:roomId/chore-swaps/:id/cancel` | Requester. |
+
+A request expires at the earlier of the two deadlines; it reads as `EXPIRED` from then on, and an hourly job saves that. Answering a closed request returns `409`. Reassigning, rescheduling, submitting or deleting a chore cancels its open requests, and so does a member leaving. Replacing the turns of a rotation removes the requests for those turns. Each change emits `chore:changed` for both chores and sends `chore.swap_requested`, `chore.swap_approved`, `chore.swap_rejected`, `chore.swap_cancelled` or `chore.swap_expired` with `{ swapId }`.
+
 ## Recurring charges (F14)
 
 Every member can read; only the room owner can change charges. Dates are local (`Asia/Ho_Chi_Minh`).

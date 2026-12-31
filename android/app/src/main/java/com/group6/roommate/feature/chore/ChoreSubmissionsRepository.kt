@@ -3,6 +3,7 @@ package com.group6.roommate.feature.chore
 import com.group6.roommate.core.network.ApiCall
 import com.group6.roommate.core.network.ApiResult
 import com.group6.roommate.feature.chat.ChatRepository
+import java.time.Instant
 import javax.inject.Inject
 import kotlinx.serialization.Serializable
 import retrofit2.Response
@@ -54,6 +55,10 @@ internal data class ChoreDetail(
     val canReview: Boolean,
     val latestSubmission: ChoreSubmission? = null,
 ) {
+    /** Only a chore somebody still has to do in time can be exchanged. */
+    fun canSwap(now: Instant): Boolean =
+        status == ChoreStatus.TODO && assignee != null && Instant.parse(dueAt).isAfter(now)
+
     fun toChore() = Chore(
         id = id,
         title = title,

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chore_swap_ask">Đề nghị đổi ca</string>
+    <string name="chore_swap_empty">Chưa có yêu cầu đổi ca nào. Bạn chọn một việc của mình và một việc của bạn cùng phòng; người kia đồng ý thì hai việc đổi cho nhau.</string>
+    <string name="chore_swap_to_review">Cần bạn trả lời</string>
+    <string name="chore_swap_waiting">Đang chờ trả lời</string>
+    <string name="chore_swap_history">Đã xong</string>
+    <string name="chore_swap_from">%1$s muốn đổi ca với bạn</string>
+    <string name="chore_swap_sent_to">Đã gửi %1$s</string>
+    <string name="chore_swap_you_give">Bạn giao việc</string>
+    <string name="chore_swap_you_take">Bạn nhận việc</string>
+    <string name="chore_swap_expires">Trả lời trước %1$s</string>
+    <string name="chore_swap_approve">Đồng ý</string>
+    <string name="chore_swap_reject">Từ chối</string>
+    <string name="chore_swap_cancel">Rút lại yêu cầu</string>
+    <string name="chore_swap_pair">%1$s ⇄ %2$s</string>
+    <string name="chore_swap_status_pending">Đang chờ</string>
+    <string name="chore_swap_status_approved">Đã đổi</string>
+    <string name="chore_swap_status_rejected">Bị từ chối</string>
+    <string name="chore_swap_status_cancelled">Đã huỷ</string>
+    <string name="chore_swap_status_expired">Hết hạn</string>
+    <string name="chore_swap_pick_mine">Chọn việc của bạn muốn giao đi</string>
+    <string name="chore_swap_pick_other">Chọn việc bạn sẽ làm thay</string>
+    <string name="chore_swap_no_mine">Bạn không có việc nào sắp tới để đổi.</string>
+    <string name="chore_swap_no_others">Bạn cùng phòng không có việc nào sắp tới mà bạn nhận được.</string>
+    <string name="chore_swap_change">Đổi</string>
+    <string name="chore_swap_message">Lời nhắn (không bắt buộc)</string>
+    <string name="chore_swap_send">Gửi yêu cầu</string>
+    <string name="chore_swap_done_sent">Đã gửi yêu cầu cho %1$s</string>
+    <string name="chore_swap_done_approved">Đã đổi ca. Bạn nhận việc %1$s</string>
+    <string name="chore_swap_done_rejected">Đã từ chối yêu cầu của %1$s</string>
+    <string name="chore_swap_done_cancelled">Đã rút lại yêu cầu</string>
+    <string name="chore_swap_error">Không thực hiện được. Thử lại.</string>
+    <string name="chore_swap_error_network">Không có kết nối mạng. Thử lại.</string>
+    <string name="chore_swap_error_access">Bạn không thể đổi việc này</string>
+    <string name="chore_swap_error_changed">Việc hoặc yêu cầu này vừa thay đổi, hoặc hai việc đã có yêu cầu đổi</string>
+    <string name="chore_swap_error_away">Có người vắng mặt đúng ngày của việc sẽ nhận, nên không đổi được</string>
+</resources>
