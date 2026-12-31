@@ -9,17 +9,13 @@ import {
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
 import type { CursorPageQueryDto } from '../../common/dto/cursor-page.dto.js';
-import {
-  Permission,
-  type RoomMembership,
-} from '../../common/guards/access.types.js';
+import type { RoomMembership } from '../../common/guards/access.types.js';
 import { decodeCursor, encodeCursor } from '../../common/utils/cursor.js';
 import type { Database, Transaction } from '../../database/database.types.js';
 import {
   inventoryItems,
   roomMembers,
   rooms,
-  shoppingItems,
   stockMovements,
   users,
 } from '../../database/schema/index.js';
@@ -39,13 +35,13 @@ import type {
 import {
   applyStockDelta,
   computeFillRatio,
-  formatLowStockBody,
   formatNumeric,
   fromMillis,
   hasInventoryManagePermission,
   isLowStock,
   toMillis,
 } from './inventory.rules.js';
+import { ensureLowStockShoppingItem, notifyLowStock } from './low-stock.js';
 
 const createdAtText = sql<string>`to_char(${stockMovements.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 
@@ -106,11 +102,7 @@ export class InventoryService {
           })
           .returning();
 
-        const shoppingItemId = await this.ensureLowStockShoppingItem(
-          tx,
-          current.roomId,
-          created,
-        );
+        const shoppingItemId = await ensureLowStockShoppingItem(tx, created);
         return { item: this.toItemDto(created), shoppingItemId };
       },
       true,
@@ -157,11 +149,7 @@ export class InventoryService {
               )[0]
             : existing;
 
-        const shoppingItemId = await this.ensureLowStockShoppingItem(
-          tx,
-          current.roomId,
-          updated,
-        );
+        const shoppingItemId = await ensureLowStockShoppingItem(tx, updated);
         return { item: this.toItemDto(updated), shoppingItemId };
       },
       true,
@@ -311,11 +299,7 @@ export class InventoryService {
           .from(users)
           .where(eq(users.id, current.userId));
 
-        const shoppingItemId = await this.ensureLowStockShoppingItem(
-          tx,
-          current.roomId,
-          updated,
-        );
+        const shoppingItemId = await ensureLowStockShoppingItem(tx, updated);
 
         const movementDto: StockMovementDto = {
           id: movement.id,
@@ -351,36 +335,6 @@ export class InventoryService {
     };
   }
 
-  private async ensureLowStockShoppingItem(
-    tx: Transaction,
-    roomId: string,
-    item: {
-      id: string;
-      name: string;
-      quantity: string;
-      minQuantity: string;
-    },
-  ): Promise<string | null> {
-    if (!isLowStock(item.quantity, item.minQuantity)) {
-      return null;
-    }
-
-    const [created] = await tx
-      .insert(shoppingItems)
-      .values({
-        roomId,
-        name: item.name,
-        origin: 'LOW_STOCK',
-        addedByMemberId: null,
-        inventoryItemId: item.id,
-        status: 'NEEDED',
-      })
-      .onConflictDoNothing()
-      .returning({ id: shoppingItems.id });
-
-    return created?.id ?? null;
-  }
-
   private async publishItemChanged(
     actor: RoomMembership,
     item: InventoryItemDto,
@@ -396,14 +350,7 @@ export class InventoryService {
       roomId: actor.roomId,
       itemId: shoppingItemId,
     });
-    await this.notifications.notifyApprovers(Permission.InventoryManage, {
-      roomId: actor.roomId,
-      type: 'inventory.low_stock',
-      title: `Sắp hết: ${item.name}`,
-      body: formatLowStockBody(item),
-      data: { inventoryItemId: item.id, shoppingItemId },
-      actorUserId: actor.userId,
-    });
+    await notifyLowStock(this.notifications, actor, item, shoppingItemId);
   }
 
   private toItemDto(row: typeof inventoryItems.$inferSelect): InventoryItemDto {

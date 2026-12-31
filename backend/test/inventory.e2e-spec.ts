@@ -898,6 +898,56 @@ describe('Inventory, assets, and loans (PostgreSQL e2e)', () => {
         .where(eq(stockMovements.shoppingItemId, tissueShopping.id));
       expect(tissueMoves).toHaveLength(1);
 
+      // Buying too little lists the item again; buying enough does not.
+      const sponge = await createInventoryItem({
+        name: 'Miếng rửa chén mua thiếu',
+        unit: 'miếng',
+        quantity: 0,
+        minQuantity: 3,
+      });
+      const spongeRows = () =>
+        db
+          .select()
+          .from(shoppingItems)
+          .where(eq(shoppingItems.inventoryItemId, sponge.id));
+      const [firstSponge] = await spongeRows();
+      await http()
+        .post(shoppingPath(`/${firstSponge.id}/bought`))
+        .auth(token(memberUserId), { type: 'bearer' })
+        .send({ price: 5_000, quantity: 1 })
+        .expect(200);
+      const openSponges = (await spongeRows()).filter(
+        (row) => row.status !== 'BOUGHT',
+      );
+      expect(openSponges).toHaveLength(1);
+      expect(openSponges[0]).toMatchObject({
+        origin: 'LOW_STOCK',
+        status: 'NEEDED',
+      });
+      const spongeNotifs = (
+        await db
+          .select()
+          .from(notifications)
+          .where(eq(notifications.type, 'inventory.low_stock'))
+      ).filter(
+        (n) =>
+          (n.payload as Record<string, string>).shoppingItemId ===
+          openSponges[0].id,
+      );
+      expect(spongeNotifs.map((n) => n.userId).sort()).toEqual(
+        [ownerUserId, managerUserId].sort(),
+      );
+
+      await http()
+        .post(shoppingPath(`/${openSponges[0].id}/bought`))
+        .auth(token(memberUserId), { type: 'bearer' })
+        .send({ price: 10_000, quantity: 2 })
+        .expect(200);
+      expect((await spongeRows()).map((row) => row.status)).toEqual([
+        'BOUGHT',
+        'BOUGHT',
+      ]);
+
       // Archived inventory item's open LOW_STOCK shopping item marks bought without quantity and inserts no movement.
       const oldItem = await createInventoryItem({
         name: 'Món đã lưu trữ',
@@ -929,7 +979,7 @@ describe('Inventory, assets, and loans (PostgreSQL e2e)', () => {
         .where(eq(stockMovements.shoppingItemId, oldShopping.id));
       expect(oldMoves).toHaveLength(0);
 
-      for (const id of [soap.id, tissue.id]) {
+      for (const id of [soap.id, tissue.id, sponge.id]) {
         await http()
           .delete(invPath(`/${id}`))
           .auth(token(ownerUserId), { type: 'bearer' })

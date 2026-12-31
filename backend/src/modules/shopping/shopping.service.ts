@@ -31,6 +31,11 @@ import {
   fromMillis,
   toMillis,
 } from '../inventory/inventory.rules.js';
+import {
+  ensureLowStockShoppingItem,
+  notifyLowStock,
+} from '../inventory/low-stock.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { currentLocalDate, monthRange } from '../stays/stay-days.js';
 import type {
   CreateShoppingExpenseDto,
@@ -67,6 +72,8 @@ export class ShoppingService {
     @Inject(ExpensesService) private readonly expenses: ExpensesService,
     @Inject(ChatGateway) private readonly events: ChatGateway,
     @Inject(FileUrlSigner) private readonly fileUrls: FileUrlSigner,
+    @Inject(NotificationsService)
+    private readonly notifications: NotificationsService,
   ) {}
 
   async list(
@@ -198,7 +205,7 @@ export class ShoppingService {
     id: string,
     dto: MarkBoughtDto,
   ): Promise<ShoppingItemDto> {
-    const replenishedItemId = await this.db.transaction(async (tx) => {
+    const replenished = await this.db.transaction(async (tx) => {
       const [probe] = await tx
         .select({ inventoryItemId: shoppingItems.inventoryItemId })
         .from(shoppingItems)
@@ -260,10 +267,11 @@ export class ShoppingService {
             );
           }
 
-          await tx
+          const [stocked] = await tx
             .update(inventoryItems)
             .set({ quantity: applied.nextNumeric })
-            .where(eq(inventoryItems.id, lockedInventory.id));
+            .where(eq(inventoryItems.id, lockedInventory.id))
+            .returning();
 
           await tx
             .update(shoppingItems)
@@ -283,7 +291,9 @@ export class ShoppingService {
             delta: formatNumeric(toMillis(dto.quantity)),
           });
 
-          return lockedInventory.id;
+          // Bought too little: list it again, now that this row is closed.
+          const reopenedId = await ensureLowStockShoppingItem(tx, stocked);
+          return { item: stocked, reopenedId };
         }
       }
 
@@ -300,11 +310,28 @@ export class ShoppingService {
       return null;
     });
     this.publishChange(actor.roomId, id);
-    if (replenishedItemId) {
+    if (replenished) {
+      const { item, reopenedId } = replenished;
       this.events.publish('inventory:changed', {
         roomId: actor.roomId,
-        itemId: replenishedItemId,
+        itemId: item.id,
       });
+      if (reopenedId) {
+        this.publishChange(actor.roomId, reopenedId);
+        await notifyLowStock(
+          this.notifications,
+          actor,
+          {
+            id: item.id,
+            name: item.name,
+            unit: item.unit,
+            quantity: Number(item.quantity),
+            minQuantity: Number(item.minQuantity),
+            capacity: item.capacity === null ? null : Number(item.capacity),
+          },
+          reopenedId,
+        );
+      }
     }
     return this.getById(this.db, actor, id);
   }
